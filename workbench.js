@@ -211,6 +211,21 @@ function paperWork(g, x, y, t, plan) {
     line(g, x + 10, y + 13, x + 17, y + 7, 1, honey);
   }
 }
+// Gold three-point crown with a mint cabochon, anchored to the moving head.
+function crown(g, x, y) {
+  box(g, x - 8, y - 6, 17, 7, ink);
+  for (const side of [-1, 0, 1]) {
+    const tip = y - (side ? 10 : 13);
+    box(g, x + 6 * side - 2, tip, 5, 6, ink);
+    box(g, x + 6 * side - 1, tip + 1, 3, 5, honey);
+    box(g, x + 6 * side - 1, tip + 1, 2, 2, paper);
+  }
+  box(g, x - 7, y - 5, 15, 5, '#d5782e');
+  box(g, x - 7, y - 5, 15, 2, honey);
+  box(g, x - 6, y - 1, 13, 1, honey);
+  box(g, x - 2, y - 6, 5, 5, ink);
+  box(g, x - 1, y - 5, 3, 3, mint);
+}
 function operator(g, a, state, t) {
   const [s, z] = colors[a.look];
   const [, , , , , l, m, d] = colors[a.outfit ?? a.look];
@@ -271,6 +286,7 @@ function operator(g, a, state, t) {
   const hx = dx - 2,
     hy = -29 + dy;
   g.drawImage(sprite(a), head * 40, 7, 40, 28, hx - 19, hy - 14, 40, 28);
+  if (a.role === 'lead') crown(g, hx, hy - 11);
   const reach = (x, y, elbow = 0) => arm(g, dx + 1, -16 + breathe, 6 + dx, -9 + elbow, x, y, m, l, s, z);
   if (stretch) {
     arm(g, dx + 3, -18, 11, -31, 12 + round(sin(t * 6) * 4), -48, m, l, s, z);
@@ -341,6 +357,7 @@ export function drawCircleSeat(g, a, clock, still) {
   disc(g, 0, -11, 8, 6, m);
   const head = idle || t % 4 < 0.18 ? 7 : state === 'delegating' || t % 4 > 3 ? 8 : 6;
   g.drawImage(sprite(a), head * 40, 7, 40, 28, rock - 21, nod - 37, 40, 28);
+  if (a.role === 'lead') crown(g, rock - 2, nod - 34);
   for (const side of [-1, 1]) {
     line(g, 0, -4, side * 9, -4, 8, ink);
     line(g, side * 9, -4, side * 3, 0, 7, ink);

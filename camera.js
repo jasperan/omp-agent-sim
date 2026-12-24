@@ -280,7 +280,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture }) {
       const { x0, x1, y0, y1, plate } = body(a);
       // Names stay with their owners instead of gathering at the edge of the picture.
       if (X(x1) <= 0 || X(x0) >= W || Y(y1) <= 0 || Y(y0) >= H) continue;
-      const text = shorten(a.name, Math.max(84 * s, 88 * px) - lead - pad),
+      const text = shorten(a.nickname, Math.max(84 * s, 88 * px) - lead - pad),
         w = Math.ceil(ctx.measureText(text).width + lead + pad),
         x = clamp(X((x0 + x1) / 2) - (w >> 1), 0, Math.max(0, W - w)),
         top = clamp(Y(plate), 0, H - h);

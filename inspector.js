@@ -349,14 +349,12 @@ export function createInspector(container, { select, close, customize }) {
   function paintMemory() {
     memory.hidden = view.demo || view.replay;
     if (memory.hidden) return;
-    const stats = view.memory[worker.project] ?? {},
-      visits = stats.visits ?? {};
-    const own = Object.hasOwn(visits, worker.name) ? visits[worker.name] : 0;
+    const stats = view.memory[worker.project] ?? {};
     setText(
       memory,
       `Trophy shelf for ${worker.project}: ${plural(stats.completed ?? 0, 'completed session')}, ` +
         `${plural(stats.passed ?? 0, 'confirmed test pass', 'confirmed test passes')}, largest team ${stats.peak ?? 0}. ` +
-        `${worker.name} has ${plural(own, 'recorded visit')}.`,
+        `${worker.name} has ${plural(worker.visits, 'recorded visit')}.`,
     );
   }
   function paintWorker() {

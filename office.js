@@ -132,8 +132,10 @@ const inspector = createInspector(el('people'), {
   close: closePanel,
   customize(patch) {
     world.customize(selected, patch, now());
+    view.workers = view.workers.map(world.display);
+    panel.update(board, view.workers, demo, player.active);
     paint();
-    updatePanel();
+    refresh();
   },
 });
 function mapTeam() {
@@ -160,11 +162,12 @@ function sync(initial = false) {
         workers: online() ? feed.workers : feed.workers.map((w) => (gone(w) ? w : { ...w, state: 'offline' })),
         connectedIds: online() ? feed.connectedIds : [],
       });
+  world.sync(view.workers, view.memory, now(), initial);
+  view = { ...view, workers: view.workers.map(world.display) };
   board = bulletins(view.workers);
   flying = deliveries(board.letters, now(), initial || still || (!demo && !recorded && !online()));
   panel.update(board, view.workers, demo, player.active);
   if (selected && !view.workers.some((w) => w.id === selected)) selected = null;
-  world.sync(view.workers, view.memory, now(), initial);
   camera.cue(view.workers, now(), initial || (!demo && !recorded && !online()));
   mapTeam();
   paint();

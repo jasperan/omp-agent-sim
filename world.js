@@ -5,6 +5,7 @@ import { route, openFloor } from './navigation.js';
 import { createBreaks } from './breaks.js';
 import { createProfiles, hash, variants } from './profiles.js';
 
+const animalNames = ['Fox', 'Frog', 'Raccoon', 'Hare', 'Kingfisher', 'Bear'];
 const departure = 14,
   handover = 1.6,
   restBeforeLeaving = 2.4;
@@ -112,6 +113,13 @@ export function createWorld({ replay = false, live = false } = {}) {
     dress(p);
   }
   function dress({ actor, profile }) {
+    if (actor.look !== profile.look) {
+      const animal = animalNames[profile.look];
+      const taken = new Set();
+      for (const p of people.values()) if (p.actor !== actor && (p.inside || !p.leaving)) taken.add(p.actor.nickname);
+      actor.nickname = animal;
+      for (let n = 2; taken.has(actor.nickname); n++) actor.nickname = `${animal} ${n}`;
+    }
     actor.look = profile.look;
     actor.outfit = profile.outfit;
     actor.decor = profile.decor;
@@ -594,5 +602,10 @@ export function createWorld({ replay = false, live = false } = {}) {
     }
     return view;
   }
-  return { sync, floors, generation, profile, customize };
+  // Only rename the presentation copy. Profiles, history and routing use OMP identity.
+  function display(worker) {
+    const { nickname, visits } = people.get(worker.id).actor;
+    return { ...worker, name: nickname ?? animalNames[hash(worker.id) % variants], visits };
+  }
+  return { sync, floors, generation, profile, customize, display };
 }

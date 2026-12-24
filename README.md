@@ -41,6 +41,8 @@ No build step or npm dependencies. Leave the terminal running, or use `omp plugi
 
 ## Reading the room
 
+A gold crown marks each seated session lead. Workers go by their animal in the office, not their OMP session name. Change their character under **Personalize** to change the name too.
+
 <p align="center"><img src="assets/after-hours.gif" width="800" alt="A hare plays the arcade while a raccoon naps. Checkmarks rise over workers on the rug as their tools finish."></p>
 
 - **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
