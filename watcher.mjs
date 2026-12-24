@@ -2,6 +2,7 @@ import { watch, readdirSync, lstatSync, openSync, readSync, closeSync, fstatSync
 import { relative, basename, dirname, join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Signals } from './signals.mjs';
+import { Postmarks, attachPostmarks } from './postmarks.mjs';
 
 const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const quietAfter = 120_000;
@@ -89,6 +90,7 @@ class Session {
       skip +
       eachRecord(bytes.subarray(skip), (record) => {
         this.signals.push(record);
+        this.marks.push(record);
       });
     this.offset = from + end;
     this.mark = Buffer.from(bytes.subarray(Math.max(0, end - 64), end));
@@ -99,16 +101,18 @@ class Session {
       const from = Math.max(0, size - span),
         bytes = slice(fd, from, size);
       this.signals = new Signals(!this.who.parent);
-      if (from && this.who.parent) this.assign(fd, size);
+      this.marks = new Postmarks(this.who);
+      if (from) this.assign(fd, size);
       this.advance(bytes, from, from ? bytes.indexOf(10) + 1 : 0);
       if (!from || this.signals.anchored) return;
     }
   }
-  // A child's header names the agent type its parent assigned.
+  // A tail read still needs the working directory and agent type from the header.
   assign(fd, size) {
     for (let span = headStep; span <= headLimit; span *= 2) {
       let found = false;
       eachRecord(slice(fd, 0, Math.min(span, size)), (record) => {
+        if (record?.type === 'session' || record?.type === 'session_init') this.marks.push(record);
         if (record?.type === 'session_init') this.signals.assign(record.agent);
         return (found = record?.type === 'session_init' || record?.type === 'message');
       });
@@ -174,8 +178,12 @@ export function watchOffice(root, publish, linked = () => []) {
       const worker = { ...who, state: quiet ? 'quiet' : state, at, role, tool, intent, events };
       if (!quiet && !done && signals.pending) worker.openTools = signals.openTools;
       if (signals.checklist) worker.checklist = signals.checklist;
+      if (signals.report) worker.report = signals.report;
+      if (session.marks.edits.length) worker.edits = session.marks.edits;
+      if (session.marks.mail.length) worker.mail = session.marks.mail;
       workers.push(worker);
     }
+    attachPostmarks(workers);
     const json = JSON.stringify({ available, workers });
     if (previous !== json) {
       previous = json;

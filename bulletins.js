@@ -1,0 +1,88 @@
+// Only retained, successful operations are joined. Two different timestamps
+// do not establish an overlap in time, much less a conflict.
+export function bulletins(workers) {
+  const files = new Map(), letters = new Map(), runs = [], plans = [], pins = [];
+  for (const w of workers) {
+    if (w.report) runs.push(w);
+    if (w.checklist) plans.push(w);
+    for (const edit of w.edits ?? []) {
+      let file = files.get(edit.key);
+      if (!file) {
+        file = { key: edit.key, name: edit.name, authors: new Map(), at: edit.at };
+        files.set(edit.key, file);
+      }
+      file.at = Math.max(file.at, edit.at);
+      if (!(file.authors.get(w.id)?.at >= edit.at)) file.authors.set(w.id, { worker: w, at: edit.at });
+    }
+    for (const letter of w.mail ?? []) letters.set(`${letter.from}:${letter.to}:${letter.at}`, letter);
+  }
+  plans.sort((a, b) => b.checklist.at - a.checklist.at);
+  for (const { checklist } of plans) {
+    for (const item of checklist.items ?? []) {
+      if (pins.length === 10) break;
+      pins.push(item.status);
+    }
+    if (pins.length === 10) break;
+  }
+  runs.sort((a, b) => b.report.at - a.report.at);
+  const shared = [...files.values()].filter((f) => f.authors.size > 1).sort((a, b) => b.at - a.at);
+  return { pins, plans, shared, runs, letters };
+}
+
+export function postOffice() {
+  let previous, flying = [];
+  return function deliveries(letters, now, reset) {
+    if (reset) flying = [];
+    else {
+      flying = flying.filter((item) => now - item.start < 1800);
+      for (const [id, letter] of letters) {
+        if (previous?.has(id) || now < letter.at || now - letter.at > 5000) continue;
+        flying.push({ ...letter, start: now });
+      }
+    }
+    previous = letters;
+    return flying;
+  };
+}
+
+// Draw spokes from the selected file to its editors, not an all-to-all mesh.
+export function fileMap(file) {
+  if (!file) return;
+  const points = [];
+  return (g, actors, body, X, Y, px) => {
+    points.length = 0;
+    let x = 0, y = 0;
+    for (const actor of actors) {
+      if (!file.authors.has(actor.id)) continue;
+      const a = body(actor), u = X((a.x0 + a.x1) / 2), v = Y(a.feet);
+      x += u;
+      y += v;
+      points.push([u, v]);
+    }
+    if (points.length < 2) return;
+    x = Math.round(x / points.length);
+    y = Math.round(y / points.length + 20 * px);
+    g.save();
+    g.beginPath();
+    for (const [u, v] of points) {
+      g.moveTo(x, y);
+      g.lineTo(u, v);
+    }
+    g.strokeStyle = '#162035';
+    g.lineWidth = 4 * px;
+    g.stroke();
+    g.strokeStyle = '#82f7ed';
+    g.lineWidth = 2 * px;
+    g.stroke();
+    g.translate(x, y);
+    g.scale(px, px);
+    g.fillStyle = '#172437';
+    g.fillRect(-8, -10, 16, 20);
+    g.fillStyle = '#94f3e7';
+    g.fillRect(-6, -8, 12, 16);
+    g.fillStyle = '#246673';
+    g.fillRect(-4, -4, 8, 2);
+    g.fillRect(-4, 0, 6, 2);
+    g.restore();
+  };
+}

@@ -1,4 +1,5 @@
 import { sprite } from './workers.js';
+import { fixtures, beacon, envelope } from './fixtures.js';
 import { drawWeather, drawLife, lighting } from './atmosphere.js';
 import { drawStation, drawCircleSeat, slab, stripe, line } from './workbench.js';
 import { chair, desks, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
@@ -382,6 +383,7 @@ export function studio(canvas) {
     c.translate(canvas.width - W, 0);
     windows(city);
     c.drawImage(furnishings, 0, 0);
+    if (opts.board) fixtures(c, opts.board);
     if (actors.some(({ walk: w }) => w && Math.abs(w.x - 240) < 19 && Math.abs(w.y - 127) < 11)) {
       stripe(c, 217, 88, 34, 53, '#432842', -1);
       stripe(c, 221, 89, 26, 49, '#ffbe74', -1);
@@ -429,6 +431,12 @@ export function studio(canvas) {
       c.globalAlpha = 1;
     }
     for (const a of actors) {
+      if (a.beacon) {
+        const [x, y, dir] = seatAt(a.seat);
+        if (a.walk) beacon(c, Math.round(a.walk.x + 19), Math.round(a.walk.y - 56), p);
+        else if (a.seat < seats.length) beacon(c, x + dir * 36, y - 54, p);
+        else beacon(c, x + dir * 19, y - 32, p);
+      }
       if (a.check === undefined) continue;
       const x = Math.round(a.walk?.x ?? seatAt(a.seat)[0]);
       const feet = a.walk?.y ?? seatAt(a.seat)[1];
@@ -440,6 +448,24 @@ export function studio(canvas) {
       line(c, x - 4, y, x - 1, y + 3, 3, '#164453');
       line(c, x - 1, y + 3, x + 5, y - 4, 3, '#164453');
       c.globalAlpha = 1;
+    }
+    if (!still && opts.flying) for (const letter of opts.flying) {
+      const t = (opts.now - letter.start) / 1800;
+      if (t < 0 || t >= 1) continue;
+      const sender = actors.find((a) => a.id === letter.from);
+      const recipient = actors.find((a) => a.id === letter.to);
+      if (!sender || !recipient) continue;
+      const [x, y] = seatAt(sender.seat), [u, v] = seatAt(recipient.seat);
+      const fromX = sender.walk?.x ?? x, fromY = sender.walk?.y ?? y;
+      const dx = (recipient.walk?.x ?? u) - fromX, dy = (recipient.walk?.y ?? v) - fromY;
+      const lift = Math.min(85, Math.max(24, Math.min(fromY, fromY + dy) - 70));
+      for (let i = 3; i >= 0; i--) {
+        const s = t - i * 0.035;
+        if (s < 0) continue;
+        const a = Math.round(fromX + s * dx), b = Math.round(fromY + s * dy - 50 - lift * 4 * s * (1 - s));
+        if (i) r(a, b, 5 - i, 5 - i, cream);
+        else envelope(c, a, b);
+      }
     }
     c.restore();
   };

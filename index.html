@@ -7,6 +7,7 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="office.css" />
   <link rel="stylesheet" href="inspector.css" />
+  <link rel="stylesheet" href="noticeboard.css" />
   <main id="office">
     <header>
       <canvas id="wordmark" width="90" height="12" role="img" aria-label="After Hours"></canvas>
@@ -24,6 +25,12 @@
             <path d="M6 1h6v5h-2v2h5v4h2v5h-6v-5h2v-2H5v2h2v5H1v-5h2V8h5V6H6z" />
           </svg>
           <span>Team map</span>
+        </button>
+        <button id="board" aria-label="Office board and replay" title="Office board and replay" aria-expanded="false" aria-controls="bulletin">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path fill-rule="evenodd" d="M1 2h16v13H1zM3 4v9h12V4zM5 6h3v3H5zM10 6h3v5h-3zM4 15h2v2H4zM12 15h2v2h-2z"/>
+          </svg>
+          <span>Board</span>
         </button>
         <button id="overview" aria-label="Fit the office" title="Fit the office">
           <svg viewBox="0 0 18 18" aria-hidden="true">
@@ -96,7 +103,33 @@
           aria-describedby="keys"
         ></canvas>
       </div>
-      <div id="inspector" hidden></div>
+      <div id="inspector" hidden>
+        <div id="people"></div>
+        <aside class="ah-inspector" id="bulletin" hidden aria-labelledby="board-title">
+          <header><h2 id="board-title" tabindex="-1">Whiteboard</h2>
+            <button id="shut" class="ah-close" aria-label="Close board">×</button>
+          </header>
+          <div class="shelves" aria-label="Office board sections">
+            <button data-page="notes">Notes</button>
+            <button data-page="tests">Tests</button>
+            <button data-page="mail">Mail</button>
+            <button data-page="files">Files</button>
+            <button data-page="replay">Replay</button>
+          </div>
+          <div class="ah-body" id="board-body"></div>
+        </aside>
+      </div>
+    </section>
+    <section id="transport" aria-label="Replay controls" hidden>
+      <button id="previous" aria-label="Previous snapshot" title="Previous snapshot">|‹</button>
+      <button id="play">Play</button>
+      <button id="next" aria-label="Next snapshot" title="Next snapshot">›|</button>
+      <time id="timecode"></time>
+      <input id="seek" aria-label="Recorded snapshot" type="range" min="0" value="0" />
+      <select id="speed" aria-label="Replay speed">
+        <option value="1">1×</option><option value="4">4×</option><option value="16">16×</option><option value="60">60×</option>
+      </select>
+      <button id="leave-replay">Go live</button>
     </section>
     <footer>
       <div id="detail"></div>

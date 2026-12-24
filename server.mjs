@@ -5,6 +5,8 @@ import { resolve, extname } from 'node:path';
 import { watchOffice } from './watcher.mjs';
 import { createMemory } from './memory.mjs';
 import { createRelay } from './relay.mjs';
+import { localPage, sharedWorker } from './visibility.mjs';
+import { recordings, replay } from './replay.mjs';
 
 const port = Number(process.env.OMP_AGENT_SIM_PORT || process.env.PORT || 4317);
 const managed = process.argv.includes('--managed');
@@ -27,6 +29,11 @@ const assets = new Map(
     'threads.js',
     'wardrobe.js',
     'activity.js',
+    'bulletins.js',
+    'noticeboard.js',
+    'fixtures.js',
+    'projector.js',
+    'noticeboard.css',
     'world.js',
     'campus.js',
     'navigation.js',
@@ -44,7 +51,8 @@ assets.set('/', assets.get('/index.html'));
 const clients = new Set();
 let office = { available: false, workers: [] },
   memory = {},
-  snapshot;
+  snapshot,
+  shared;
 // Steering is off unless asked for; without it no session is ever contacted.
 let watcher;
 const relay =
@@ -60,12 +68,13 @@ function publish() {
   const next = `data: ${JSON.stringify({ available, workers, memory, connectedIds: relay?.ids() ?? [] })}\n\n`;
   if (next === snapshot) return;
   snapshot = next;
+  shared = `data: ${JSON.stringify({ available, workers: workers.map(sharedWorker), memory, connectedIds: [] })}\n\n`;
   for (const client of clients) update(client);
 }
 // A slow client skips to the newest snapshot once it has caught up.
 function update(client) {
   client.behind = client.writableNeedDrain;
-  if (!client.behind) client.write(snapshot);
+  if (!client.behind) client.write(client.local ? snapshot : shared);
 }
 function startWatcher() {
   const remember = createMemory(root, (next) => {
@@ -120,6 +129,25 @@ async function steer(req, res) {
   reply(status, error, pending);
 }
 
+let projecting = false;
+async function archive(req, res) {
+  if (!localPage(req) || req.headers['x-after-hours'] !== '1') return res.writeHead(403).end();
+  const id = new URLSearchParams(req.url.split('?')[1]).get('id');
+  if (id !== null && !/^[0-9a-f]{16}$/.test(id)) return res.writeHead(400).end();
+  if (projecting) return res.writeHead(429).end();
+  projecting = true;
+  try {
+    const data = id ? await replay(root, id) : await recordings(root);
+    if (!data) return res.writeHead(404).end();
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify(data));
+  } catch {
+    res.writeHead(500).end();
+  } finally {
+    projecting = false;
+  }
+}
+
 createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -162,7 +190,9 @@ createServer((req, res) => {
     lastContact = Date.now();
     return res.writeHead(204, { 'X-OMP-Agent-Sim': '1' }).end();
   }
+  if (path === '/recordings') return archive(req, res);
   if (path === '/events') {
+    res.local = localPage(req);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
     res.on('drain', () => {
       if (res.behind) update(res);

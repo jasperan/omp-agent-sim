@@ -234,7 +234,30 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
     tool = intent = '';
     events.push({ at, state, tool, intent, outcome: 'finished' });
   }
-  return { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
+  const worker = { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
+  // Props in the scripted story use only steps already reached in this loop.
+  if (state === 'blocked') worker.openTools = [{ tool, at, intent }];
+  const run = events.findLast((e) => e.state === 'checking' && e.tool === 'bash' && e.outcome !== 'start');
+  if (run) worker.report = { at: run.at, outcome: run.outcome === 'tests-passed' ? 'passed' : 'failed' };
+  const plan = events.findLast((e) => e.tool === 'todo' && e.outcome === 'ok');
+  if (plan && who.name === 'night-mail') {
+    worker.checklist = {
+      at: plan.at, done: 1, total: 4, items: [
+        { text: 'Plan the delivery routes', status: 'done' },
+        { text: 'Trace the route handlers', status: 'active' },
+        { text: 'Check the stamp schema', status: 'pending' },
+        { text: 'Run the night shift tests', status: 'pending' },
+      ],
+    };
+  }
+  if (['TypeCheck', 'StampBook'].includes(who.name))
+    worker.edits = events.filter((e) => e.tool === 'edit' && e.outcome === 'ok')
+      .map(({ at }) => ({ at, name: 'stamps.ts', key: 'demo-stamps' }));
+  if (who.name === 'night-mail')
+    worker.mail = [[27, 'MapRoutes'], [40, 'TypeCheck'], [58, 'StampBook'], [77, 'Review']]
+      .filter(([s]) => time >= s)
+      .map(([s, recipient]) => ({ at: stamp(night * loop + s), from: who.id, to: `${who.id}-${recipient}` }));
+  return worker;
 }
 
 // Keep nowMs - seconds*1000 constant between calls, so events keep their times.

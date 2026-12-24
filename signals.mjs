@@ -1,6 +1,6 @@
-// Turns OMP session records into one worker's visible activity. Arguments and
-// output are inspected here but never stored; only tool names and scrubbed
-// intents leave this module.
+import { checklist, testReport } from './records.mjs';
+
+// Turn OMP session records into visible activity without retaining raw calls.
 const kinds = {
   read: 'reading',
   find: 'searching',
@@ -78,45 +78,7 @@ function isTest(name, args) {
     command.length < 2000 && !/[\n;&|<>`$()#\\]/.test(command) && testCommand.test(command) && !notARun.test(command)
   );
 }
-// Exit zero alone can mean that no tests ran, so the runner's summary counts too.
-function testsPassed({ isError, details, content }) {
-  if (
-    isError !== false ||
-    !details ||
-    details.async ||
-    details.service ||
-    details.timedOut ||
-    details.backgroundJobs?.length
-  )
-    return false;
-  if ((details.exitCode ?? details.trace?.status) !== 0) return false;
-  const text = blocks(content)
-    .map((c) => (typeof c.text === 'string' ? c.text : ''))
-    .join('\n')
-    .replace(/\x1b\[[\d;]*m/g, '');
-  if (/\b[1-9]\d* (?:failed|failing|fail|failures?)\b|^(?:#|ℹ) fail [1-9]/m.test(text)) return false;
-  return (
-    /\b[1-9]\d* (?:passed|passing|pass)\b|\bRan [1-9]\d* tests?\b|\bTests run: [1-9]|\btests passed, 0 tests failed out of [1-9]/.test(
-      text,
-    ) ||
-    /^(?:#|ℹ) pass [1-9]/m.test(text) ||
-    /^ok\s+\S+\s(?!.*\[no tests to run\])/m.test(text)
-  );
-}
 const blocks = (content) => (Array.isArray(content) ? content.filter((c) => c && typeof c === 'object') : []);
-
-// OMP's checklist is a count of items, not a time estimate. Retain neither the
-// checklist text nor the previous count if a newer result cannot be read.
-function checklist(content, at) {
-  for (const block of blocks(content)) {
-    if (typeof block.text !== 'string') continue;
-    const match = /^Overall: (\d{1,8})\/(\d{1,8}) done, (\d{1,8}) open\.?$/m.exec(block.text);
-    if (!match) continue;
-    const done = Number(match[1]),
-      total = Number(match[2]);
-    if (total && done + Number(match[3]) === total) return { done, total, at };
-  }
-}
 
 function failed({ isError, details } = {}) {
   return (
@@ -284,13 +246,15 @@ export class Signals {
     } else {
       const cancelled = ['aborted', 'cancelled'].includes(details?.status) || details?.async?.state === 'cancelled';
       if (call.tool === 'todo' && message.isError === false && !cancelled && !isError)
-        this.checklist = checklist(message.content, at);
+        this.checklist = checklist(message.content, at, details);
+      const report = call.test && !cancelled && testReport(message, at);
+      if (report) this.report = report;
       this.#log(
         cancelled
           ? 'unknown'
           : isError
             ? 'failed'
-            : call.test && testsPassed(message)
+            : report?.outcome === 'passed'
               ? 'tests-passed'
               : message.isError === false || details?.exitCode === 0 || details?.status === 'success'
                 ? 'ok'

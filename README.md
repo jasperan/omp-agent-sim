@@ -65,6 +65,22 @@ The sky follows the clock on **your screen**, from sunrise to the last train hom
 - **Last checklist** shows the completed and total items from OMP’s last readable `todo` summary, with its timestamp. A checked item might take seconds or hours. The count doesn’t predict remaining time.
 - **Personalize** lets you choose a character, jacket, desk keepsake, favorite seat and preferred break. Preferences stay in this browser. Nobody gets evicted for a favorite seat.
 
+### At the whiteboard
+
+<p align="center"><a href="assets/board.mp4"><img src="assets/board.png" width="900" alt="An envelope flies between two desks. On the right, the demo crew’s four sticky notes show what’s done, in progress and still open."></a><br><a href="assets/board.mp4">Watch the mail arrive · 12-second demo</a></p>
+
+Click the board above the planters or open **Board** in the toolbar.
+
+- **Notes** pins the latest OMP checklists. Mint means done, peach means in progress and yellow means open. The wall fits ten notes; open it for the list. If OMP provided only counts, there’s no invented list.
+- **Tests** opens the little monitor on the bookshelf. It shows the latest confirmed test run among the crew, not the state of a whole branch. A dash means no result. Counts appear only when the runner reports them.
+- **Mail** shows recorded sends with identifiable endpoints. Watch for a wax-sealed envelope between the two workers. No message bodies, guessed replies or read receipts.
+- **Files** connects workers who successfully edited the same file. Choose a file to see each worker’s latest recorded edit. The map uses recent retained edits, not terminal commands or proposed changes. It doesn’t diagnose a merge conflict.
+- **Replay** lets you step, scrub or play through a saved local session and its team. Partial recordings are marked. **Replay this visit** uses up to 240 snapshots observed since connecting, kept only in the tab. The timecode is the last snapshot shown. Live updates continue in the background. **Go live** returns to the current crew. Replay never reissues commands or simulates typing.
+
+An **amber desk beacon** stays on while a recorded question is open. It goes dark when the request ends or the feed disconnects.
+
+Saved recordings, scrubbed note text and file basenames are for the direct local page only. A shared viewer gets anonymous file labels, note statuses and visit replay. Keep the viewer access-controlled: names, activity and tool descriptions may still identify your work.
+
 ### Giving someone a task
 
 Assignments are local and off by default. With the plugin installed on macOS or Linux, start the receiving OMP sessions on a separate control-enabled port:

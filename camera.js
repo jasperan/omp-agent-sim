@@ -1,6 +1,7 @@
 // The camera over the one shared office. World pixels are room pixels; a crowd extends the room's bounds.
 import { seats, seatAt, extent, studio } from './studio.js';
 import { createDirector, createDolly } from './director.js';
+import { fixtureAt } from './fixtures.js';
 
 const closest = 205;
 // The nearest a directed shot comes, and the room it leaves around people.
@@ -14,7 +15,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 const swing = (p) => p * p * p * (p * (p * 6 - 15) + 10);
 const brake = (p) => 1 - (1 - p) ** 3;
 
-export function createCamera(canvas, { onAgent, onManual }) {
+export function createCamera(canvas, { onAgent, onManual, onFixture }) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const stage = document.createElement('canvas');
   let bounds = extent(0);
@@ -34,7 +35,8 @@ export function createCamera(canvas, { onAgent, onManual }) {
     options = {},
     time = 0,
     still = false,
-    stageAt = -Infinity;
+    stageAt = -Infinity,
+    drawnBoard;
   let view = { x: 0, y: 0, w: 0 },
     goal = view,
     flight = null;
@@ -325,13 +327,17 @@ export function createCamera(canvas, { onAgent, onManual }) {
     ox = W / 2 - view.x * s;
     oy = H / 2 - view.y * s;
     // The room keeps the office's own pace, by its clock, while the camera travels at full rate.
-    if (fresh && (still || time - stageAt >= 0.04)) {
+    if (fresh && (still || options.board !== drawnBoard || time - stageAt >= 0.04)) {
+      drawnBoard = options.board;
       renderRoom(room.actors, time, {
         stats: room.stats,
         weather: options.weather,
         still,
         phase: room.phase,
         light: options.light,
+        board: options.board,
+        now: options.now,
+        flying: options.flying,
       });
       stageAt = time;
     }
@@ -387,7 +393,7 @@ export function createCamera(canvas, { onAgent, onManual }) {
       }
     }
     found ??= room.actors.find((a) => !a.walk && a.seat < seats.length && inside(desk(a)));
-    return found?.id ?? null;
+    return found?.id ?? fixtureAt(x, y) ?? null;
   }
   function point(p) {
     const next = p && pick(p),
@@ -447,7 +453,8 @@ export function createCamera(canvas, { onAgent, onManual }) {
     if (moved) settle();
     else if (e.type === 'pointerup') {
       const id = pick(p);
-      if (id) onAgent?.(id);
+      if (id === 'notes' || id === 'tests') onFixture?.(id);
+      else if (id) onAgent?.(id);
     }
     point(e.pointerType === 'touch' ? null : p);
     request();

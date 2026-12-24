@@ -67,7 +67,7 @@ function place(out, l, age) {
   out.y = originY + (out.u + out.v) / 2;
 }
 
-export function createWorld() {
+export function createWorld({ replay = false } = {}) {
   const regulars = createProfiles(),
     people = new Map(),
     movers = new Set(),
@@ -423,6 +423,7 @@ export function createWorld() {
           if (beats.has(e.state) && e.outcome !== 'unknown' && now - e.at <= beatFresh) beat = e.state;
         }
       Object.assign(p.actor, w);
+      p.actor.beacon = w.state === 'blocked' && !!w.openTools?.some((call) => call.tool === 'ask');
       p.seen = Math.max(p.seen, w.events.at(-1)?.at ?? 0);
       if (gesture && p.inside) p.gesture = { name: gesture, at: now };
       if (initial || !pensive(w)) p.beat = null;
@@ -481,7 +482,7 @@ export function createWorld() {
       stats.peak = Math.max(stats.peak, peak);
     }
     for (const { actor } of people.values()) actor.visits = own(own(shelf, actor.project)?.visits, actor.name) ?? 0;
-    regulars.save();
+    if (!replay) regulars.save();
   }
 
   // A copy of someone's traits, or null for those who left before we looked.

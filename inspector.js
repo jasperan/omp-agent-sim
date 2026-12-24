@@ -139,6 +139,7 @@ export function createInspector(container, { select, close, customize }) {
     ),
   );
   const memory = h('p', 'ah-muted');
+  const taskDesk = h('div', '', h('h3', '', 'Task desk'), access, form, notice, receipts, setup);
   const detail = h(
     'section',
     'ah-detail',
@@ -151,12 +152,7 @@ export function createInspector(container, { select, close, customize }) {
     parentLine,
     childLine,
     personal.root,
-    h('h3', '', 'Task desk'),
-    access,
-    form,
-    notice,
-    receipts,
-    setup,
+    taskDesk,
     h('h3', '', 'Recent actions'),
     history,
     historyEmpty,
@@ -312,6 +308,8 @@ export function createInspector(container, { select, close, customize }) {
   }
   function paintControl() {
     const linked = dispatch.canSend(worker.id);
+    taskDesk.hidden = !!view.replay;
+    if (view.replay) return;
     form.hidden = !linked && !message.value && !form.contains(document.activeElement);
     send.disabled = !linked || dispatch.pending(worker.id);
     message.setAttribute('aria-label', `Task for ${label(worker)}`);
@@ -349,8 +347,8 @@ export function createInspector(container, { select, close, customize }) {
     setText(notice, log.length ? status[log[0].status] : '');
   }
   function paintMemory() {
-    memory.hidden = view.demo;
-    if (view.demo) return;
+    memory.hidden = view.demo || view.replay;
+    if (memory.hidden) return;
     const stats = view.memory[worker.project] ?? {},
       visits = stats.visits ?? {};
     const own = Object.hasOwn(visits, worker.name) ? visits[worker.name] : 0;
