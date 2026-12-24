@@ -1,8 +1,8 @@
-import { castRow } from './workers.js';
-import { drawWeather, drawLife } from './atmosphere.js';
+import { sprite } from './workers.js';
+import { drawWeather, drawLife, lighting } from './atmosphere.js';
 import { drawStation, drawCircleSeat, slab, stripe, line } from './workbench.js';
 import { chair, desks, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
-import { garden, sleeper, plays, espresso } from './lounge.js';
+import { garden, sleeper, plays, espresso, lamplight } from './lounge.js';
 
 // Logical pixels, back to front. The landscape and furniture are painted once.
 export const W = 800,
@@ -53,37 +53,39 @@ function layer(draw, height = 106) {
   return canvas;
 }
 export const roofs = [];
-function skyline() {
+function skyline(day = false) {
   roofs.length = 0;
-  band(0, 0, W, 68, '#594eaf', '#f38cb1');
-  band(0, 47, W, 37, '#e482b8', '#ffd18a');
-  for (let i = 0; i < 93; i++) r(roll(W), roll(42), 1, 1, i % 4 ? '#f7b7b9' : '#ffedd7');
+  seed = 39; // Match every roof and window when the light changes.
+  if (day) band(0, 0, W, 84, '#539ed7', '#ffefbc');
+  else {
+    band(0, 0, W, 68, '#594eaf', '#f38cb1');
+    band(0, 47, W, 37, '#e482b8', '#ffd18a');
+  }
+  for (let i = 0; i < 93; i++) r(roll(W), roll(42), 1, 1, day ? '#daffff50' : i % 4 ? '#f7b7b9' : '#ffedd7');
   for (let i = 0; i < 20; i++) {
     const x = roll(W),
       y = 10 + roll(53);
-    const col = y < 31 ? '#a981cc' : '#ffabb1';
+    const col = day ? '#fffade' : y < 31 ? '#a981cc' : '#ffabb1';
     for (let j = 0; j < 4; j++) r(x + roll(27), y + j * 2, 9 + roll(33), 2, col);
-    r(x - 3, y + 8, 40, 1, y < 31 ? '#df8ba2' : '#ffb48e');
+    r(x - 3, y + 8, 40, 1, day ? '#d2f3ff' : y < 31 ? '#df8ba2' : '#ffb48e');
   }
-  glow(327, 32, 49, 49, '#ffd4917d');
-  oval(327, 32, 12, 12, cream);
-  oval(331, 28, 10, 10, '#b5739b');
-  r(317, 29, 2, 2, cream);
-  r(309, 25, 5, 1, cream);
-  r(311, 23, 1, 5, cream);
+  glow(327, 32, 49, 49, day ? '#fff0aadb' : '#ffd4917d');
+  oval(327, 32, 12, 12, day ? '#fffde2' : cream);
+  const shades = day ? ['#99bacc', '#648eae', '#445881'] : ['#ae6286', '#754d7a', '#453962'];
+  const edges = day ? ['#fde6be', '#bedee8', '#96b5c9'] : ['#d07a90', '#98567e', '#61406b'];
   for (let z = 0; z < 3; z++) {
-    const shade = ['#ae6286', '#754d7a', '#453962'][z];
+    const shade = shades[z];
     for (let x = 69; x < 445;) {
       const w = 8 + roll(18),
         y = 48 + z * 13 + roll(22);
       roofs.push([x, y, w]);
       r(x, y, w, 106 - y, shade);
-      r(x, y, 2, 106 - y, ['#d07a90', '#98567e', '#61406b'][z]);
+      r(x, y, 2, 106 - y, edges[z]);
       if (roll(2)) r(x + 3, y - 4, w - 8, 4, shade);
       if (roll(3) === 0) r(x + w - 4, y - 12, 1, 14, shade);
       for (let j = y + 4; j < 96; j += 5)
         for (let k = x + 3; k < x + w - 2; k += 4) {
-          if (roll(3)) r(k, j, 2, 2, roll(3) ? ['#db8092', '#b96c86', '#87709a'][z] : '#ffce81');
+          if (roll(3)) r(k, j, 2, 2, roll(3) ? (day ? edges[z] : ['#db8092', '#b96c86', '#87709a'][z]) : '#ffce81');
         }
       x += w + roll(4);
     }
@@ -277,8 +279,8 @@ export function extent(count) {
 const depthOrder = [0, 3, 1, 4, 2, 5];
 let layers;
 function paintLayers() {
-  seed = 39;
   const sky = layer(skyline);
+  const day = layer(() => skyline(true));
   const night = layer(() => {
     r(70, 0, 370, 100, '#101143a3');
     glow(327, 32, 50, 45, '#9b93ff66');
@@ -294,10 +296,14 @@ function paintLayers() {
   });
   const city = layer(() => {});
   const furnishings = layer(() => garden(c), H);
-  return { sky, night, city, furnishings };
+  const lamps = layer(() => {
+    lamplight();
+    for (const [x, y, dir] of seats) glow(x + 16 * dir, y - 25, 64, 45, '#a2fdff44');
+  }, H);
+  return { sky, day, night, city, furnishings, lamps };
 }
-export function studio(canvas, cast) {
-  const { sky, night, city, furnishings } = (layers ??= paintLayers());
+export function studio(canvas) {
+  const { sky, day, night, city, furnishings, lamps } = (layers ??= paintLayers());
   const room = document.createElement('canvas');
   const out = canvas.getContext('2d');
   const view = city.getContext('2d');
@@ -306,7 +312,7 @@ export function studio(canvas, cast) {
     c.save();
     c.translate(Math.round(x), Math.round(y));
     c.scale(dir, 1);
-    c.drawImage(cast, pose * 40, castRow(actor) * 64, 40, 64, -18, -64, 40, 64);
+    c.drawImage(sprite(actor), pose * 40, 0, 40, 64, -18, -64, 40, 64);
     c.restore();
   }
   function station(i, actors, p, still) {
@@ -316,14 +322,14 @@ export function studio(canvas, cast) {
     c.save();
     c.translate(x, y);
     c.scale(dir, 1);
-    drawStation(c, cast, i, a, owner, p, still);
+    drawStation(c, i, a, owner, p, still);
     if (a?.action === 'smoke') smoke(a.actionAge);
     c.restore();
   }
   function walker(a, p, still) {
     const { x, y, dir, moving } = a.walk,
       step = moving === false || still ? 2 : Math.floor(p * 8) % 2;
-    if (a.action === 'nap') return sleeper(c, cast, a);
+    if (a.action === 'nap') return sleeper(c, a);
     if (a.action === 'arcade' || a.action === 'coffee') {
       const play = a.action === 'arcade';
       const bob = play ? Math.round(Math.sin(a.actionAge * 9) * 2) : 0;
@@ -343,19 +349,19 @@ export function studio(canvas, cast) {
     c.translate(Math.round(x), Math.round(y) + bob);
     c.scale(dir, 1);
     held(a.action, a.actionAge, step === 2);
-    c.drawImage(cast, pose * 40 + 31, castRow(a) * 64 + 34 + bob, 6, 6, 13, -30, 6, 6);
+    c.drawImage(sprite(a), pose * 40 + 31, 34 + bob, 6, 6, 13, -30, 6, 6);
     c.restore();
   }
   return function render(actors, t, opts = {}) {
-    const { still = false, phase = 0 } = opts,
+    const { still = false, phase = 0, light = lighting() } = opts,
       p = still ? 0 : t + phase;
     c = view;
-    c.drawImage(sky, 0, 0);
-    // A forty-minute loop, independent of work events.
-    const dusk = (1 - Math.cos((t * Math.PI) / 1200)) * 0.5;
-    c.globalAlpha = dusk;
-    c.drawImage(night, 0, 0);
-    c.globalAlpha = 1;
+    c.drawImage(light.day === 1 ? day : sky, 0, 0);
+    if (light.night || (light.day && light.day < 1)) {
+      c.globalAlpha = light.night || light.day;
+      c.drawImage(light.night ? night : day, 0, 0);
+      c.globalAlpha = 1;
+    }
     if (t % 94 < 22) train(Math.floor((t % 94) * 26) - 110);
     if (t % 4 < 1) {
       r(199, 10, 2, 2, '#ffbd8b');
@@ -381,7 +387,7 @@ export function studio(canvas, cast) {
       stripe(c, 221, 89, 26, 49, '#ffbe74', -1);
       glow(234, 117, 34, 25, '#ffc07990');
     }
-    const cat = drawLife(c, t, opts, actors);
+    const cat = drawLife(c, t, opts.light ? opts : { ...opts, light }, actors);
     const free = actors.filter((a) => a.walk || a.seat >= seats.length);
     free.push(cat);
     const depth = (a) => a.walk?.y ?? seatAt(a.seat)[1];
@@ -396,7 +402,7 @@ export function studio(canvas, cast) {
         c.save();
         c.translate(x, y);
         c.scale(dir, 1);
-        drawCircleSeat(c, cast, a, p, still);
+        drawCircleSeat(c, a, p, still);
         if (a.action === 'smoke') smoke(a.actionAge);
         c.restore();
       }
@@ -406,6 +412,22 @@ export function studio(canvas, cast) {
       station(i, actors, p, still);
     }
     while (next < free.length) drawNext();
+    if (light.night) {
+      c.globalAlpha = light.night;
+      c.beginPath();
+      c.moveTo(42, 152);
+      c.lineTo(334, 6);
+      c.lineTo(766, 222);
+      c.lineTo(766, 290);
+      const depth = floorDepth + canvas.width - W;
+      c.lineTo(766 - depth, 290 + depth / 2);
+      c.lineTo(334 - depth, 74 + depth / 2);
+      c.lineTo(42, 220);
+      c.fillStyle = '#22225d55';
+      c.fill();
+      c.drawImage(lamps, 0, 0);
+      c.globalAlpha = 1;
+    }
     for (const a of actors) {
       if (a.check === undefined) continue;
       const x = Math.round(a.walk?.x ?? seatAt(a.seat)[0]);
@@ -420,6 +442,5 @@ export function studio(canvas, cast) {
       c.globalAlpha = 1;
     }
     c.restore();
-    if (dusk) r(0, 0, canvas.width, canvas.height, `rgba(30,26,82,${dusk * 0.17})`);
   };
 }

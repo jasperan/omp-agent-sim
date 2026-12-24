@@ -57,6 +57,8 @@ class Session {
   ino;
   size;
   mtimeMs;
+  linked = false;
+  leftAt = 0; // When an open main session closed its link.
   constructor(root, file) {
     this.file = file;
     this.who = identity(root, file);
@@ -115,14 +117,28 @@ class Session {
   }
 }
 
-export function watchOffice(root, publish) {
+// linked() returns the IDs of sessions known to be open. An open main session
+// stays in the office between turns, however long it has been idle.
+export function watchOffice(root, publish, linked = () => []) {
   const files = new Map(),
     dirs = new Map(),
     pending = new Set();
   let previous,
     timer,
-    available = false;
+    available = false,
+    links = new Set(linked());
+  const open = (who) => !who.parent && links.has(who.id);
+  // A session that was idle before its link opened may have been skipped as old.
+  function relink() {
+    const before = links;
+    links = new Set(linked());
+    const added = [...links].filter((id) => !before.has(id));
+    if (!added.length) return;
+    const known = new Set(Array.from(files.values(), ({ who }) => who.id));
+    if (added.some((id) => !known.has(id))) enqueue(root);
+  }
   function emit() {
+    relink();
     const workers = [],
       now = Date.now(),
       kin = new Map();
@@ -132,19 +148,33 @@ export function watchOffice(root, publish) {
       for (let up = dirname(file) + '.jsonl'; files.has(up); up = dirname(up) + '.jsonl')
         kin.set(up, Math.max(kin.get(up) ?? 0, signals.at));
     }
-    for (const [file, { who, signals, mtimeMs }] of files) {
+    for (const [file, session] of files) {
+      const { who, signals, mtimeMs } = session;
       const { state, at, role, tool, intent, events, done } = signals;
+      const stays = open(who);
+      if (session.linked && !stays) session.leftAt = now;
+      session.linked = stays;
       const team = state === 'waiting' || state === 'delegating' ? (kin.get(file) ?? 0) : 0;
       const elapsed = now - Math.max(at, team);
-      if (elapsed > expireAfter && now - mtimeMs > expireAfter) {
-        files.delete(file);
-        continue;
+      // Someone whose link just closed still gets the usual time to walk out.
+      if (!stays && now - session.leftAt > departure) {
+        if (elapsed > expireAfter && now - mtimeMs > expireAfter) {
+          files.delete(file);
+          continue;
+        }
+        if (elapsed > (done ? departure : expireAfter)) continue;
       }
-      if (!state || elapsed > (done ? departure : expireAfter)) continue;
-      // An unanswered question is silent by nature, not quiet.
-      const quiet =
-        !done && !signals.pending && !team && state !== 'blocked' && state !== 'waiting' && elapsed > quietAfter;
-      workers.push({ ...who, state: quiet ? 'quiet' : state, at, role, tool, intent, events });
+      if (!state) continue;
+      // An unanswered question is silent by nature, not quiet. Other calls may
+      // never have ended if a crash cut them off, so they count only for so long.
+      const quiet = done
+        ? stays
+        : state !== 'blocked' &&
+          (elapsed > expireAfter || (!signals.pending && !team && state !== 'waiting' && elapsed > quietAfter));
+      const worker = { ...who, state: quiet ? 'quiet' : state, at, role, tool, intent, events };
+      if (!quiet && !done && signals.pending) worker.openTools = signals.openTools;
+      if (signals.checklist) worker.checklist = signals.checklist;
+      workers.push(worker);
     }
     const json = JSON.stringify({ available, workers });
     if (previous !== json) {
@@ -162,7 +192,7 @@ export function watchOffice(root, publish) {
       }
       let session = files.get(file);
       if (!session) {
-        if (Date.now() - stat.mtimeMs > expireAfter) return;
+        if (Date.now() - stat.mtimeMs > expireAfter && !(links.size && open(identity(root, file)))) return;
         session = new Session(root, file);
       } else if (session.ino === stat.ino && session.size === stat.size && session.mtimeMs === stat.mtimeMs) return;
       session.read();
@@ -223,10 +253,13 @@ export function watchOffice(root, publish) {
   reconcile();
   const rescan = setInterval(reconcile, 30_000),
     clock = setInterval(emit, 1000);
-  return () => {
-    clearInterval(rescan);
-    clearInterval(clock);
-    clearTimeout(timer);
-    for (const dir of dirs.keys()) unwatch(dir);
+  return {
+    refresh: emit,
+    stop() {
+      clearInterval(rescan);
+      clearInterval(clock);
+      clearTimeout(timer);
+      for (const dir of dirs.keys()) unwatch(dir);
+    },
   };
 }

@@ -1,5 +1,5 @@
 import { box, disc, line, pot, slab, stripe } from './workbench.js';
-import { castRow, colors } from './workers.js';
+import { sprite, colors } from './workers.js';
 import { glow } from './studio.js';
 
 const ink = '#1c293c',
@@ -53,6 +53,18 @@ function tree(g, x, y) {
     disc(g, u + 4, v + 2, 3, 3, '#ff9348');
     box(g, u + 2, v, 3, 2, cream);
   }
+}
+const lamps = [109, 193, 377, 493, 563, 666, 724].map((x) => [
+  x,
+  Math.round(9 + Math.abs(x - 334) / 2),
+  x % 3 === 0 ? 22 : 14,
+]);
+export function lamplight() {
+  for (const [x, y, h] of lamps) {
+    glow(x, y + h + 6, 43, 42, '#ffb8549a');
+    glow(x, y + 78, 64, 34, '#ffb45855');
+  }
+  glow(155, 181, 78, 57, '#ffad4c77');
 }
 function pendant(g, x, y, h) {
   const b = y + h;
@@ -147,8 +159,7 @@ export function garden(g) {
       }
     }
   }
-  for (const x of [109, 193, 377, 493, 563, 666, 724])
-    pendant(g, x, Math.round(9 + Math.abs(x - 334) / 2), x % 3 === 0 ? 22 : 14);
+  for (const [x, y, h] of lamps) pendant(g, x, y, h);
   // A low library and the ledge where the office cat sleeps.
   slab(g, 570, 171, 91, 16, 20, ink, ink, ink);
   slab(g, 570, 171, 90, 15, 17, '#f2a35d', '#693e42', '#ae5842');
@@ -192,14 +203,14 @@ export function garden(g) {
     for (let i = -1; i <= 1; i++) pot(g, x + i * 7, y - 4 + Math.abs(i) * 2, 4, leaf);
   }
 }
-export function sleeper(g, cast, a) {
+export function sleeper(g, a) {
   const { x, y } = a.walk,
     age = a.actionAge,
     breath = Math.round(Math.sin(age * 2) * 1.5);
   g.save();
   g.translate(x - 17, y - 24 + breath);
   g.rotate(-Math.PI / 6);
-  g.drawImage(cast, 280, castRow(a) * 64 + 7, 40, 28, -20, -14, 40, 28);
+  g.drawImage(sprite(a), 280, 7, 40, 28, -20, -14, 40, 28);
   g.restore();
   disc(g, x + 7, y - 15, 19, 10, ink);
   disc(g, x + 7, y - 16 + breath, 18, 9, '#247579');
@@ -223,7 +234,8 @@ export function sleeper(g, cast, a) {
   g.globalAlpha = 1;
 }
 function reach(g, a, x, y, bob) {
-  const [skin, , , , , , shirt] = colors[a.look];
+  const [skin] = colors[a.look];
+  const shirt = colors[a.outfit ?? a.look][6];
   const u = a.walk.x + 5,
     v = a.walk.y - 20 + bob;
   line(g, u, v, x, y, 8, ink);

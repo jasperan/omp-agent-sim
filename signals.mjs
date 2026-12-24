@@ -105,6 +105,28 @@ function testsPassed({ isError, details, content }) {
 }
 const blocks = (content) => (Array.isArray(content) ? content.filter((c) => c && typeof c === 'object') : []);
 
+// OMP's checklist is a count of items, not a time estimate. Retain neither the
+// checklist text nor the previous count if a newer result cannot be read.
+function checklist(content, at) {
+  for (const block of blocks(content)) {
+    if (typeof block.text !== 'string') continue;
+    const match = /^Overall: (\d{1,8})\/(\d{1,8}) done, (\d{1,8}) open\.?$/m.exec(block.text);
+    if (!match) continue;
+    const done = Number(match[1]),
+      total = Number(match[2]);
+    if (total && done + Number(match[3]) === total) return { done, total, at };
+  }
+}
+
+function failed({ isError, details } = {}) {
+  return (
+    isError ||
+    details?.timedOut ||
+    details?.async?.state === 'failed' ||
+    (typeof details?.exitCode === 'number' && details.exitCode !== 0)
+  );
+}
+
 export class Signals {
   state = '';
   at = 0;
@@ -152,6 +174,18 @@ export class Signals {
   get pending() {
     return this.#calls.size > 0 || this.#jobs.size > 0;
   }
+  // Only execution records count. A proposed call may never start. Neither
+  // arguments nor raw call IDs belong in the client snapshot.
+  get openTools() {
+    const tools = [];
+    for (const [id, call] of this.#calls) {
+      if (call.started && !this.#settled.has(id))
+        tools.push({ tool: call.tool, intent: call.intent, at: call.started, background: false });
+    }
+    for (const call of this.#jobs.values())
+      tools.push({ tool: call.tool, intent: call.intent, at: call.started || undefined, background: true });
+    return tools;
+  }
   #show(state, at, call) {
     this.state = state;
     this.at = at;
@@ -159,7 +193,10 @@ export class Signals {
     this.intent = call?.intent ?? '';
   }
   #log(outcome, at, call, state = call?.state ?? this.state) {
-    this.events.push({ at, state, tool: call?.tool ?? '', intent: call?.intent ?? '', outcome });
+    const event = { at, state, tool: call?.tool ?? '', intent: call?.intent ?? '', outcome };
+    if (call?.started && at >= call.started && outcome !== 'start' && outcome !== 'input')
+      event.durationMs = at - call.started;
+    this.events.push(event);
     if (this.events.length > keep) this.events.shift();
   }
   #end(state, at) {
@@ -239,21 +276,25 @@ export class Signals {
 
   #result(message, at) {
     const { toolCallId, details } = message;
-    const isError = message.isError || (typeof details?.exitCode === 'number' && details.exitCode !== 0);
+    const isError = failed(message);
     const call = this.#calls.get(toolCallId) ?? this.#call(message.toolName);
     const expected = this.#calls.delete(toolCallId);
     if (details?.async?.state === 'running') {
       if (!this.#settled.delete(toolCallId)) this.#jobs.set(toolCallId, call);
     } else {
       const cancelled = ['aborted', 'cancelled'].includes(details?.status) || details?.async?.state === 'cancelled';
+      if (call.tool === 'todo' && message.isError === false && !cancelled && !isError)
+        this.checklist = checklist(message.content, at);
       this.#log(
         cancelled
           ? 'unknown'
-          : isError || details?.async?.state === 'failed'
+          : isError
             ? 'failed'
             : call.test && testsPassed(message)
               ? 'tests-passed'
-              : 'ok',
+              : message.isError === false || details?.exitCode === 0 || details?.status === 'success'
+                ? 'ok'
+                : 'unknown',
         at,
         call,
       );
@@ -279,7 +320,11 @@ export class Signals {
     const call = this.#jobs.get(id) ?? this.#calls.get(id) ?? this.#call(data?.toolName);
     if (!this.#jobs.delete(id) && id) this.#settled.add(id);
     const state = data?.result?.details?.async?.state;
-    this.#log(state === 'completed' ? 'ok' : state === 'failed' ? 'failed' : 'unknown', at, call);
+    this.#log(
+      state === 'cancelled' ? 'unknown' : failed(data?.result) ? 'failed' : state === 'completed' ? 'ok' : 'unknown',
+      at,
+      call,
+    );
     if (!this.#idle || this.state !== 'waiting') return;
     if (this.#jobs.size) this.#show('waiting', at, [...this.#jobs.values()].at(-1));
     // Other outcomes are delivered to the agent, which wakes it.

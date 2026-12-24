@@ -1,8 +1,11 @@
 // The camera over the one shared office. World pixels are room pixels; a crowd extends the room's bounds.
 import { seats, seatAt, extent, studio } from './studio.js';
-import { paintCast } from './workers.js';
+import { createDirector, createDolly } from './director.js';
 
 const closest = 205;
+// The nearest a directed shot comes, and the room it leaves around people.
+const medium = 330,
+  margin = 48;
 const gold = '#ffc170';
 const away = ['finished', 'stopped', 'quiet', 'offline'];
 
@@ -11,13 +14,13 @@ const mix = (a, b, k) => a + (b - a) * k;
 const swing = (p) => p * p * p * (p * (p * 6 - 15) + 10);
 const brake = (p) => 1 - (1 - p) ** 3;
 
-export function createCamera(canvas, { onAgent }) {
+export function createCamera(canvas, { onAgent, onManual }) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const stage = document.createElement('canvas');
   let bounds = extent(0);
   stage.width = bounds.width;
   stage.height = bounds.height;
-  const renderRoom = studio(stage, paintCast(document.createElement('canvas')));
+  const renderRoom = studio(stage);
   // The room's dotted backdrop carries on wherever the canvas shows more than the room.
   const tile = document.createElement('canvas');
   tile.width = tile.height = 12;
@@ -35,6 +38,11 @@ export function createCamera(canvas, { onAgent }) {
   let view = { x: 0, y: 0, w: 0 },
     goal = view,
     flight = null;
+  // While `dolly` exists the director moves the camera. No `framing` means the whole room.
+  const director = createDirector();
+  let dolly = null,
+    framing = null,
+    directedAt = 0;
   let hover = null,
     drag = null;
   // `base` is the width that holds the whole room.
@@ -72,11 +80,14 @@ export function createCamera(canvas, { onAgent }) {
   function reframe(ms) {
     const full = goal.w >= base;
     base = Math.max(bounds.width, bounds.height * aspect);
+    // A directed camera eases into a new room size by itself.
+    if (dolly && ms) return request();
     const to = full ? whole() : within(goal);
     if (flight && !ms) {
       goal = flight.to = to;
       request();
     } else glide(to, ms);
+    if (dolly) dolly = createDolly(view);
   }
   // The room grows and shrinks with the highest seat in use.
   function furnish() {
@@ -114,6 +125,60 @@ export function createCamera(canvas, { onAgent }) {
     // Moving in step with the scale holds one point of the picture still throughout a zoom.
     const k = Math.abs(ratio - 1) > 0.02 ? (from.w - w) / (from.w - to.w) : e;
     view = { x: mix(from.x, to.x, k), y: mix(from.y, to.y, k), w };
+  }
+  function compose(marks) {
+    let left = Infinity,
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity;
+    for (const mark of marks) {
+      const { x0, x1, y0, y1 } = body(mark);
+      left = Math.min(left, x0);
+      right = Math.max(right, x1);
+      top = Math.min(top, y0);
+      bottom = Math.max(bottom, y1);
+    }
+    const w = Math.max(medium, right - left + 2 * margin, (bottom - top + 2 * margin) * aspect);
+    return { x: (left + right) / 2, y: (top + bottom) / 2, w };
+  }
+  // Leaves the camera where it is.
+  function letGo() {
+    director.cancel();
+    dolly = framing = null;
+  }
+  function manual() {
+    letGo();
+    onManual?.();
+  }
+  // Moves a directed camera, and tells whether it is still travelling.
+  function direct(now) {
+    const seconds = clamp((now - directedAt) / 1000, 0, 0.1);
+    directedAt = now;
+    if (!options.cinematic || touches.size) {
+      letGo();
+      return false;
+    }
+    // Paused motion freezes the picture. Once resumed, it eases back to the whole room.
+    if (still) {
+      director.cancel();
+      return false;
+    }
+    const marks = director.follow(room.actors, now);
+    if (!marks) framing = null;
+    else if (marks.length) framing = compose(marks);
+    if (!dolly) {
+      if (!framing || flight) return false;
+      clearTimeout(settling);
+      dolly = createDolly(view);
+    }
+    const to = framing ? within(framing) : whole();
+    view = goal = dolly.step(to, seconds);
+    if (!dolly.near(to)) return true;
+    if (!framing) {
+      view = goal = to;
+      dolly = null;
+    }
+    return false;
   }
   const nearlyWhole = (w) => w >= base * 0.94;
   function centred(a, w) {
@@ -253,13 +318,21 @@ export function createCamera(canvas, { onAgent }) {
     }
     W = width;
     H = height;
-    advance(performance.now());
+    const now = performance.now();
+    advance(now);
+    const directed = direct(now);
     s = W / view.w;
     ox = W / 2 - view.x * s;
     oy = H / 2 - view.y * s;
     // The room keeps the office's own pace, by its clock, while the camera travels at full rate.
     if (fresh && (still || time - stageAt >= 0.04)) {
-      renderRoom(room.actors, time, { stats: room.stats, weather: options.weather, still, phase: room.phase });
+      renderRoom(room.actors, time, {
+        stats: room.stats,
+        weather: options.weather,
+        still,
+        phase: room.phase,
+        light: options.light,
+      });
       stageAt = time;
     }
     const x = X(bounds.left),
@@ -272,11 +345,13 @@ export function createCamera(canvas, { onAgent }) {
     ctx.imageSmoothingEnabled = s < 1;
     ctx.imageSmoothingQuality = 'medium';
     ctx.drawImage(stage, x, y, w, h);
+    const px = W / cssW;
+    options.overlay?.(ctx, room.actors, body, X, Y, px, time);
     const chosen = room.actors.find((a) => a.id === options.selected);
     if (chosen) brackets(chosen);
-    nameplates(W / cssW);
+    nameplates(px);
     dirty = false;
-    return (busy = !!flight || !!drag?.moved);
+    return (busy = !!flight || directed || !!drag?.moved);
   }
 
   // Input repaints itself between calls to draw(), and steps aside while they come at full rate.
@@ -337,6 +412,7 @@ export function createCamera(canvas, { onAgent }) {
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button || !room) return;
+    manual();
     clearTimeout(settling);
     canvas.setPointerCapture(e.pointerId);
     const p = place(e);
@@ -386,6 +462,7 @@ export function createCamera(canvas, { onAgent }) {
     (e) => {
       e.preventDefault();
       if (!e.deltaY || !room || touches.size) return;
+      manual();
       const lines = [1, 16, 400][e.deltaMode],
         force = clamp(e.deltaY * lines * (e.ctrlKey ? 0.01 : 0.0016), -0.5, 0.5);
       glide(scaled(goal, place(e), goal.w * Math.exp(force)), 150, brake);
@@ -404,6 +481,11 @@ export function createCamera(canvas, { onAgent }) {
   }).observe(canvas);
 
   return {
+    // Every snapshot passes through here before it is drawn, so that turning
+    // direction on later never replays what happened in the meantime.
+    cue(workers, now, initial = false) {
+      director.cue(workers, now, performance.now(), initial || !options.cinematic || still);
+    },
     // `next` is the office: { actors, stats, phase }.
     draw(next, t, opts = {}) {
       room = next;
@@ -416,14 +498,17 @@ export function createCamera(canvas, { onAgent }) {
       return moving;
     },
     fit() {
+      letGo();
       clearTimeout(settling);
       glide(whole(), 600);
     },
     zoom(delta) {
+      letGo();
       clearTimeout(settling);
       zoom(delta);
     },
     show(id) {
+      letGo();
       clearTimeout(settling);
       show(id);
     },

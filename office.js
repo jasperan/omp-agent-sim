@@ -2,6 +2,9 @@ import { createCamera } from './camera.js';
 import { createWorld } from './world.js';
 import { createInspector } from './inspector.js';
 import { showcase } from './demo.js';
+import { lighting } from './atmosphere.js';
+import { threads } from './threads.js';
+import { createTape } from './activity.js';
 
 const el = (id) => document.getElementById(id);
 const logo = el('wordmark').getContext('2d');
@@ -32,7 +35,7 @@ const description = {
   running: 'Running a command',
   checking: 'Checking code',
   waiting: 'Waiting',
-  thinking: 'Thinking',
+  thinking: 'Between events',
   working: 'Working',
   searching: 'Searching',
   planning: 'Planning',
@@ -78,8 +81,45 @@ el('weather').value = saved.weather ?? 'auto';
 if (!el('weather').value) el('weather').value = 'auto';
 const now = () => (demo ? demoEpoch + demoTime * 1000 : Date.now() + clockOffset);
 
-const camera = createCamera(el('room'), { onAgent: select });
-const inspector = createInspector(el('inspector'), { select, close: closePanel });
+el('light').value = saved.light ?? 'local';
+if (!el('light').value) el('light').value = 'local';
+let cinematic = saved.follow === 'on' && !still,
+  team = false,
+  overlay,
+  light;
+const tape = createTape(el('tape'), select);
+const localTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+function updateLight() {
+  const date = new Date();
+  const mode = el('light').value;
+  light = lighting(mode, date);
+  const label = mode === 'local' ? localTime.format(date) : el('light').selectedOptions[0].text;
+  const clock = el('clock');
+  if (label !== clock.textContent) clock.textContent = label;
+  clock.title = mode === 'local' ? 'Local time' : 'Lighting override';
+}
+updateLight();
+const camera = createCamera(el('room'), { onAgent: select, onManual: manual });
+const inspector = createInspector(el('inspector'), {
+  select,
+  close: closePanel,
+  customize(patch) {
+    world.customize(selected, patch, now());
+    paint();
+    updatePanel();
+  },
+});
+function mapTeam() {
+  overlay = team && (demo || online()) ? threads(view.workers, selected) : undefined;
+  dirty = true;
+}
+function manual() {
+  if (!cinematic) return;
+  cinematic = false;
+  saved.follow = 'off';
+  settings();
+  announce('Manual camera');
+}
 
 function sync(initial = false) {
   const before = person(selected)?.state;
@@ -93,6 +133,8 @@ function sync(initial = false) {
       };
   if (selected && !view.workers.some((w) => w.id === selected)) selected = null;
   world.sync(view.workers, view.memory, now(), initial);
+  camera.cue(view.workers, now(), initial || (!demo && !online()));
+  mapTeam();
   paint();
   const worker = person(selected);
   if (worker && before && worker.state !== before) announce(`${worker.name}: ${description[worker.state]}`);
@@ -101,7 +143,15 @@ function sync(initial = false) {
 function paint() {
   [room] = world.floors(now(), scene, still);
   dirty = false;
-  moving = camera.draw(room, scene, { weather: el('weather').value, still, labels: names, selected });
+  moving = camera.draw(room, scene, {
+    weather: el('weather').value,
+    light,
+    still,
+    labels: names,
+    selected,
+    cinematic,
+    overlay,
+  });
 }
 
 const text = (id, value) => {
@@ -132,7 +182,13 @@ function refresh() {
   text('mode', demo ? 'Go live' : 'Play demo');
 
   const { workers } = view;
-  const worker = person(selected) ?? workers.find(active) ?? workers[0];
+  const worker =
+    person(selected) ??
+    workers.reduce(
+      (latest, w) => (!latest || (active(w) !== active(latest) ? active(w) : w.at > latest.at) ? w : latest),
+      null,
+    );
+  tape(worker);
   const detail = el('detail');
   if (worker) {
     const name = document.createElement('strong'),
@@ -182,6 +238,9 @@ function updatePanel() {
     memory: view.memory,
     connectedIds: view.connectedIds,
     selected,
+    profile: selected && world.profile(selected),
+    seat: selected && room.actors.find((a) => a.id === selected)?.seat,
+    team,
     demo,
     online: online(),
     now: now(),
@@ -202,13 +261,14 @@ function closePanel() {
   el('inspector').hidden = true;
   el('crew').setAttribute('aria-expanded', false);
   selected = null;
-  dirty = true;
+  mapTeam();
   refresh();
   if (inside) (opener?.isConnected && opener !== document.body ? opener : el('room')).focus({ preventScroll: true });
 }
 function visit(id) {
+  manual();
   selected = id;
-  dirty = true;
+  mapTeam();
   camera.show(id);
   refresh();
 }
@@ -218,19 +278,52 @@ function select(id) {
 }
 
 el('overview').onclick = () => {
+  manual();
   camera.fit();
   dirty = true;
   announce('Whole office');
 };
 el('in').onclick = () => {
+  manual();
   camera.zoom(1);
   dirty = true;
 };
 el('out').onclick = () => {
+  manual();
   camera.zoom(-1);
   dirty = true;
 };
 el('crew').onclick = () => (el('inspector').hidden ? openPanel() : closePanel());
+el('team').onclick = () => {
+  team = !team;
+  if (team) {
+    manual();
+    selected = null;
+    camera.fit();
+    openPanel();
+  }
+  el('team').setAttribute('aria-pressed', team);
+  mapTeam();
+  updatePanel();
+  announce(team ? 'Team map on. Lines connect leads to their subagents.' : 'Team map off');
+};
+el('cinema').onclick = () => {
+  if (cinematic) {
+    manual();
+    camera.fit();
+    return;
+  }
+  cinematic = true;
+  saved.follow = 'on';
+  camera.cue(view.workers, now(), true);
+  settings();
+  announce('Following new delegations and returns');
+};
+el('light').onchange = () => {
+  saved.light = el('light').value;
+  updateLight();
+  dirty = true;
+};
 el('weather').onchange = () => {
   saved.weather = el('weather').value;
   dirty = true;
@@ -255,6 +348,10 @@ el('mode').onclick = () => {
   start();
 };
 function settings() {
+  if (still) cinematic = false;
+  el('cinema').disabled = still;
+  el('cinema').title = still ? 'Resume motion to follow handoffs' : cinematic ? 'Stop following' : 'Follow handoffs';
+  el('cinema').setAttribute('aria-pressed', cinematic);
   text('labels', names ? 'Hide names' : 'Show names');
   text('motion', still ? 'Resume motion' : 'Pause motion');
   dirty = true;
@@ -358,6 +455,7 @@ function connect() {
 
 function start() {
   world = createWorld();
+  camera.fit();
   selected = null;
   demoEpoch = Date.now();
   demoTime = demoTick = 0;
@@ -370,6 +468,7 @@ wake();
 connect();
 
 setInterval(() => {
+  updateLight();
   dirty = true;
   refresh();
 }, 1000);

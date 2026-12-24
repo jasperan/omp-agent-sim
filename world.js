@@ -3,6 +3,7 @@
 import { chair, desks, door, floorDepth, originX, originY } from './campus.js';
 import { route, openFloor } from './navigation.js';
 import { createBreaks } from './breaks.js';
+import { createProfiles, hash, variants } from './profiles.js';
 
 const departure = 14,
   handover = 1.6,
@@ -10,8 +11,6 @@ const departure = 14,
 const recent = 15_000,
   newborn = 30_000,
   restBeforeYielding = 5_000;
-const storeKey = 'after-hours:favorites',
-  storeLimit = 400;
 const gestures = { phone: 6, smoke: 8, stretch: 5 };
 const commands = new Set(['bash', 'eval']);
 // A quick tool can start and end between two snapshots. Its worker still reacts
@@ -28,11 +27,6 @@ const finished = (w) => w.state === 'finished' || w.state === 'stopped';
 const idle = (w) => w.state === 'quiet';
 const active = (w) => !finished(w) && !idle(w) && w.state !== 'offline' && w.state !== 'waiting';
 const own = (object, key) => (object && Object.hasOwn(object, key) ? object[key] : undefined);
-function hash(text) {
-  let n = 2166136261;
-  for (let i = 0; i < text.length; i++) n = Math.imul(n ^ text.charCodeAt(i), 16777619);
-  return n >>> 0;
-}
 
 // Walks are planned on the floor and projected when shown. On screen u runs down
 // to the right and v down to the left, half a pixel down for each pixel across.
@@ -73,17 +67,10 @@ function place(out, l, age) {
   out.y = originY + (out.u + out.v) / 2;
 }
 
-function loadFavorites() {
-  try {
-    return new Map(JSON.parse(localStorage.getItem(storeKey)) ?? []);
-  } catch {
-    return new Map();
-  } // Storage may be blocked or damaged. Desks still work.
-}
-
 export function createWorld() {
-  const favorites = loadFavorites(),
+  const regulars = createProfiles(),
     people = new Map(),
+    movers = new Set(),
     breaks = createBreaks();
   // All projects share one office, including the open seating beyond the desks.
   const floor = {
@@ -95,8 +82,7 @@ export function createWorld() {
     stats: { completed: 0, passed: 0, peak: 0 },
   };
   const places = Array(deskCount).fill(null);
-  let lastEntry = 0,
-    unsaved = false;
+  let lastEntry = 0;
 
   function way(a, b, seat) {
     const crowd = [];
@@ -107,31 +93,44 @@ export function createWorld() {
     return route(a, b, laneOf(seat), crowd);
   }
 
+  function introduce(p) {
+    const worn = Array(variants).fill(0);
+    for (const q of people.values()) if (q !== p && q.profile && (q.inside || !q.leaving)) worn[q.profile.look]++;
+    p.profile = regulars.claim(p.actor, worn);
+    p.hash = hash(p.profile.key);
+    dress(p);
+  }
+  function dress({ actor, profile }) {
+    actor.look = profile.look;
+    actor.outfit = profile.outfit;
+    actor.decor = profile.decor;
+    actor.pastime = profile.pastime;
+  }
+
+  // The desk chosen for a regular, else the one they are used to, else -1.
+  const wantedDesk = ({ profile }) => (profile.seat >= 0 ? profile.seat : profile.desk);
+  function expected(seat, p) {
+    for (const q of people.values())
+      if (q !== p && !q.inside && !q.leaving && q.profile && wantedDesk(q) === seat) return true;
+    return false;
+  }
   function settle(p) {
-    const { actor } = p;
-    const favorite = p.key && favorites.get(p.key);
-    const wanted = actor.seat ?? favorite?.[0],
-      free = places.indexOf(null);
-    const seat = wanted < deskCount && places[wanted] === null ? wanted : free < 0 ? places.length : free;
-    // Nobody needs a double until all six looks are in the office.
-    const worn = Array(6).fill(0);
-    for (const q of places) if (q) worn[q.actor.look]++;
-    const fewest = Math.min(...worn);
-    let look = actor.look ?? favorite?.[1] ?? p.hash % 6;
-    for (let i = 0; i < 6 && worn[look] !== fewest; i++) look = (look + 1) % 6;
+    let seat = wantedDesk(p);
+    if (places[seat] !== null) {
+      // Leave the desks of others who are just coming in, if there is a choice.
+      seat = places.findIndex((q, i) => i < deskCount && !q && !expected(i, p));
+      if (seat < 0) seat = places.indexOf(null);
+      if (seat < 0) seat = places.length;
+    }
     p.inside = true;
-    actor.seat = seat;
-    actor.look = look;
+    p.actor.seat = seat;
     places[seat] = p;
+    movers.add(p);
     remember(p);
   }
-  // A namesake working at the same time never replaces the first one's desk.
   // A place on the open floor is nobody's regular one.
-  function remember({ key, actor }) {
-    if (!key || actor.seat >= deskCount || favorites.has(key)) return;
-    favorites.set(key, [actor.seat, actor.look]);
-    if (favorites.size > storeLimit) favorites.delete(favorites.keys().next().value);
-    unsaved = true;
+  function remember({ profile, actor }) {
+    if (actor.seat < deskCount) regulars.settleAt(profile, actor.seat);
   }
   function vacate(seat) {
     places[seat] = null;
@@ -139,6 +138,7 @@ export function createWorld() {
   }
   function release(p) {
     if (!p.inside) return;
+    regulars.release(p.profile, p.actor.id);
     vacate(p.actor.seat);
     p.inside = false;
     p.trip = null;
@@ -152,7 +152,9 @@ export function createWorld() {
     for (const q of people.values()) if (q.trip?.host === p) return true;
     return false;
   }
-  function openDesk(busy, now) {
+  function openDesk(p, busy, now) {
+    const wanted = wantedDesk(p);
+    if (places[wanted] === null) return wanted;
     let best = -1,
       since = now - restBeforeYielding;
     for (let i = 0; i < deskCount; i++) {
@@ -165,12 +167,30 @@ export function createWorld() {
     }
     return best;
   }
+  // Someone away from the desk chosen for them moves once it is free. Those
+  // resting on the open floor have to wait until nobody at work needs it.
+  function moveChosen(now) {
+    for (const p of movers) {
+      const to = p.profile.seat,
+        from = p.actor.seat;
+      if (!p.inside || p.leaving || to < 0 || to === from) {
+        movers.delete(p);
+        continue;
+      }
+      if (places[to] || finished(p.actor) || awaited(p) || (from >= deskCount && !active(p.actor))) continue;
+      movers.delete(p);
+      places[to] = p;
+      vacate(from);
+      relocate(p, to, now);
+    }
+  }
   function balance(now) {
+    moveChosen(now);
     for (const busy of [true, false])
       for (let from = deskCount; from < places.length; from++) {
         const p = places[from];
         if (!p || p.leaving || finished(p.actor) || active(p.actor) !== busy || awaited(p)) continue;
-        const to = openDesk(busy, now);
+        const to = openDesk(p, busy, now);
         if (to < 0) break;
         const q = places[to];
         places[to] = p;
@@ -185,6 +205,7 @@ export function createWorld() {
       here = back?.path[0] ?? chair(p.actor.seat),
       strolling = p.trip?.kind === 'stroll';
     p.actor.seat = seat;
+    movers.add(p);
     remember(p);
     const path = way(here, chair(seat), seat);
     p.trip = {
@@ -269,6 +290,7 @@ export function createWorld() {
     const host = deliver && p.actor.state === 'finished' ? people.get(parent) : undefined;
     const legs = back ? [back] : [];
     p.leaving = true;
+    regulars.release(p.profile, p.actor.id);
     if (!host?.inside || host.leaving) {
       const path = way(desk, door, seat),
         time = Math.min(6, distance(path) / 75);
@@ -358,11 +380,11 @@ export function createWorld() {
       const fresh = !p,
         done = finished(w);
       if (fresh) {
-        const key = JSON.stringify([w.project, w.role, w.name]);
         p = {
           actor: { walk: null, action: '', actionAge: 0, beat: '', beatAge: 0 },
-          key: w.id.startsWith('demo-') ? null : key,
-          hash: hash(key),
+          profile: undefined,
+          hash: 0,
+          eager: false,
           inside: false,
           restingSince: undefined,
           trip: null,
@@ -375,10 +397,6 @@ export function createWorld() {
           walk: { x: 0, y: 0, u: 0, v: 0, dir: 1, moving: true },
         };
         people.set(w.id, p);
-      } else if (p.key && p.actor.role !== w.role) {
-        // An agent becomes a coder at its first edit. Its desk follows the new role.
-        p.key = JSON.stringify([w.project, w.role, w.name]);
-        if (p.inside) remember(p);
       }
       const wasIdle = !fresh && idle(p.actor);
       if (initial || w.state === 'offline') {
@@ -421,14 +439,19 @@ export function createWorld() {
         }
       } else if (p.leaving && !done) {
         p.leaving = false;
+        introduce(p);
         goHome(p, now);
       } else if (p.trip?.kind === 'stroll' && !idle(w)) goHome(p, now);
       if (done && !p.leaving) exits.push(p);
       p.newborn = fresh && !initial && now - (w.events[0]?.at ?? w.at) < newborn;
     }
 
-    // People at work choose first, and among them regulars claim their own desks.
-    arrivals.sort((a, b) => active(b.actor) - active(a.actor) || favorites.has(b.key) - favorites.has(a.key));
+    // Returning sessions take their own profiles before namesakes and newcomers do.
+    for (const p of arrivals.toSorted((a, b) => regulars.familiarity(b.actor) - regulars.familiarity(a.actor)))
+      introduce(p);
+    // People at work choose first, and among them those with a desk of their own.
+    const claimOf = ({ profile }) => (profile.seat >= 0 ? 2 : Number(profile.desk >= 0));
+    arrivals.sort((a, b) => active(b.actor) - active(a.actor) || claimOf(b) - claimOf(a));
     for (const p of arrivals) settle(p);
     balance(now);
     for (const p of arrivals) {
@@ -436,7 +459,10 @@ export function createWorld() {
       else enter(p, now);
     }
     for (const p of people.values()) {
-      if (p.startsIdle && p.inside) breaks.schedule(p, now, true);
+      if (p.startsIdle && p.inside) {
+        p.eager = p.profile.customized;
+        breaks.schedule(p, now, true);
+      }
       p.startsIdle = false;
     }
     for (const p of arrivals) {
@@ -455,14 +481,31 @@ export function createWorld() {
       stats.peak = Math.max(stats.peak, peak);
     }
     for (const { actor } of people.values()) actor.visits = own(own(shelf, actor.project)?.visits, actor.name) ?? 0;
-    if (unsaved) {
-      unsaved = false;
-      try {
-        localStorage.setItem(storeKey, JSON.stringify([...favorites]));
-      } catch {
-        /* Blocked or full storage only costs the memory of desks. */
-      }
+    regulars.save();
+  }
+
+  // A copy of someone's traits, or null for those who left before we looked.
+  // `seat` is the desk chosen for them, or -1 when they pick one themselves.
+  function profile(id) {
+    const known = people.get(id)?.profile;
+    if (!known) return null;
+    const { look, outfit, decor, pastime, seat } = known;
+    return { look, outfit, decor, pastime, seat };
+  }
+  // Applies the valid traits in `patch` at once and saves them. A new desk is
+  // taken as soon as it is free, now or on a later visit.
+  function customize(id, patch, now) {
+    const p = people.get(id);
+    if (!p?.profile) return null;
+    const accepted = regulars.customize(p.profile, patch);
+    for (const q of people.values()) if (q.profile === p.profile) dress(q);
+    if (accepted.includes('pastime')) p.eager = true;
+    if (accepted.includes('seat')) {
+      movers.add(p);
+      balance(now);
     }
+    regulars.save();
+    return profile(id);
   }
 
   // The floor and its actors are reused between frames.
@@ -534,5 +577,5 @@ export function createWorld() {
     }
     return view;
   }
-  return { sync, floors, generation };
+  return { sync, floors, generation, profile, customize };
 }

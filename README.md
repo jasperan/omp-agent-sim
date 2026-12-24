@@ -52,7 +52,28 @@ No build step or npm dependencies. Leave the terminal running, or use `omp plugi
 
 Select a worker to see their latest tool, result, recent actions and teammates. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. The arrow keys and `Enter` work too.
 
-Under **Office settings**, try snow, a thunderstorm or morning light. Hide names for a quieter view, or pause the animation without stopping the feed.
+The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, pick a different light, try snow or a thunderstorm, hide names, or pause the animation without stopping the feed.
+
+### Watching a team
+
+<p align="center"><img src="assets/team.png" width="900" alt="The team map at sunset. Dotted lines connect workers to their leads, with the crew grouped by project alongside."></p>
+
+- **Follow** brings the camera in when a lead delegates work or a teammate brings a folder back. Drag or zoom to take the camera back.
+- **Team map** draws lines between leads and their subagents. Pick someone to trace their reporting chain and direct team. A line shows who delegated, not who is waiting.
+- **The pixel strip** beside the name reads left to right. A blue triangle marks a start, a green check a success, a star a verified test pass, a red cross a failure and a question mark a request for input. Hover for timestamps or select the strip for the worker’s log. Each stamp is one recorded event, not a step towards a predicted finish.
+- **Open tools** lists foreground calls and background jobs with no recorded end. The inspector shows a duration only when it can match the start and result of the same call. It can’t tell whether a silent process is still making progress.
+- **Last checklist** shows the completed and total items from OMP’s last readable `todo` summary, with its timestamp. A checked item might take seconds or hours. The count doesn’t predict remaining time.
+- **Personalize** lets you choose a character, jacket, desk keepsake, favorite seat and preferred break. Preferences stay in this browser. Nobody gets evicted for a favorite seat.
+
+### Giving someone a task
+
+Assignments are local and off by default. With the plugin installed on macOS or Linux, start the receiving OMP sessions on a separate control-enabled port:
+
+```sh
+AFTER_HOURS_CONTROL=1 OMP_AGENT_SIM_PORT=4320 omp
+```
+
+Open [the local task desk](http://127.0.0.1:4320/), select a **linked** worker and write a brief. **Assign task** starts an idle session or queues the brief for the next turn. **Steer now** sends it into the current turn. Accepted means the session took the message, not that the work succeeded. If delivery is unconfirmed, check OMP before resending. Drafts and receipts stay in the current page. Messages are real OMP input and can trigger tool calls. Never expose a control-enabled server to the network.
 
 <details>
 <summary>Pull up a chair · watch the close-up</summary>
@@ -83,7 +104,5 @@ Set these before launching OMP. Use a separate port for a second session store o
 | `OMP_SESSIONS_DIR=/path/to/sessions` | Watch another session root instead of `~/.omp/agent/sessions`. |
 | `AFTER_HOURS_DATA=/path/to/data` | Choose where to keep local activity totals. |
 | `AFTER_HOURS_CONTROL=1` | Opt into local messaging on macOS or Linux. Off by default. |
-
-For steering, start both the watcher and the receiving sessions with control enabled. Select a connected worker to steer the current turn or queue a follow-up. Messages are real OMP input and can trigger tool calls. Only enable this on a trusted machine; never expose a control-enabled server to the network.
 
 </details>

@@ -8,8 +8,20 @@ const ink = '#201c37',
   gold = '#ffc170',
   cream = '#ffe5a0';
 
-// The automatic forecast shares the studio's forty-minute dusk loop, so morning falls at its brightest end.
-const forecast = ['clear', 'rain', 'clear', 'storm', 'clear', 'snow', 'clear', 'morning'],
+// Viewer time, not the watcher clock. Cross-fade through peach skies twice a day.
+const hours = { dawn: 6, day: 12, dusk: 18, night: 23 };
+function fade(t, start, end) {
+  const x = Math.min(1, Math.max(0, (t - start) / (end - start)));
+  return x * x * (3 - 2 * x);
+}
+export function lighting(mode = 'local', date = new Date()) {
+  const h = hours[mode] ?? date.getHours() + date.getMinutes() / 60;
+  const day = fade(h, 6, 8) - fade(h, 16, 18);
+  const night = 1 - fade(h, 4.5, 6) + fade(h, 18, 20);
+  return { day, night, east: h < 12, sun: Math.max(0, 1 - Math.abs(h - 12) / 7) };
+}
+
+const forecast = ['clear', 'rain', 'clear', 'storm', 'clear', 'snow'],
   spell = 300;
 const slot = (t) => Math.floor(t / spell) % forecast.length;
 export function strength(kind, t, weather) {
@@ -95,13 +107,6 @@ function snow(ctx, p, amount) {
 
 export function drawWeather(ctx, t, { weather = 'auto', still = false, phase = 0 } = {}) {
   const p = still ? 0 : t + phase;
-  const morning = strength('morning', t, weather);
-  if (morning) {
-    ctx.globalAlpha = morning;
-    r(74, 9, 364, 88, '#ffb45f26');
-    glow(327, 70, 150, 58, '#ffcf8060');
-    ctx.globalAlpha = 1;
-  }
   const depth = snowDepth(t, weather);
   if (depth) {
     ledges ??= findLedges();
@@ -121,10 +126,20 @@ export function drawWeather(ctx, t, { weather = 'auto', still = false, phase = 0
   }
 }
 
-function sunlight(ctx, p, amount) {
+function sunlight(ctx, p, light, weather) {
+  const clear = 1 - strength('rain', p, weather) - strength('storm', p, weather) - strength('snow', p, weather);
+  const amount = (1 - light.night) * clear * (1 - fade(light.sun, 0.9, 1));
+  if (!amount) return;
   ctx.globalAlpha = amount;
-  const length = 84 + Math.round(Math.sin(p / 50) * 10);
-  for (let u = 10; u < 390; u += 60) slab(ctx, 334 + u, 74 + u / 2, 46, length, 0, '#ffd09233');
+  const length = 126 - Math.round(63 * light.sun);
+  const east = light.east;
+  for (let u = 10; u < (east ? 276 : 390); u += 60) {
+    if (east && u === 70) continue; // Elevator
+    const x = 334 + (east ? -u : u),
+      y = 74 + u / 2;
+    slab(ctx, x, y, east ? length : 48, east ? 48 : length, 0, '#fff8b739');
+    slab(ctx, x, y, east ? length : 4, east ? 4 : length, 0, '#fffbd934');
+  }
   ctx.globalAlpha = 1;
 }
 function keepsakes(ctx, { completed = 0, passed = 0, peak = 0 } = {}) {
@@ -337,10 +352,9 @@ function cat(ctx, p) {
   };
 }
 
-export function drawLife(ctx, t, { stats, weather = 'auto', still = false, phase = 0 } = {}, actors = []) {
+export function drawLife(ctx, t, { stats, weather = 'auto', still = false, phase = 0, light } = {}, actors = []) {
   const p = still ? 0 : t + phase;
-  const morning = strength('morning', t, weather);
-  if (morning) sunlight(ctx, p, morning);
+  sunlight(ctx, t, light, weather);
   keepsakes(ctx, stats);
   slab(ctx, 302, 34, 17, 26, 55, ink, '#8a3956', ink);
   ctx.save();

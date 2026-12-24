@@ -11,7 +11,20 @@
     <header>
       <canvas id="wordmark" width="90" height="12" role="img" aria-label="After Hours"></canvas>
       <output id="source" data-mode="offline">CONNECTING</output>
+      <time id="clock" title="Local time"></time>
       <nav class="tuck" aria-label="Office controls">
+        <button id="cinema" aria-label="Follow handoffs" title="Follow handoffs" aria-pressed="false">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path fill-rule="evenodd" d="M1 4h11v10H1zM3 6v6h7V6zM13 7l4-3v10l-4-3z" />
+          </svg>
+          <span>Follow</span>
+        </button>
+        <button id="team" aria-label="Team map" title="Team map" aria-pressed="false">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M6 1h6v5h-2v2h5v4h2v5h-6v-5h2v-2H5v2h2v5H1v-5h2V8h5V6H6z" />
+          </svg>
+          <span>Team map</span>
+        </button>
         <button id="overview" aria-label="Fit the office" title="Fit the office">
           <svg viewBox="0 0 18 18" aria-hidden="true">
             <path fill-rule="evenodd" d="m1 8 8-5 8 5v2l-8 5-8-5zm3 1 5 3 5-3-5-3z" />
@@ -36,11 +49,20 @@
           </summary>
           <div id="menu">
             <label
+              >Light
+              <select id="light">
+                <option value="local">Local time</option>
+                <option value="dawn">Sunrise</option>
+                <option value="day">Midday</option>
+                <option value="dusk">Sunset</option>
+                <option value="night">Midnight</option>
+              </select>
+            </label>
+            <label
               >Weather
               <select id="weather">
                 <option value="auto">Changes on its own</option>
                 <option value="clear">Clear</option>
-                <option value="morning">Morning sun</option>
                 <option value="rain">Rain</option>
                 <option value="storm">Storm</option>
                 <option value="snow">Snow</option>
@@ -79,6 +101,7 @@
     <footer>
       <div id="detail"></div>
       <span id="fresh"></span>
+      <button id="tape" hidden></button>
       <span id="stats"></span>
     </footer>
     <p id="keys" class="unseen">

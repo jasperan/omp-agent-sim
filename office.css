@@ -29,7 +29,7 @@ body {
 }
 main {
   min-width: 0;
-  width: min(100%, calc((100dvh - 112px) * 16 / 9), 1920px);
+  width: min(100%, max(608px, calc((100dvh - 112px) * 16 / 9)), 1920px);
   background: var(--ink);
 }
 .unseen {
@@ -139,6 +139,40 @@ option {
   color: var(--gold);
 }
 
+#clock {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#team,
+#cinema {
+  gap: 8px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+nav button[aria-pressed='true'] {
+  background: #245259;
+  color: #a6ffdc;
+}
+@media (max-width: 930px), (max-height: 620px) {
+  nav button span {
+    display: none;
+  }
+  #team,
+  #cinema {
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 481px) and (max-width: 610px), (orientation: landscape) and (max-height: 450px) {
+  #clock {
+    display: none;
+  }
+  #wordmark {
+    width: 90px;
+    height: 12px;
+  }
+}
 #more {
   position: relative;
 }
@@ -147,7 +181,9 @@ option {
   z-index: 3;
   right: 0;
   top: calc(100% + 4px);
-  width: 264px;
+  width: min(264px, calc(100vw - 72px));
+  max-height: calc(100dvh - 92px);
+  overflow-y: auto;
   padding: 6px;
   background: var(--raised);
   border-radius: 4px;
@@ -232,6 +268,23 @@ strong {
 }
 #stats {
   margin-left: auto;
+}
+#tape {
+  gap: 4px;
+  padding-inline: 8px;
+  flex: none;
+}
+#tape canvas {
+  width: 14px;
+  height: 14px;
+}
+#tape[hidden] {
+  display: none;
+}
+@media (max-width: 1050px) {
+  #tape canvas:nth-last-child(n + 7) {
+    display: none;
+  }
 }
 
 /* Left alone, the controls tuck away and only the office and its status remain. */
@@ -339,19 +392,28 @@ main:fullscreen #inspector {
     gap: 0;
   }
   main > footer {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 18px 28px;
     font-size: 12px;
-    padding-block: 6px;
+    padding-block: 4px;
     row-gap: 0;
   }
-  #detail {
-    flex: 1 1 60%;
+  #tape {
+    grid-area: 2 / 2;
+    justify-self: end;
+    min-height: 28px;
+    padding: 0;
   }
   #fresh {
     margin: 0;
+    justify-self: end;
   }
   #stats {
+    grid-area: 2 / 1;
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 @media (max-width: 480px) {
@@ -372,6 +434,23 @@ main:fullscreen #inspector {
   select {
     min-height: 40px;
     min-width: 40px;
+  }
+}
+@media (max-width: 415px) {
+  #tape canvas:nth-last-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  nav > button,
+  #more > summary {
+    min-width: 34px;
+  }
+  #clock {
+    display: none;
+  }
+  #tape canvas:nth-last-child(n + 3) {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

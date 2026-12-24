@@ -14,17 +14,28 @@ const spots = Object.fromEntries(breaks.map((b) => [b.kind, b]));
 const taken = (kind, places) => places.some((q) => q?.trip?.kind === 'stroll' && q.trip.activity === kind);
 const rotate = (pair, n) => (n % 2 ? [pair[1], pair[0]] : pair);
 
+const first = (kind, order) => [kind, ...order.filter((k) => k !== kind)];
+
 // Every other break is the arcade or a nap. The rest are what a worker falls back on.
-function preferences({ hash, outings }) {
-  const round = hash + Math.floor(outings / 2);
+// A favorite takes over its half of the breaks and leaves room for everything else.
+function preferences({ actor: { pastime }, hash, outings, eager }) {
+  const round = hash + Math.floor(outings / 2),
+    resting = outings % 2 === 1;
   const play = rotate(['arcade', 'nap'], round),
     pause = ['train', ...rotate(['coffee', 'water'], round)];
-  return outings % 2 ? [...pause, ...play] : [...play, ...pause];
+  const order = resting ? [...pause, ...play] : [...play, ...pause];
+  if (!spots[pastime]) return order;
+  const player = play.includes(pastime);
+  // Trains are rare, so after a first break their fans go whenever one is due.
+  if (eager || resting !== player || (pastime === 'train' && outings)) return first(pastime, order);
+  // The other kind of play would otherwise never get a turn.
+  if (player && round % 3 === 2) return first(pastime === 'nap' ? 'arcade' : 'nap', order);
+  return order;
 }
 
 export function createBreaks() {
   function schedule(p, now, first) {
-    // Someone who has just gone quiet starts with the arcade or a nap.
+    // Someone who has just gone quiet starts with the arcade or a nap, unless eager for a favorite.
     if (first) p.outings += p.outings % 2;
     const [soonest, latest] = first ? firstWait : nextWait;
     const wait = soonest + ((p.hash + p.outings * 9973) % (latest - soonest + 1));
@@ -49,6 +60,7 @@ export function createBreaks() {
         spot = { ...spot, stay: trainGone - arrival };
       }
       p.outings++;
+      if (kind === p.actor.pastime) p.eager = false;
       return spot;
     }
     outing.at = now + retry;

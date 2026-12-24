@@ -21,6 +21,12 @@ const assets = new Map(
     'workbench.js',
     'studio.js',
     'camera.js',
+    'director.js',
+    'dispatch.js',
+    'profiles.js',
+    'threads.js',
+    'wardrobe.js',
+    'activity.js',
     'world.js',
     'campus.js',
     'navigation.js',
@@ -40,8 +46,14 @@ let office = { available: false, workers: [] },
   memory = {},
   snapshot;
 // Steering is off unless asked for; without it no session is ever contacted.
+let watcher;
 const relay =
-  process.env.AFTER_HOURS_CONTROL === '1' && process.platform !== 'win32' ? createRelay(publish) : undefined;
+  process.env.AFTER_HOURS_CONTROL === '1' && process.platform !== 'win32'
+    ? createRelay(() => {
+        watcher?.refresh();
+        publish();
+      })
+    : undefined;
 
 function publish() {
   const { available, workers } = office;
@@ -60,11 +72,15 @@ function startWatcher() {
     memory = next;
     publish();
   });
-  watchOffice(root, (json) => {
-    office = JSON.parse(json);
-    memory = remember(office.workers);
-    publish();
-  });
+  watcher = watchOffice(
+    root,
+    (json) => {
+      office = JSON.parse(json);
+      memory = remember(office.workers);
+      publish();
+    },
+    () => relay?.ids() ?? [],
+  );
 }
 // A named event, so the page can tell a quiet office from a dead connection.
 // It carries this machine's clock because the browser may run on another one.

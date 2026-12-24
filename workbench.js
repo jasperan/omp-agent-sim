@@ -1,4 +1,4 @@
-import { castRow, colors } from './workers.js';
+import { sprite, colors } from './workers.js';
 
 // A world step projects to one pixel across and half a pixel down. Stepped
 // columns keep the same stair pattern on the front, back and sides of a prop.
@@ -211,8 +211,9 @@ function paperWork(g, x, y, t, plan) {
     line(g, x + 10, y + 13, x + 17, y + 7, 1, honey);
   }
 }
-function operator(g, cast, a, state, t) {
-  const [s, z, , , , l, m, d] = colors[a.look];
+function operator(g, a, state, t) {
+  const [s, z] = colors[a.look];
+  const [, , , , , l, m, d] = colors[a.outfit ?? a.look];
   const phone = state === 'delegating',
     wave = state === 'blocked',
     drink = state === 'waiting';
@@ -266,7 +267,7 @@ function operator(g, cast, a, state, t) {
   const head = rest || t % 3.8 < 0.16 ? 7 : wave || phone || (!type && t % 5 > 3.9) ? 8 : 6;
   const hx = dx - 2,
     hy = -29 + dy;
-  g.drawImage(cast, head * 40, castRow(a) * 64 + 7, 40, 28, hx - 19, hy - 14, 40, 28);
+  g.drawImage(sprite(a), head * 40, 7, 40, 28, hx - 19, hy - 14, 40, 28);
   const reach = (x, y, elbow = 0) => arm(g, dx + 1, -16 + breathe, 6 + dx, -9 + elbow, x, y, m, l, s, z);
   if (stretch) {
     arm(g, dx + 3, -18, 11, -31, 12 + round(sin(t * 6) * 4), -48, m, l, s, z);
@@ -315,8 +316,9 @@ function operator(g, cast, a, state, t) {
 
 // Off-desk workers face each other across low cushions. Their laptops show
 // activity from the same feed as the desktop monitors, never invented jobs.
-export function drawCircleSeat(g, cast, a, clock, still) {
-  const [s, z, , , , l, m, d] = colors[a.look];
+export function drawCircleSeat(g, a, clock, still) {
+  const [s, z] = colors[a.look];
+  const [, , , , , l, m, d] = colors[a.outfit ?? a.look];
   const state = a.keyframe !== undefined ? 'generating' : a.beat || a.state;
   const t = still ? 0 : clock + a.seat * 0.63;
   const k = a.keyframe,
@@ -335,7 +337,7 @@ export function drawCircleSeat(g, cast, a, clock, still) {
   disc(g, 0, -8, 8, 9, d);
   disc(g, 0, -11, 8, 6, m);
   const head = idle || t % 4 < 0.18 ? 7 : state === 'delegating' || t % 4 > 3 ? 8 : 6;
-  g.drawImage(cast, head * 40, castRow(a) * 64 + 7, 40, 28, rock - 21, nod - 37, 40, 28);
+  g.drawImage(sprite(a), head * 40, 7, 40, 28, rock - 21, nod - 37, 40, 28);
   for (const side of [-1, 1]) {
     line(g, 0, -4, side * 9, -4, 8, ink);
     line(g, side * 9, -4, side * 3, 0, 7, ink);
@@ -376,7 +378,54 @@ export function drawCircleSeat(g, cast, a, clock, still) {
     disc(g, 15, -5, 2, 2, state === 'error' || a.action === 'smoke' ? coral : mint);
   }
 }
-export function drawStation(g, cast, index, a, owner, clock, still) {
+// Shared by the desk and the little wardrobe preview.
+export function keepsake(g, kind, t = 0) {
+  if (kind === 0) return pot(g, 0, 0, 4, '#ff996a');
+  if (kind === 1) return mug(g, 0, 0, t, '#a1eeec');
+  if (kind === 2) {
+    for (let i = 0; i < 2; i++) {
+      const y = -8 - 4 * i;
+      slab(g, 0, y, 10, 9, 3, ink, ink, ink);
+      slab(g, 0, y, 9, 8, 2, i ? '#fb9579' : '#87b9d1', paper, paper);
+      stripe(g, -2, y + 2, 6, 1, paper);
+    }
+    return;
+  }
+  disc(g, 0, 0, 8, 3, '#4d284688');
+  if (kind === 3) {
+    // Tiny goldfish in a round glass bowl.
+    disc(g, 0, -7, 8, 8, ink);
+    disc(g, 0, -7, 7, 7, '#c6f7fc');
+    disc(g, 0, -6, 6, 5, '#529dc6');
+    disc(g, 0, -13, 5, 2, ink);
+    disc(g, 0, -13, 4, 1, '#9edfec');
+    const x = round(sin(t * 2) * 2);
+    disc(g, x, -6, 3, 2, '#ff9046');
+    box(g, x - 4, -7, 2, 3, honey);
+    box(g, x + 1, -7, 1, 1, ink);
+    box(g, -5, -10, 2, 3, paper);
+  } else if (kind === 4) {
+    // A brass orrery.
+    disc(g, 0, -1, 7, 2, ink);
+    line(g, 0, -2, 0, -10, 3, ink);
+    disc(g, 0, -11, 7, 7, ink);
+    disc(g, 0, -11, 6, 6, '#9583e6');
+    disc(g, -2, -13, 3, 2, '#d3bfff');
+    line(g, -9, -6, 9, -15, 3, ink);
+    line(g, -9, -6, 9, -15, 1, honey);
+    box(g, 4, -19, 2, 2, paper);
+  } else {
+    // A red enamel mushroom lamp.
+    disc(g, 0, -2, 5, 3, ink);
+    box(g, -3, -11, 7, 10, ink);
+    box(g, -2, -9, 5, 8, honey);
+    disc(g, 0, -12, 8, 6, ink);
+    disc(g, 0, -12, 7, 5, '#e34c53');
+    box(g, -7, -11, 15, 3, '#ff9e67');
+    for (const x of [-4, 0, 4]) box(g, x - 1, x ? -13 : -16, 3, 2, paper);
+  }
+}
+export function drawStation(g, index, a, owner, clock, still) {
   desk ??= furniture();
   g.drawImage(desk, -51, -66);
   const t = still ? 0 : clock + index * 0.93 + (a?.look ?? 0) * 0.37;
@@ -385,12 +434,11 @@ export function drawStation(g, cast, index, a, owner, clock, still) {
     state = { smoke: 'error', phone: 'delegating', stretch: 'stretch' }[a.action] ?? state;
   if (a?.keyframe !== undefined) state = 'generating';
   screen(g, state, t, index);
-  if (index % 3 === 0) pot(g, 48, -10, 4, '#ff996a');
-  else if (index % 3 === 1 && state !== 'waiting') mug(g, 47, -9, t, '#a1eeec');
-  else {
-    slab(g, 48, -16, 10, 9, 2, ink, ink, ink);
-    slab(g, 48, -17, 9, 8, 1, '#fb9579', paper, paper);
-    stripe(g, 46, -15, 6, 1, paper);
+  if (owner && !(owner.decor === 1 && state === 'waiting')) {
+    g.save();
+    g.translate(47, -10);
+    keepsake(g, owner.decor, t);
+    g.restore();
   }
   if (owner?.visits >= 2) {
     stripe(g, 38, -36, 5, 4, honey);
@@ -402,7 +450,7 @@ export function drawStation(g, cast, index, a, owner, clock, still) {
     slab(g, 36, 3, 9, 5, 8, ink, '#ac625d', '#794a5b');
     stripe(g, 34, 8, 3, 2, honey);
   }
-  if (a) operator(g, cast, a, state, t);
+  if (a) operator(g, a, state, t);
   else {
     chair(g, 0);
     back(g, 0);

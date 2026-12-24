@@ -8,13 +8,13 @@ export const colors = [
   'ffe4b1 d48951 efb36c bd7348 73404a c8f38d 6aba79 336969', // honey bear
 ].map((row) => row.split(' ').map((hex) => '#' + hex));
 const kits = { scout: 1, reviewer: 2, coder: 3 };
-export const castRow = ({ look, role }) => look + 6 * (kits[role] ?? 0);
+const sheets = [];
 const ink = '#201d33',
   light = '#fff4cd';
 
 // The snout points to the right. Desks on the opposite island mirror the sheet.
-function portrait(g, n, kit, pose) {
-  const [paw, , bright, fur, dark, , , scarf] = colors[n];
+function portrait(g, n, kit, pose, scarf) {
+  const [paw, , bright, fur, dark] = colors[n];
   const box = (x, y, w, h, c) => {
     g.fillStyle = c;
     g.fillRect(x, y, w, h);
@@ -129,60 +129,61 @@ function portrait(g, n, kit, pose) {
 }
 
 // Walk, stand, carry, then three cropped faces for independently articulated arms.
-export function paintCast(canvas) {
+export function sprite({ look: n, role, outfit = n }) {
+  const kit = kits[role] ?? 0;
+  const key = (kit * 6 + n) * 6 + outfit;
+  if (sheets[key]) return sheets[key];
+  const canvas = document.createElement('canvas');
   canvas.width = 360;
-  canvas.height = 24 * 64;
+  canvas.height = 64;
   const g = canvas.getContext('2d');
   const box = (x, y, w, h, c) => {
     g.fillStyle = c;
     g.fillRect(x, y, w, h);
   };
-  for (let row = 0; row < 24; row++) {
-    const n = row % 6,
-      kit = Math.floor(row / 6);
-    const [paw, , , , , l, m, d] = colors[n];
-    for (let pose = 0; pose < 9; pose++) {
-      g.save();
-      g.translate(pose * 40, row * 64);
-      if (pose < 6) {
-        const step = [1, -1, 0][pose % 3],
-          bob = step === 1 ? 1 : 0;
-        for (const side of [-1, 1]) {
-          const x = 14 + side * 5,
-            dx = x + step * side * 4;
-          box(x - 1, 45, 9, 10, ink);
-          box(x, 45, 7, 9, '#445069');
-          box(dx - 1, 52, 9, 10, ink);
-          box(dx, 52, 7, 8, '#35435f');
-          box(dx - 1, 58, 11, 6, ink);
-          box(dx, 59, 9, 3, m);
-          box(dx, 62, 9, 1, light);
-        }
-        g.translate(0, bob);
-        box(7, 30, 22, 18, ink);
-        box(8, 32, 20, 15, d);
-        box(12, 33, 16, 12, m);
-        box(19, 34, 2, 11, l);
-        box(9, 45, 18, 1, l);
-        box(23, 39, 4, 3, d);
-        if (pose < 3) {
-          const swing = step * 4;
-          box(9, 34, 9, 11, ink);
-          box(10, 35, 7, 9, m);
-          box(9 + swing, 41, 9, 9, ink);
-          box(10 + swing, 42, 7, 5, m);
-          box(11 + swing, 46, 5, 3, paw);
-        } else {
-          box(10, 34, 26, 9, ink);
-          box(11, 35, 20, 7, m);
-          box(12, 35, 17, 1, l);
-          box(31, 35, 6, 5, paw);
-        }
-        g.translate(step, -2);
+  const [paw] = colors[n];
+  const [, , , , , l, m, d] = colors[outfit];
+  for (let pose = 0; pose < 9; pose++) {
+    g.save();
+    g.translate(pose * 40, 0);
+    if (pose < 6) {
+      const step = [1, -1, 0][pose % 3],
+        bob = step === 1 ? 1 : 0;
+      for (const side of [-1, 1]) {
+        const x = 14 + side * 5,
+          dx = x + step * side * 4;
+        box(x - 1, 45, 9, 10, ink);
+        box(x, 45, 7, 9, '#445069');
+        box(dx - 1, 52, 9, 10, ink);
+        box(dx, 52, 7, 8, '#35435f');
+        box(dx - 1, 58, 11, 6, ink);
+        box(dx, 59, 9, 3, m);
+        box(dx, 62, 9, 1, light);
       }
-      portrait(g, n, kit, pose);
-      g.restore();
+      g.translate(0, bob);
+      box(7, 30, 22, 18, ink);
+      box(8, 32, 20, 15, d);
+      box(12, 33, 16, 12, m);
+      box(19, 34, 2, 11, l);
+      box(9, 45, 18, 1, l);
+      box(23, 39, 4, 3, d);
+      if (pose < 3) {
+        const swing = step * 4;
+        box(9, 34, 9, 11, ink);
+        box(10, 35, 7, 9, m);
+        box(9 + swing, 41, 9, 9, ink);
+        box(10 + swing, 42, 7, 5, m);
+        box(11 + swing, 46, 5, 3, paw);
+      } else {
+        box(10, 34, 26, 9, ink);
+        box(11, 35, 20, 7, m);
+        box(12, 35, 17, 1, l);
+        box(31, 35, 6, 5, paw);
+      }
+      g.translate(step, -2);
     }
+    portrait(g, n, kit, pose, d);
+    g.restore();
   }
-  return canvas;
+  return (sheets[key] = canvas);
 }
