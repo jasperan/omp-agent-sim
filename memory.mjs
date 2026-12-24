@@ -13,11 +13,17 @@ const longestTail = 4 * 1024 * 1024;
 const dayLength = 86_400_000;
 const isoDay = (day) => new Date(day * dayLength).toISOString().slice(0, 10);
 
-function storeFor(root) {
+export function storeFor(root, suffix = '') {
   const dir =
     process.env.AFTER_HOURS_DATA || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'after-hours');
   const key = createHash('sha256').update(resolve(root)).digest('hex').slice(0, 16);
-  return { dir, file: join(dir, key + '.json') };
+  return { dir, file: join(dir, key + suffix + '.json') };
+}
+export function writeStore({ dir, file }, data) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const draft = `${file}.${process.pid}.tmp`;
+  writeFileSync(draft, JSON.stringify(data), { mode: 0o600 });
+  renameSync(draft, file);
 }
 
 // Only listed items are certain. OMP's own count includes dropped tasks.
@@ -110,10 +116,10 @@ function summarize(sessions) {
 // never counts it twice. onUpdate fires only when the backfill adds history;
 // remember() returns every other change directly.
 export function createMemory(root, onUpdate) {
-  const { dir, file: store } = storeFor(root);
+  const store = storeFor(root);
   const sessions = new Map();
   try {
-    const saved = JSON.parse(readFileSync(store, 'utf8'));
+    const saved = JSON.parse(readFileSync(store.file, 'utf8'));
     if (saved.version === version)
       // Rows saved before tasks and dates were kept end at passedAt.
       for (const [id, project, name, parent, completed, passed, passedAt, tasks = 0, days = []] of saved.sessions)
@@ -168,10 +174,7 @@ export function createMemory(root, onUpdate) {
       s.days,
     ]);
     try {
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const draft = `${store}.${process.pid}.tmp`;
-      writeFileSync(draft, JSON.stringify({ version, sessions: rows }), { mode: 0o600 });
-      renameSync(draft, store);
+      writeStore(store, { version, sessions: rows });
     } catch (e) {
       console.warn('Memory save:', e.code);
     }

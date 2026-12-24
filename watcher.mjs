@@ -118,6 +118,7 @@ class TaskStats {
   avoided = 0;
   unpriced = 0;
   rate = 0;
+  shortened = 0;
   originals = new Map();
   receipts = new Map();
 
@@ -134,6 +135,7 @@ class TaskStats {
     this.originals.delete(id);
     if (original.chars <= receipt.chars) return;
     this.charsSaved += original.chars - receipt.chars;
+    if (original.tokens > 0) this.shortened++;
     if (receipt.rate) this.avoided += receipt.rate * original.tokens;
     else this.unpriced++;
   }
@@ -196,6 +198,7 @@ class Session {
   size;
   mtimeMs;
   linked = false;
+  shortened = 0; // Results found to be shortened by lines that are news.
   leftAt = 0; // When an open main session closed its link.
   constructor(file, { who, translator }) {
     this.file = file;
@@ -229,6 +232,7 @@ class Session {
     const results = [];
     const take = (record) => {
       if (record?.type === 'session') this.header(record);
+      const before = this.task?.shortened;
       if (record?.type === 'message' && record.message) this.task?.message(record.message);
       if (record?.type === 'custom' && record.customType === 'after-hours:vector-reduction' &&
           this.sessionId && record.data?.session === this.sessionId) {
@@ -243,6 +247,7 @@ class Session {
             : { ...this.vector, reduction: value, partial: true, retryAt: 0 };
         }
       }
+      if (this.task?.shortened > before && Date.parse(record.timestamp) > since) this.shortened++;
       this.signals.push(record);
       this.marks.push(record);
       const action = this.actions.push(record);
@@ -272,6 +277,7 @@ class Session {
       this.signals = new Signals(!this.who.parent);
       this.signals.partial = from > 0;
       this.createdAt = undefined;
+      this.shortened = 0;
       this.sessionId = this.vector = this.task = undefined;
       this.scope?.ids.delete(this.who.id);
       this.marks = new Postmarks(this.who);
@@ -285,7 +291,7 @@ class Session {
   }
   header(record) {
     this.createdAt = Date.parse(record.timestamp);
-    this.sessionId = record.id;
+    this.sessionId = this.signals.session = record.id;
     this.vector = this.task = undefined;
     if (!this.scope) {
       if (!this.translator) this.task = new TaskStats();
@@ -321,7 +327,9 @@ class Session {
 // onResult(id, record) is told of each action that ends from now on, once.
 // `record.action` is what result-tokens.mjs knows of it, raw text included.
 // `sources` are the logs of other runtimes, as runtimeSources() returns them.
-export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope, savings } = {}) {
+// `tally` keeps what Oracle saved each day; `shortened` hears of every tool result that
+// Oracle Vector Agent made shorter, once it was delivered.
+export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope, savings, tally: daily, shortened } = {}) {
   const files = new Map(), // Path -> Session
     dirs = new Map(), // Path -> its listener
     pending = new Map(), // Path -> the source it belongs to
@@ -356,6 +364,15 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       past.set(file, { at: Date.now(), counted: session.counted });
       files.delete(file);
     }
+  }
+  // A session is credited whenever its log is read, whether or not it is on show. Sizes
+  // still being looked up are credited once they are known.
+  function credit({ who, signals, vector, task, createdAt, mtimeMs }) {
+    if (!daily || !(task || vector)) return;
+    if (savings && (vector?.retryAt !== undefined || (vector?.legacy && task?.receipts.size))) return;
+    const seen = !scope || scope.ids.has(who.id) ? vector : undefined;
+    daily.observe(who.id, { created: createdAt, at: Math.min(Date.now(), signals.at || mtimeMs), partial: signals.partial,
+      counted: { ...task, saved: seen?.saved, toolInput: seen?.toolInput } });
   }
   function emit() {
     relink();
@@ -460,6 +477,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
                 vector.retryAt = undefined;
                 for (const [id, chars, tokens] of result.originals ?? [])
                   task?.original(id, chars, tokens);
+                credit(session);
               } else vector.retryAt = Date.now() + 30_000;
             });
           }
@@ -498,11 +516,18 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       if (!stat?.isFile()) return forget(file);
       if (!session) {
         const stale = Date.now() - stat.mtimeMs > expireAfter;
-        if (stale && !ancestor && !(source === sources[0] && links.size && open(identity(root, file)))) return;
+        const shown = !stale || ancestor || (source === sources[0] && links.size && open(identity(root, file)));
+        // Work that ended while the office was closed still counts towards its day.
+        const missed = !shown && began === Infinity && source === sources[0] && daily?.missed(stat.mtimeMs);
+        if (!shown && !missed) return;
         const opened = source.open(file);
         if (!opened) return; // The log doesn't say yet whose it is.
         session = new Session(file, opened);
         if (source === sources[0]) session.scope = scope;
+        if (missed) {
+          session.read();
+          return credit(session);
+        }
         // Only what was logged since the office opened, or since this session
         // was last read, is news.
         const prior = past.get(file);
@@ -512,6 +537,8 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       } else if (session.ino === stat.ino && session.size === stat.size && session.mtimeMs === stat.mtimeMs) return;
       else results = session.read();
       files.set(file, session);
+      credit(session);
+      for (; session.shortened; session.shortened--) shortened?.(session.who.id);
       if (source === sources[0] && session.who.parent && !session.signals.done) {
         const parent = dirname(file) + '.jsonl';
         if (!files.has(parent)) update(parent, source, true);

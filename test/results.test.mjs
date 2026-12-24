@@ -140,6 +140,19 @@ test('a finished task floats each measured saving once, on its own color, and ol
   assert.deepEqual(shown(), ['Tool tokens −20%'], 'a measure nobody took is left out');
 });
 
+test('a shortened result floats a card of its own, unlike any end-of-task saving', () => {
+  const { clouds, labels, draw, pass } = stage();
+  clouds.settle([{ id: 'child', savings: { at: 2, tokens: 50, chars: 40, cost: 10 } }]);
+  clouds.shortened('child');
+  draw();
+  const [card, ...savings] = labels;
+  assert.equal(card.text, 'Oracle Vector Agent success');
+  assert.ok(savings.length === 3 && savings.every(l => l.fill !== card.fill && l.y !== card.y));
+  pass(3300);
+  draw();
+  assert.equal(labels.length, 3);
+});
+
 test('receipt units use unrounded boundaries and stay right of input and output', () => {
   for (const [elapsedMs, expected] of [
     [0, '0ms'], [999, '999ms'], [1000, '1.0s'], [1500, '1.5s'],

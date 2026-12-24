@@ -1,7 +1,7 @@
 import { createCamera } from './camera.js';
 import { createWorld } from './world.js';
 import { createMeter, tokenStats } from './rates.js';
-import { createTraffic, inFlight, restUploads } from './server-room.js';
+import { createTraffic, inFlight } from './server-room.js';
 import { createResidence } from './residence.js';
 import { createInspector } from './inspector.js';
 import { showcase } from './demo.js';
@@ -108,7 +108,6 @@ for (const [id, fallback] of [['screen', 'off'], ['season', 'auto']]) {
 el('weather').value = saved.weather ?? 'auto';
 if (!el('weather').value) el('weather').value = 'auto';
 const buffer = reel(), deliveries = postOffice(), traffic = createTraffic();
-const uploads = restUploads();
 let recorded, board, flying, database;
 const player = projector((frame, reset) => {
   recorded = { workers: frame.workers, memory: {}, connectedIds: [] };
@@ -127,7 +126,7 @@ const player = projector((frame, reset) => {
 }, { name: id => person(id)?.name, focus: id => visit(id) });
 const now = () => player.at ?? (demo ? demoEpoch + demoTime * 1000 : Date.now() + clockOffset);
 const panel = noticeboard({
-  close: closePanel, select, redraw: mapTeam, buffer,
+  close: closePanel, select, redraw: mapTeam, buffer, folded: walkToBoard,
   project(data) {
     closePanel();
     camera.fit();
@@ -204,7 +203,7 @@ function clearScene() {
 function showStudio() {
   manual();
   closePanel();
-  camera.fit();
+  camera.home();
   announce('Main studio');
 }
 function openFromMenu(fn) {
@@ -260,8 +259,10 @@ function sync(initial = false) {
   if (demo && !recorded) {
     if (!initial && previousDemo !== undefined)
       for (const w of view.workers) for (const e of w.events)
-        if (e.at > previousDemo && e.output !== undefined)
+        if (e.at > previousDemo && e.output !== undefined) {
           clouds.add({ id: w.id, input: e.input, output: e.output, elapsedMs: e.durationMs });
+          if (e.shortened) clouds.shortened(w.id);
+        }
     previousDemo = now();
   }
   clouds.settle(view.workers, initial || returning || document.hidden);
@@ -307,7 +308,6 @@ function paint(synced = false) {
   hadCloud = clouds.active();
   if (tower.isOpen) tower.frame(scene, now());
   const at = now();
-  const trafficFrame = !still && !demo && !recorded && online() ? uploads(room.actors, view.workers, database, at) : database;
   moving = camera.draw(room, scene, {
     layout: layout.value,
     legacy: legacy.draw,
@@ -318,7 +318,7 @@ function paint(synced = false) {
     screen: el('screen').value,
     board,
     flying,
-    database: trafficFrame,
+    database,
     now: at,
     light,
     still,
@@ -327,8 +327,8 @@ function paint(synced = false) {
     cinematic,
     overlay,
   });
-  // Use native frame pacing only while a packet is actually in flight.
-  if (!still && (!recorded || player.playing) && trafficFrame && inFlight(trafficFrame.flights, at)) moving = true;
+  // Use native frame pacing only while a trail of light is on its way.
+  if (!still && (!recorded || player.playing) && database && inFlight(database.flights, at)) moving = true;
 }
 
 const text = (id, value) => {
@@ -563,7 +563,7 @@ function openStation(kind, id) {
   el('inspector').hidden = false;
   el('crew').setAttribute('aria-expanded', false);
   pageKind = kind;
-  const title = { guide: 'Office guide', archive: 'Filing cabinet', memory: 'Office guestbook' }[kind];
+  const title = { guide: 'Office guide', archive: 'Filing cabinet', memory: 'Guestbook & milestones' }[kind];
   if (!title) {
     el('console').hidden = false;
     desk.open(kind, id);
@@ -588,9 +588,14 @@ function openBoard(page = 'notes') {
   el('crew').setAttribute('aria-expanded', false);
   el('board').setAttribute('aria-expanded', true);
   panel.show(page);
-  if (page === 'notes') { manual(); camera.board(); }
+  // Unfolded, the board covers the office. Beside it, the camera goes up to the wall.
+  if (page === 'notes' && !el('bulletin').hasAttribute('data-wide')) walkToBoard(true);
   el('board-title').focus({ preventScroll: true });
   refresh();
+}
+function walkToBoard(there) {
+  if (there) manual();
+  camera.board(there);
 }
 function hideBoard() {
   if (!el('bulletin').hidden) camera.board(false);
@@ -657,7 +662,7 @@ el('team').onclick = () => {
 el('cinema').onclick = () => {
   if (cinematic) {
     manual();
-    camera.fit();
+    camera.home();
     return;
   }
   el('screen').value = saved.screen = 'off';
@@ -821,6 +826,12 @@ function connect() {
     clouds.add(JSON.parse(e.data));
     dirty = true;
   });
+  // Sent once, as it happens, so reconnecting never brings an old one back.
+  stream.addEventListener('shortened', (e) => {
+    if (demo || recorded || !feed.connected || document.hidden) return;
+    clouds.shortened(JSON.parse(e.data).id);
+    dirty = true;
+  });
   stream.addEventListener('generation', (e) => {
     if (demo || recorded || !online()) return;
     const pulse = JSON.parse(e.data);
@@ -848,7 +859,7 @@ function connect() {
 function start() {
   clearScene();
   world = demo ? createWorld() : (liveWorld ??= createWorld({ live: true }));
-  camera.fit();
+  camera.home();
   selected = null;
   demoTime = demo && query.has('at') ? Math.max(0, Math.min(159.999, Number(query.get('at')) || 0)) : 0;
   demoTick = Math.floor(demoTime);

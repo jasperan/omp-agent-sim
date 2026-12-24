@@ -454,7 +454,7 @@ export function createAttention({ select }) {
       items = waiting();
     list.hidden = page !== 'queue';
     settings.hidden = page === 'queue';
-    setText(title, page === 'queue' ? 'Needs you' : 'Notifications');
+    setText(title, page === 'queue' ? 'Needs you' : 'Alerts');
     setText(swap, page === 'queue' ? 'Notification settings' : 'Back to the list');
     jump.hidden = page !== 'queue';
     jump.disabled = !items.length;

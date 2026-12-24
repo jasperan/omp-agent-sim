@@ -170,6 +170,9 @@ const cast = [
   ),
 ];
 
+// The same faces every night, whoever happens to walk in first.
+for (const [i, look] of [3, 13, 11, 5, 15, 7, 9, 12, 6, 14, 8, 1, 10, 16, 17].entries()) cast[i].casting = look;
+
 // What the trophy shelves held before tonight.
 const history = {
   'night-mail': {
@@ -225,12 +228,15 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
       at = stamp(end);
       events.push({ at, ...call, outcome: s.outcome, durationMs: (end - start) * 1000,
         input: 12 + s.intent.length, output: 4 + (s.end * 131 + s.intent.length) % 791 });
+      // Illustrative, like every count here: Oracle shortened what these reads returned.
+      if (s.tool === 'read' && s.outcome === 'ok') events.at(-1).shortened = true;
       if (s.outcome === 'failed') state = 'error';
       else {
         state = 'thinking';
         tool = intent = '';
       }
     }
+  const shaped = events.filter((e) => e.shortened).slice(-3);
   if (time >= leaves) {
     state = 'finished';
     at = stamp(night * loop + leaves);
@@ -238,6 +244,7 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
     events.push({ at, state, tool, intent, outcome: 'finished' });
   }
   const worker = { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
+  if (shaped.length) worker.oracle = shaped.map(({ at }) => ({ id: `${who.id}-${at}`, path: 'vector', action: 'shape', phase: 'success', startedAt: at, at }));
   // Illustrative, like the demo's tool counts.
   if (state === 'finished' && !quiet)
     worker.savings = { at, tokens: 58 + (leaves % 23), chars: 41 + (leaves % 31), cost: 9 + (leaves % 13) };
@@ -338,9 +345,13 @@ export function showcase(seconds, nowMs = Date.now(), scenario) {
       workers.push(w);
     }
   }
+  // Illustrative too, for the model comparison in Shift.
+  const modelRates = new Map();
   for (const [i, w] of workers.entries()) {
     w.model = ['opus', 'gpt', 'gemini'][i % 3];
     w.provider = ['anthropic', 'openai', 'google'][i % 3];
+    w.usage = { input: 14000 + ((i * 3701) % 23000) + Math.floor(clock) * 110, output: 900 + ((i * 577) % 2600) + Math.floor(clock) * 9 };
+    if (w.state === 'thinking' || w.openTools) modelRates.set(w.id, 34 + ((i * 17) % 41));
     if (w.state === 'waiting') w.waitingFor = workers.filter(t => t.parent === w.id && t.state !== 'finished').map(t => t.id);
   }
   // Two illustrative weeks for the Shift report, with a quiet day in each.
@@ -351,5 +362,5 @@ export function showcase(seconds, nowMs = Date.now(), scenario) {
     savingsDays[new Date(nowMs - i * 86400000).toISOString().slice(0, 10)] =
       { saved, toolInput, charsSaved, chars, avoided: cost * (0.08 + ((i * 2) % 6) * 0.03), cost };
   }
-  return { workers, memory, connectedIds: [], available: true, savingsDays };
+  return { workers, memory, connectedIds: [], available: true, savingsDays, modelRates };
 }

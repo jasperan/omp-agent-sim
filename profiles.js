@@ -133,13 +133,13 @@ export function createProfiles() {
     return profile ? 1 + (profile.id === worker.id) : 0;
   }
   // `worn` counts the looks in the office. A newcomer takes one of the rarest,
-  // and keeps it from then on.
+  // and keeps it from then on. The demo casts its own.
   function claim(worker, worn) {
     let { key, profile } = find(worker);
     if (!profile) {
       const fewest = Math.min(...worn);
-      let look = hash(key) % variants;
-      while (worn[look] !== fewest) look = (look + 1) % variants;
+      let look = worker.casting ?? hash(key) % variants;
+      while (worker.casting === undefined && worn[look] !== fewest) look = (look + 1) % variants;
       profile = restore({ key, look }, bookOf(worker.id).demo);
     }
     profile.id = worker.id;

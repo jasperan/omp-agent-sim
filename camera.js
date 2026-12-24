@@ -5,7 +5,8 @@ import { fixtureAt } from './fixtures.js';
 import { drawCity } from './city.js';
 import { lighting } from './atmosphere.js';
 import { createSignage, createTrails } from './signage.js';
-import { databaseSigns, neonPulse } from './server-room.js';
+import { databaseSigns, drawTrails, neonPulse, trails as oracleTrails } from './server-room.js';
+import { desks } from './campus.js';
 
 const closest = 205;
 // The nearest a directed shot comes, and the room it leaves around people. The
@@ -21,6 +22,8 @@ const spare = 96;
 // The enamel board on the back wall.
 const whiteboard = { x: 440, y: 99, w: 214 };
 const gold = '#ffc170';
+// The middle of the desks, where an upright screen starts out.
+const heart = desks.reduce((x, _, i) => x + seatAt(i)[0] / desks.length, 0);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mix = (a, b, k) => a + (b - a) * k;
@@ -49,7 +52,6 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     time = 0,
     still = false,
     stageAt = -Infinity,
-    packetLabels = [],
     // What the room was last painted with, and the part of it that could be in view.
     painted = [],
     port = null;
@@ -94,6 +96,10 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   }
   const mount = () => createDolly(view, screen === 'cinema' ? cinema.lag : undefined);
   const whole = () => ({ x: bounds.left + bounds.width / 2, y: bounds.height / 2, w: base });
+  // Where the camera rests by itself: the whole room, or on an upright screen as much of
+  // the studio as fills its height.
+  let rest;
+  const home = () => (rest = aspect < 1 ? within({ x: heart, y: bounds.height / 2, w: crisp(bounds.height * aspect) }) : whole());
   const canvasWidth = () => Math.min(3840, Math.round(cssW * (devicePixelRatio || 1)));
   // Room pixels look their best at a whole number of canvas pixels. The most that fit:
   const finest = () => Math.max(1, Math.floor(canvasWidth() / closest));
@@ -116,12 +122,12 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   }
   // A new canvas shape or room size keeps the same subject in frame.
   function reframe(ms) {
-    const full = goal.w >= base;
+    const full = goal.w >= base, resting = goal === rest;
     base = Math.max(bounds.width, bounds.height * aspect);
     // A directed camera eases into a new room size by itself.
     if (dolly && ms) return request();
     trackedW = clamp(crisp(trackedW || base), closest, base);
-    const to = full ? whole() : within({ ...goal, w: crisp(goal.w) });
+    const to = resting ? home() : full ? whole() : within({ ...goal, w: crisp(goal.w) });
     if (flight && !ms) {
       goal = flight.to = to;
       request();
@@ -229,7 +235,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     if (screen === 'cinema' && !still) {
       flight = null;
       dolly = mount();
-    } else glide(whole(), 600);
+    } else glide(screen === 'off' ? home() : whole(), 600);
   }
   function manual() {
     letGo();
@@ -257,7 +263,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     // Without motion a shot is a single cut, and holds still until the next one.
     else if (marks.length && (!still || !framing || before?.id !== shown.id || before.type !== shown.type))
       framing = compose(marks);
-    const to = framing ? within(framing, shown?.far ? base * roomy : base) : whole();
+    const to = framing ? within(framing, shown?.far ? base * roomy : base) : home();
     if (still) {
       view = goal = to;
       flight = dolly = null;
@@ -395,7 +401,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       for (const key of ['x0', 'y0']) port[key] = Math.min(port[key], next[key]);
       for (const key of ['x1', 'y1']) port[key] = Math.max(port[key], next[key]);
     }
-    packetLabels = renderRoom(room.actors, time, {
+    renderRoom(room.actors, time, {
       ...options,
       stats: room.stats,
       phase: room.phase,
@@ -467,6 +473,8 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     if (fresh && !still) trails.note(room.actors, time);
     if (inspected) trails.draw(inspected, time, covered, block);
     options.overlay?.(ctx, room.actors, body, X, Y, px, time);
+    if (options.database) drawTrails(ctx, oracleTrails(options.database, room.actors, seatAt, options.now, still),
+      { x: (x) => ox + x * s, y: (y) => oy + y * s, s, px }, time);
     const chosen = person(selected);
     if (chosen) brackets(chosen);
     const words = caption(now, px);
@@ -474,7 +482,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     // Test against this frame, not the agent that was under the last mousemove.
     const hover = pointer && !drag && characterAt(pointer)?.id;
     const placed = signs.draw(room.actors, { W, H, s, px, X, Y, body, options, hover, focus, reserved: words?.box });
-    if (options.database) databaseSigns(ctx, options.database, packetLabels, { X, Y, W, H, px, s, pulse: neonPulse(time, still) }, placed);
+    if (options.database) databaseSigns(ctx, options.database, { X, Y, W, H, px, pulse: neonPulse(time, still) }, placed);
     options.clouds?.(ctx, room.actors, body, X, Y, px, time, placed);
     words?.paint();
     dirty = false;
@@ -647,6 +655,11 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       clearTimeout(settling);
       glide(whole(), 600);
     },
+    home() {
+      letGo();
+      clearTimeout(settling);
+      glide(home(), 600);
+    },
     zoom(delta) {
       letGo();
       clearTimeout(settling);
@@ -683,7 +696,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       if (open) {
         desktop = from;
         glide(within({ ...whiteboard, w: preset(Math.floor(canvasWidth() / whiteboard.w)) }), 700);
-      } else glide(from.w >= base ? whole() : within(from), 700);
+      } else glide(from === rest ? home() : from.w >= base ? whole() : within(from), 700);
       return still ? 0 : 700;
     },
     // Shows each room pixel as `n` by `n` canvas pixels, or as near to that as the room

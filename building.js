@@ -90,14 +90,14 @@ export function createBuilding({ showStudio, select, clouds }) {
   const canvas = make('canvas', { className: 'tower-canvas' });
   canvas.setAttribute('role', 'img');
   const out = canvas.getContext('2d', { alpha: false });
-  const title = make('h2', { id: 'tower-title', textContent: 'The tower', tabIndex: -1 }),
+  const title = make('h2', { id: 'tower-title', textContent: 'Building', tabIndex: -1 }),
     source = make('span', { className: 'tower-source' }),
-    back = make('button', { type: 'button', className: 'tower-back', textContent: 'Whole tower', hidden: true }),
-    leave = make('button', { type: 'button', className: 'tower-close', textContent: '×', title: 'Leave the tower' }),
+    back = make('button', { type: 'button', className: 'tower-back', textContent: 'Whole building', hidden: true }),
+    leave = make('button', { type: 'button', className: 'tower-close', textContent: '×', title: 'Close building' }),
     panel = make('div', { className: 'tower-panel' }),
     caption = make('section', { className: 'tower-caption' }),
     status = make('p', { className: 'unseen' });
-  leave.setAttribute('aria-label', 'Leave the tower');
+  leave.setAttribute('aria-label', 'Close building');
   panel.setAttribute('role', 'navigation');
   panel.setAttribute('aria-label', 'Elevator buttons');
   status.setAttribute('role', 'status');
@@ -285,7 +285,7 @@ export function createBuilding({ showStudio, select, clouds }) {
     if (ride && !ride.changed && ride.to === id) return;
     if (!ride && id === place) return;
     const f = tower.floor(id);
-    status.textContent = id === 'tower' ? 'The whole tower' : `Going to ${f.name}`;
+    status.textContent = id === 'tower' ? 'The whole building' : `Going to ${f.name}`;
     if (view.still) {
       if (id === 'studio') return enter();
       place = id;
@@ -364,7 +364,7 @@ export function createBuilding({ showStudio, select, clouds }) {
       const active = working().length, bright = rows.filter((r) => r.lit).length;
       const text = !connected() ? 'No live feed. Everyone is shown where they were last seen: off shift.'
         : active ? `${active} at work, ${bright} of ${rows.length} floors lit.` : 'All quiet tonight.';
-      canvas.setAttribute('aria-label', `Cutaway of the office tower. ${text}`);
+      canvas.setAttribute('aria-label', `Cutaway of the building. ${text}`);
       for (const key of ['running', 'here', 'record']) fill(parts[key], '', () => []);
       return fill(parts.intro, `tower|${text}`, () => [
         make('h3', { textContent: text }),
@@ -419,7 +419,7 @@ export function createBuilding({ showStudio, select, clouds }) {
     if (ride) return;
     const hit = under(locate(e)), next = hit?.floor ?? null;
     canvas.style.cursor = hit ? 'pointer' : 'default';
-    canvas.title = hit?.back ? 'Back to the whole tower' : hit?.floor && !hit.worker ? tower.floor(hit.floor)?.name ?? '' : '';
+    canvas.title = hit?.back ? 'Back to the whole building' : hit?.floor && !hit.worker ? tower.floor(hit.floor)?.name ?? '' : '';
     const key = `${next}|${hit?.worker}`;
     if (key === touched) return;
     touched = key;

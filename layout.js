@@ -22,8 +22,9 @@ export function createLayout({ storage, redraw }) {
   const dialog = document.createElement('dialog');
   document.getElementById('office').append(dialog);
   dialog.className = 'logbook layout-book';
-  dialog.setAttribute('aria-label', 'Office layout');
+  dialog.setAttribute('aria-label', 'Arrange the office');
   const title = document.createElement('h2');
+  title.textContent = 'Arrange the office';
   const help = document.createElement('p');
   help.textContent = 'Choose two workstations to exchange them. Seats and walkways stay in place.';
   const desks = document.createElement('section');
@@ -86,7 +87,6 @@ export function createLayout({ storage, redraw }) {
     current = restore(value);
   }
   function open() {
-    title.textContent = 'Main studio';
     feedback.textContent = 'Back row 1–3 · front row 4–6';
     picked = null;
     draft = { ...current, desks: current.desks.slice() };

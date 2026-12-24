@@ -22,7 +22,7 @@
 /* The whiteboard: enamel in an oak frame. Unfolded, it hangs across the stage. */
 #fold { margin-left: auto; padding: 4px 10px; font-size: 13px; color: var(--cream); }
 #stage:has(#bulletin[data-wide]:not([hidden])) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-#stage:has(#bulletin[data-wide]:not([hidden])) #inspector { position: absolute; inset: 0; z-index: 1; }
+#stage:has(#bulletin[data-wide]:not([hidden])) #inspector { position: absolute; inset: 0; z-index: 1; background: #0b1020b8; }
 #bulletin[data-wide] {
   --gap: clamp(4px, 1.6vw, 24px);
   width: calc(100% - 2 * var(--gap));
@@ -30,7 +30,7 @@
   margin: var(--gap);
   border-width: 8px;
   box-shadow: var(--framed);
-  animation: unfold 0.4s 0.25s steps(10) backwards; /* The camera leaves for the wall first. */
+  animation: unfold 0.4s steps(10) backwards;
 }
 #bulletin[data-wide] .shelves { grid-template-columns: repeat(5, minmax(0, 120px)); }
 @keyframes unfold { from { transform: scale(0.18); opacity: 0.4; } }

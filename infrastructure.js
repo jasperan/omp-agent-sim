@@ -322,9 +322,51 @@ export function currentWork(actor, now) {
   if (last && now >= last.at && now - last.at < shelfLife * 1000) return { ...last, phase: last.result };
 }
 const parcels = 3.2;
+// A piece of work on its trolley, or on the floor beside a cushion. With `atDesk` null
+// it is the work alone, for a trolley that is already there.
+function stand(g, atDesk, kind, phase, age, p) {
+  if (atDesk) {
+    trolley(g);
+    g.translate(0, -13);
+  } else if (atDesk === false) {
+    disc(g, 0, 0, 11, 4, '#33274755');
+    g.scale(0.7, 0.7);
+  }
+  if (kind) workProp(g, kind, phase, age, p);
+}
+// Draws each kind of work once per frame, however many people have it beside them.
+// Finished work keeps its picture; only a result that is still settling is drawn afresh.
+export function createStands() {
+  const shelf = new Map();
+  return function draw(g, atDesk, kind, phase, age, p) {
+    if (atDesk && kind) {
+      draw(g, true);
+      g.translate(0, -13);
+      return draw(g, null, kind, phase, age, p);
+    }
+    const settled = !kind || phase === 'failed' || (phase === 'done' && age >= parcels);
+    if (!settled && phase !== 'open') return stand(g, atDesk, kind, phase, age, p);
+    const key = `${atDesk}|${kind}|${phase}`, moment = settled ? 0 : p;
+    let own = shelf.get(key);
+    if (!own) {
+      const sprite = document.createElement('canvas');
+      sprite.width = 80;
+      sprite.height = 112;
+      shelf.set(key, (own = { sprite, g: sprite.getContext('2d') }));
+    }
+    if (own.moment !== moment) {
+      own.moment = moment;
+      own.g.setTransform(1, 0, 0, 1, 0, 0);
+      own.g.clearRect(0, 0, 80, 112);
+      own.g.translate(40, 96);
+      stand(own.g, atDesk, kind, phase, age, p);
+    }
+    g.drawImage(own.sprite, -40, -96);
+  };
+}
 // The studio's coordinates. Draw after the people and before their beacons.
 export function drawArtifacts(g, actors, p, opts = {}) {
-  const { still = false, now } = opts;
+  const { still = false, now, stands = stand } = opts;
   if (!Number.isFinite(now)) return;
   if (still) p = 0;
   const [gateX, gateY] = project(door);
@@ -349,14 +391,7 @@ export function drawArtifacts(g, actors, p, opts = {}) {
     if (!hidden(x, y)) {
       g.save();
       g.translate(x, y);
-      if (atDesk) {
-        trolley(g);
-        g.translate(0, -13);
-      } else {
-        disc(g, 0, 0, 11, 4, '#33274755');
-        g.scale(0.7, 0.7);
-      }
-      if (sent >= parcels) workProp(g, work.kind, work.phase, age, p);
+      stands(g, atDesk, sent >= parcels ? work.kind : undefined, work.phase, age, p);
       g.restore();
     }
     if (sent < parcels) {

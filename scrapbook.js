@@ -217,7 +217,7 @@ export function createScrapbook(source) {
     signature = next;
     const replay = data.mode === 'replay',
       row = data.residents.get(page);
-    title.textContent = replay ? 'Scrapbook' : row ? row.alias : page === 'office' ? 'Office history' : 'Photo album';
+    title.textContent = row && !replay ? row.alias : 'Scrapbook';
     note.textContent = notes[data.mode];
     tabs.hidden = replay;
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', tab.dataset.key === `tab-${page}`);

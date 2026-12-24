@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { identity, watchOffice } from '../watcher.mjs';
+import { createSavings } from '../savings.mjs';
 
 const minute = 60_000;
 
@@ -28,6 +29,81 @@ test('office totals include cache and the latest cumulative Oracle count once pe
   watcher.refresh();
   assert.equal(totals.counter.saved, counter.saved);
   assert.equal(totals.counter.toolInput, counter.toolInput);
+});
+
+test('savings recorded while the office was closed are credited once, to their own day', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'office-closed-')), before = process.env.AFTER_HOURS_DATA;
+  process.env.AFTER_HOURS_DATA = join(root, 'data');
+  const file = join(root, 'grove', 'one.jsonl'), today = Date.now(), yesterday = today - 86_400_000;
+  mkdirSync(dirname(file));
+  const log = (at, ...rows) => appendFileSync(file, rows.map(row => JSON.stringify({ ...row, timestamp: new Date(at).toISOString() }) + '\n').join(''));
+  const saved = (n) => [
+    { type: 'message', message: { ...calls('bash'), usage: { input: 10, output: 5 } } },
+    { type: 'custom', customType: 'after-hours:vector-reduction', data: { session: 'one', reduction: 50, saved: n } },
+  ];
+  let watcher, daily;
+  const open = (now) => {
+    const savings = createSavings(root, { wait: 0, ...(now && { now: () => now }) });
+    watcher = watchOffice(root, () => {}, undefined, undefined, { tally: savings });
+    daily = savings.days;
+  };
+  t.after(() => {
+    watcher.stop();
+    if (before === undefined) delete process.env.AFTER_HOURS_DATA;
+    else process.env.AFTER_HOURS_DATA = before;
+    rmSync(root, { recursive: true, force: true });
+  });
+  log(yesterday - 2000, { type: 'session', id: 'one' }, ...saved(10));
+  open(yesterday - 1000);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  watcher.stop();
+  assert.deepEqual(daily, {}, 'earlier history has no known day');
+  log(yesterday, ...saved(25));
+  // Once as a log still fresh on disk, then as one that went quiet long ago.
+  for (const quiet of [false, true, true]) {
+    if (quiet) utimesSync(file, yesterday / 1000, yesterday / 1000);
+    open();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    watcher.stop();
+    const day = daily[new Date(yesterday).toISOString().slice(0, 10)];
+    assert.deepEqual([Object.keys(daily).length, day.saved, day.toolInput], [1, 15, 30]);
+  }
+});
+
+test('each tool result confirmed shorter is told once, as it happens and never from history', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'office-shorter-')), file = join(root, 'grove', 'one.jsonl');
+  mkdirSync(dirname(file));
+  const line = (row, at = Date.now()) => JSON.stringify({ ...row, timestamp: new Date(at).toISOString() }) + '\n';
+  const delivered = (id, text, isError) => ({ type: 'message', message: { role: 'toolResult', toolName: 'read', toolCallId: id, isError, content: [{ type: 'text', text }] } });
+  const record = (id, more) => ({ type: 'custom', customType: 'after-hours:vector-reduction',
+    data: { session: 'one', reduction: 50, saved: 10, callId: id, ...more } });
+  const short = 'short\nFull output: local://1.log', sizes = { originalChars: 900, savedTokens: 40 };
+  const pair = (id) => line(delivered(id, short)) + line(record(id, sizes));
+  writeFileSync(file, line({ type: 'session', id: 'one' }) + line({ type: 'message', message: calls('read') }) + pair('history'));
+  const told = [];
+  let watcher;
+  const open = () => { watcher = watchOffice(root, () => {}, undefined, undefined, { shortened: (id) => told.push(id) }); };
+  t.after(() => { watcher.stop(); rmSync(root, { recursive: true, force: true }); });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 250));
+  open();
+  await settle();
+  assert.deepEqual(told, [], 'what was logged before the office opened is old news');
+  appendFileSync(file,
+    line(delivered('kept', 'the whole output')) + line(record('kept', sizes)) + // Rewriting failed; the original was delivered.
+    line(delivered('skipped', 'the whole output')) + line(record('skipped')) +
+    line(delivered('nothing', short)) + line(record('nothing', { originalChars: 900, savedTokens: 0 })) +
+    line(delivered('longer', short)) + line(record('longer', { originalChars: 5, savedTokens: 3 })) +
+    line(record('undelivered', sizes)) + line({ ...record('elsewhere', sizes), data: { ...record('elsewhere', sizes).data, session: 'two' } }));
+  await settle();
+  assert.deepEqual(told, []);
+  appendFileSync(file, line(record('early', sizes)) + line(delivered('early', short)) + pair('second') + line(record('second', sizes)));
+  await settle();
+  const { id } = identity(root, file);
+  assert.deepEqual(told, [id, id]);
+  watcher.stop();
+  open();
+  await settle();
+  assert.equal(told.length, 2, 'a restart replays nothing');
 });
 
 test('percentage-only sessions recover exact savings in scope without replacing newer totals', { timeout: 5000 }, async t => {

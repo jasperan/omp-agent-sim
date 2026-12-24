@@ -2,7 +2,7 @@ import { displayFont } from './typeface.js';
 
 // Action receipts are independent of success ticks and assistant strokes.
 // Time begins on arrival, not at the (possibly remote) emitter's wall clock.
-const lifetime = 1950, savingsTime = 5000;
+const lifetime = 1950, savingsTime = 5000, successTime = 3200;
 const inks = {
   output: { edge: '#0a372f', fill: '#91f6ae', text: '#153929' },
   input: { edge: '#0b2747', fill: '#8fcbff', text: '#0d2b4c' },
@@ -14,6 +14,9 @@ const measures = [
   ['chars', 'Tool output', { edge: '#62dba4', fill: '#0f4637' }],
   ['cost', 'Task cost', { edge: '#ff93cf', fill: '#591f4b' }],
 ];
+// Oracle Vector Agent made one tool result shorter: a gilded card in Oracle's red whose
+// rainbow keeps moving, with stars at its corners.
+const success = { label: 'Oracle Vector Agent success', edge: '#e5402f', fill: '#2b0b1c', gilded: '#ffd27a' };
 const rainbow = ['#ff9fb2', '#ffc78f', '#ffeb84', '#8dffb0', '#8fe2ff', '#cfb2ff', '#ffa8e6'];
 const share = (n) => (n > 0 && n < 0.1 ? '<0.1%' : `${Number(n.toFixed(1))}%`);
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
@@ -26,14 +29,20 @@ function elapsed(ms) {
 const counted = (n) => Number.isSafeInteger(n) && n >= 0;
 
 // Popups are pixel cards on the display's own grid, sharp at any distance.
-export function popupSize(g) {
+function popupSize(g) {
   const k = Math.max(1, Math.round(2 * g.canvas.width / (g.canvas.clientWidth || g.canvas.width))) / 2;
   return { k, h: Math.round(23 * k), pad: Math.ceil(3 * k), font: displayFont(15 * k) };
 }
-export const popupWidth = (g, { k }, label) => Math.ceil(g.measureText(label).width + 14 * k);
-// Needs the size's font, centred. `tail` is where it points down to, if it does.
-export function popup(g, { k, h, pad }, x, y, w, { edge, fill, text }, label, tail) {
+const popupWidth = (g, { k }, label) => Math.ceil(g.measureText(label).width + 14 * k);
+// Needs the size's font, centred. `tail` is where it points down to, if it does, and
+// `turn` how many times a gilded card's rainbow has gone round.
+function popup(g, { k, h, pad }, x, y, w, { edge, fill, text, gilded }, label, tail, turn) {
   const tip = tail === undefined ? undefined : Math.max(x + 2 * pad, Math.min(x + w - 2 * pad, tail));
+  if (gilded) {
+    g.fillStyle = gilded;
+    g.fillRect(x - 2 * k, y + pad - 2 * k, w + 4 * k, h - 2 * pad + 4 * k);
+    g.fillRect(x + pad - 2 * k, y - 2 * k, w - 2 * pad + 4 * k, h + 4 * k);
+  }
   g.fillStyle = edge;
   g.fillRect(x - k, y + pad - k, w + 2 * k, h - 2 * pad + 2 * k);
   g.fillRect(x + pad - k, y - k, w - 2 * pad + 2 * k, h + 2 * k);
@@ -44,11 +53,21 @@ export function popup(g, { k, h, pad }, x, y, w, { edge, fill, text }, label, ta
   if (tip !== undefined) g.fillRect(tip - pad, y + h, pad * 2, pad);
   if (text) g.fillStyle = text;
   else {
-    const colors = g.createLinearGradient(x + 7 * k, 0, x + w - 7 * k, 0);
-    rainbow.forEach((color, i) => colors.addColorStop(i / (rainbow.length - 1), color));
+    const from = x + 7 * k, across = w - 14 * k, shift = gilded ? (turn % 1) * across : 0;
+    const colors = g.createLinearGradient(from - shift, 0, from + across * (gilded ? 2 : 1) - shift, 0);
+    // Twice around, so that it can move by a whole turn without a seam.
+    const band = gilded ? [...rainbow, ...rainbow, rainbow[0]] : rainbow;
+    band.forEach((color, i) => colors.addColorStop(i / (band.length - 1), color));
     g.fillStyle = colors;
   }
   g.fillText(label, Math.round(x + w / 2), y + Math.round(16 * k));
+  if (!gilded) return;
+  for (const [i, [u, v]] of [[0, 0], [w, h], [w, 0], [0, h]].entries()) {
+    const arm = Math.round(k * (2 + 2 * Math.abs(Math.sin(turn * 7 + i * 1.3))));
+    g.fillStyle = i % 2 ? gilded : '#fff7df';
+    g.fillRect(x + u - arm, y + v - k / 2, 2 * arm, k);
+    g.fillRect(x + u - k / 2, y + v - arm, k, 2 * arm);
+  }
 }
 
 export function createClouds(clock = () => performance.now()) {
@@ -72,6 +91,9 @@ export function createClouds(clock = () => performance.now()) {
         if (Number.isFinite(savings[key])) receipts.push({ id, at: clock(), life: savingsTime,
           parts: [{ ...ink, label: `${name} ${savings[key] > 0 ? '−' : ''}${share(savings[key])}` }] });
     }
+  }
+  function shortened(id) {
+    receipts.push({ id, at: clock(), life: successTime, parts: [success] });
   }
   const over = ({ at, life }, now) => now - at >= life;
   function active() {
@@ -120,12 +142,12 @@ export function createClouds(clock = () => performance.now()) {
         // One tail, under the popup nearest to the agent.
         const points = !pointed && (anchor < right + gap / 2 || part === parts.length - 1);
         pointed ||= points;
-        popup(g, size, left, y, width, ink, ink.label, points ? anchor : undefined);
+        popup(g, size, left, y, width, ink, ink.label, points ? anchor : undefined, still ? 0 : (now - at) / 1600);
         left = right + gap;
       });
     }
     g.restore();
   }
   const expired = () => receipts.some((receipt) => over(receipt, clock()));
-  return { add, settle, active, expired, draw, clear: () => { receipts.length = 0; }, motion: paused => { still = paused; } };
+  return { add, settle, shortened, active, expired, draw, clear: () => { receipts.length = 0; }, motion: paused => { still = paused; } };
 }

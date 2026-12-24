@@ -28,7 +28,7 @@ async function archive(id) {
   return response.json();
 }
 
-export function noticeboard({ close, select, redraw, project, buffer }) {
+export function noticeboard({ close, select, redraw, project, buffer, folded }) {
   const body = el('board-body'), title = el('board-title'), tabs = document.querySelectorAll('.shelves button');
   let page, data, chosen, generation = 0, signature, notice, listing;
   const wall = createWhiteboard(select);
@@ -37,6 +37,7 @@ export function noticeboard({ close, select, redraw, project, buffer }) {
   const fold = button('', () => {
     wide = !wide;
     unfold();
+    folded(!wide);
   });
   fold.id = 'fold';
   fold.className = '';

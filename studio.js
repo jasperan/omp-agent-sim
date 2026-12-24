@@ -2,7 +2,7 @@ import { drawWalker } from './gait.js';
 import { drawInterior, animateInterior } from './interior.js';
 import { drawLights, drawShadows } from './lighting.js';
 import { drawSocial, drawSocialFloor } from './social.js';
-import { drawArtifacts } from './infrastructure.js';
+import { createStands, drawArtifacts } from './infrastructure.js';
 import { fixtures, beacon, mailFlight } from './fixtures.js';
 import { flightTime } from './bulletins.js';
 import { drawWeather, drawLife, lighting, mood, snowDepth } from './atmosphere.js';
@@ -12,7 +12,7 @@ import { tail, pocket, paperwork } from './life.js';
 import { drawStation, drawCircleSeat, slab, stripe, line } from './workbench.js';
 import { chair, desks, door, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
 import { furnishings as furnish, rooms, sleeper, plays, espresso, lamplight } from './lounge.js';
-import { serverRoom, databaseLights, transfers } from './server-room.js';
+import { serverRoom, databaseLights } from './server-room.js';
 import { chillBounds } from './chill.js';
 import { chillRoom, chillFront } from './chill-room.js';
 
@@ -349,7 +349,7 @@ export function studio(canvas) {
   }
   // In a crowd, everyone on a cushion keeps a picture of themselves. A third are redrawn
   // each time, or whoever has just changed what they are doing.
-  const cushions = new Map(), crowd = 12;
+  const cushions = new Map(), crowd = 12, stands = createStands();
   let turn = 0;
   function cushion(a, p, x, y, dir, i) {
     let own = cushions.get(a.id);
@@ -508,7 +508,7 @@ export function studio(canvas) {
     for (const a of crossing) walker(a, p, still);
     chillFront(c, visitors, p, frame);
     drawSocial(c, actors, p, frame);
-    drawArtifacts(c, actors, p, frame);
+    drawArtifacts(c, actors, p, { ...frame, stands });
     for (const a of actors) {
       if (a.beacon) {
         const [x, y, dir] = seatAt(a.seat);
@@ -528,8 +528,6 @@ export function studio(canvas) {
       line(c, x - 1, y + 3, x + 5, y - 4, 3, '#164453');
       c.globalAlpha = 1;
     }
-    const labels = !still && opts.database?.flights.length
-      ? transfers(c, opts.database.flights, actors, seatAt, opts.now) : [];
     if (!still && opts.flying) {
       let lane = 0;
       for (const letter of opts.flying) {
@@ -541,6 +539,5 @@ export function studio(canvas) {
       }
     }
     c.restore();
-    return labels;
   };
 }

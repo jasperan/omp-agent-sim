@@ -208,6 +208,7 @@ export class Signals {
   #metered; // The model that used them
   #failures = new Set(); // Keys of commands that failed and have not succeeded since
   #reads = []; // Oracle reads whose outcome was recorded
+  session; // The session whose log this is, once its header was read
   #driver; // Operations observed inside the session's Python worker.
   #selected; // When the model was last switched, once any model is known
   #idle = false; // The turn has ended.
@@ -227,6 +228,7 @@ export class Signals {
 
   push(record) {
     if (!record || typeof record !== 'object') return;
+    if (record.type === 'session') this.session = record.id;
     if (record.type === 'session_init') {
       // A later header may repeat the model the agent began with.
       if (this.#selected === undefined) this.#select(record.resolvedModel, 0);
@@ -254,6 +256,7 @@ export class Signals {
     } else if (record.type !== 'custom') return;
     else if (record.customType === 'tool_execution_start') this.#start(record.data, at);
     else if (record.customType === 'after-hours:oracledb') this.#driverEvent(record.data, at);
+    else if (record.customType === 'after-hours:vector-reduction') this.#shaped(record.data, at);
     else if (record.customType === 'job_result') this.#job(record.data, at);
     else if (record.customType === 'tool_approval_requested') this.#request(record.data, at);
     else if (record.customType === 'tool_approval_resolved') this.#resolve(record.data, at);
@@ -410,6 +413,14 @@ export class Signals {
     const phase = oracleOutcome(read, result);
     if (!phase) return;
     this.#rememberRead({ id: read.id, path: read.path, phase, at, startedAt: read.since });
+  }
+  // Oracle Vector Agent worked on a tool result. The log says so once Oracle was asked for
+  // the session's totals, and only valid totals show that it answered.
+  #shaped(data, at) {
+    if (!this.session || data?.session !== this.session) return;
+    const id = createHash('sha256').update(JSON.stringify([this.session, data.callId, at])).digest('hex').slice(0, 16);
+    const answered = Number.isFinite(data.reduction) && data.reduction > 0 && data.reduction <= 100;
+    this.#rememberRead({ id, path: 'vector', action: 'shape', phase: answered ? 'success' : 'unknown', at, startedAt: at });
   }
   #rememberRead(op) {
     this.#reads.push(op);

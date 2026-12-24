@@ -8,6 +8,7 @@ import { idFor, watchOffice } from './watcher.mjs';
 import { actionTag, createReports } from './activity-reports.mjs';
 import { runtimeSources } from './runtimes.mjs';
 import { createMemory } from './memory.mjs';
+import { createSavings } from './savings.mjs';
 import { createRelay } from './relay.mjs';
 import { localPage, sharedWorker } from './visibility.mjs';
 import { recordings, replay } from './replay.mjs';
@@ -19,7 +20,8 @@ const managed = process.argv.includes('--managed');
 let lastContact = Date.now();
 const root = resolve(process.env.OMP_SESSIONS_DIR || `${homedir()}/.omp/agent/sessions`);
 const rootId = idFor(root);
-const logs = { sources: runtimeSources(), presence: new Map() };
+const savings = createSavings(root);
+const logs = { sources: runtimeSources(), presence: new Map(), tally: savings };
 const writes = new Map();
 const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE, stored) : null;
 if (reports) logs.savings = reports.savings;
@@ -28,6 +30,10 @@ if (reports && process.env.AFTER_HOURS_REPORT_PROJECT !== undefined) {
   if (!path.startsWith('/')) throw new Error('AFTER_HOURS_REPORT_PROJECT must be an absolute directory');
   logs.scope = { path: realpathSync(path), ids: new Set() };
 }
+logs.shortened = (id) => {
+  const event = `event: shortened\ndata: ${JSON.stringify({ id })}\n\n`;
+  for (const client of clients) if (!client.writableNeedDrain) client.write(event);
+};
 const eligible = id => !logs.scope || logs.scope.ids.has(id);
 const maxText = 4000,
   maxBody = 32_768;
@@ -72,14 +78,15 @@ const countResult = createCounter(receipt => {
   for (const client of clients) if (!client.writableNeedDrain) client.write(event);
 });
 
-// Only a confirmation watermark, never an animation trigger. Each viewer's
-// residents walk to the annex on their own clock.
+// When Oracle last confirmed a save of each worker's activity. A page sends a light for
+// every later time it sees, and none for the one it opened with.
 function stored(rows) {
-  for (const { id, at } of rows) writes.set(id, Math.max(at, writes.get(id) ?? 0));
+  const at = Date.now();
+  for (const { id } of rows) writes.set(id, at);
   publish();
 }
 function publish() {
-  const { available, totals } = office;
+  const { available } = office, totals = office.totals && { ...office.totals, daily: savings.days };
   const workers = writes.size ? office.workers.map(w => writes.has(w.id)
     ? { ...w, savedAt: writes.get(w.id) } : w) : office.workers;
   const access = reports ? (logs.scope ? workers.map(w => w.id).filter(eligible) : true) : undefined;

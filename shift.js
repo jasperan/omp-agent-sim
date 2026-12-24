@@ -66,28 +66,9 @@ export function digest(since, days = {}) {
   return { since, people, files, projects, observe, gap() { partial = true; }, get partial() { return partial; } };
 }
 
-// Daily sums of the server's cumulative counters. Only what one server counted between
-// two looks is credited, so a restart that rereads old sessions adds nothing.
+// Shares of the server's daily sums, never averages of percentages. A day without a
+// measure has none.
 const sums = ['saved', 'toolInput', 'charsSaved', 'chars', 'avoided', 'cost'];
-export function savingsLedger({ days = {}, mark } = {}) {
-  return {
-    days,
-    get mark() { return mark; },
-    observe(counter, now) {
-      let changed = false;
-      if (mark?.since === counter.since) for (const key of sums) {
-        const delta = counter[key] - mark[key];
-        if (!(delta > 0)) continue;
-        const day = days[dayKey(now)] ??= Object.fromEntries(sums.map(k => [k, 0]));
-        day[key] += delta;
-        changed = true;
-      } else changed = true;
-      if (changed) mark = Object.fromEntries(['since', ...sums].map(key => [key, counter[key]]));
-      return changed;
-    },
-  };
-}
-// Shares of the sums, never averages of percentages. A day without a measure has none.
 const part = (saved, whole) => whole > 0 ? 100 * saved / whole : undefined;
 export function savingsTrend(days, now, span = 14) {
   const list = Array.from({ length: span }, (_, i) => dayKey(now - (span - 1 - i) * 86400000));
@@ -126,7 +107,7 @@ export function createShift({ select, storage }) {
   const key = `afterHours.shift.1.${hash(location.pathname.replace(/[^/]*$/, ''))}`;
   let saved;
   try { saved = JSON.parse(storage[key]); } catch { /* First visit or unavailable storage. */ }
-  const days = saved?.days ?? {}, savings = savingsLedger(saved?.savings);
+  const days = saved?.days ?? {};
   const shift = digest(saved?.until || Date.now(), days);
   let report = shift, away, pending = !!saved?.until, view, last;
   if (pending) shift.gap();
@@ -211,7 +192,7 @@ export function createShift({ select, storage }) {
       row.append(figure);
     }
     content.append(row);
-    add('small', view.demo ? 'Illustrative demo figures.' : 'Total saved over the 14 days, with one bar per day from 0 to 100%. Counted by this browser from the running server.');
+    add('small', view.demo ? 'Illustrative demo figures.' : 'Total saved over the 14 days, with one bar per day from 0 to 100%. Kept on the computer running the office.');
   }
   function table(heads, rows) {
     const cells = (tag, list) => make('tr', '', ...list.map(text => make(tag, '', text)));
@@ -219,8 +200,8 @@ export function createShift({ select, storage }) {
   }
   const synthetic = () => view.demo || view.replay;
   function save(now) {
-    for (const book of [days, savings.days]) for (const date of Object.keys(book).sort().slice(0, -14)) delete book[date];
-    try { storage[key] = JSON.stringify({ until: now, days, savings: { days: savings.days, mark: savings.mark } }); } catch { /* Private browsing. */ }
+    for (const date of Object.keys(days).sort().slice(0, -14)) delete days[date];
+    try { storage[key] = JSON.stringify({ until: now, days }); } catch { /* Private browsing. */ }
   }
   function draw() {
     const { workers, now, rates } = view;
@@ -256,12 +237,12 @@ export function createShift({ select, storage }) {
       if (focused === w.id) button.focus({ preventScroll: true });
     }
     if (!any) add('p', 'None observed');
-    if (!view.replay) trends(view.demo ? view.savingsDays : savings.days);
+    if (!view.replay) trends(view.demo ? view.savingsDays : view.totals?.daily ?? {});
     add('h3', 'Model comparison');
-    table(['Model', 'Tokens/s', 'Input', 'Output'], models(workers, rates).map(m => [m.model,
+    table(['Model', 'Tokens/s', 'Input', 'Output'], models(workers, view.demo ? view.modelRates : rates).map(m => [m.model,
       m.measured ? `${m.rate.toFixed(1)} (${m.measured}/${m.count})` : '—',
       m.coverage ? `${m.input.toLocaleString()} (${m.coverage}/${m.count})` : '—', m.coverage ? m.output.toLocaleString() : '—']));
-    add('small', 'In brackets: agents measured out of agents present. Rates may be estimated from streamed text. A dash means not reported.');
+    add('small', `${view.demo ? 'Illustrative demo figures. ' : ''}In brackets: agents measured out of agents present. Rates may be estimated from streamed text. A dash means not reported.`);
     if (synthetic()) return;
     add('h3', 'Previous shifts · UTC');
     const entries = Object.entries(days).sort().reverse();
@@ -296,8 +277,7 @@ export function createShift({ select, storage }) {
         if (view.online) {
           if (last !== view.workers) {
             last = view.workers;
-            const counted = view.totals && savings.observe(view.totals.counter, view.now);
-            if (shift.observe(last) || counted) save(view.now);
+            if (shift.observe(last)) save(view.now);
             away?.observe(last);
           }
         } else if (view.lost || view.connected) {

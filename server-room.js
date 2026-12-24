@@ -1,6 +1,5 @@
-import { box, line, slab, stripe, disc } from './workbench.js';
+import { box, slab, stripe, disc } from './workbench.js';
 import { displayFont } from './typeface.js';
-import { popup, popupSize, popupWidth } from './clouds.js';
 
 import { floorWidth, project } from './campus.js';
 
@@ -17,10 +16,11 @@ export function inFlight(flights, now) {
 // The neon breathes at one steady pace, busy or idle, around its resting glow.
 const breath = 2.4, swell = 0.2;
 export const neonPulse = (seconds, still) => still ? 1 : 1 + swell * Math.sin((seconds / breath) * 2 * Math.PI);
-const burst = 300; // Packets of one worker that leave closer together travel as one.
+const burst = 300; // Calls of one worker that leave closer together share one trail.
 
 // Names come from these lists alone, never from the text of a record.
-const connections = new Map([['container', 'container'], ['dsn', 'DSN'], ['mcp', 'MCP'], ['driver', 'driver']]);
+const connections = new Map([['container', 'container'], ['dsn', 'DSN'], ['mcp', 'MCP'], ['driver', 'driver'],
+  ['vector', 'Oracle Vector Agent']]);
 const actions = new Set(['query', 'execute', 'rerank', 'embed', 'store', 'recall']);
 
 // A call that names its action may write. One without was recognized as a read.
@@ -29,21 +29,6 @@ export function callName(op) {
   const name = connections.get(op.path) ?? 'unknown connection';
   return actions.has(op.action) ? `${name} ${op.action}` : name;
 }
-// What a call set out to do, and what came of it once it succeeded.
-const messages = {
-  read: ['Reading Oracle', 'Oracle answered'],
-  query: ['Querying Oracle', 'Query answered'],
-  execute: ['Running SQL', 'SQL finished'],
-  rerank: ['Ranking results', 'Results ranked'],
-  embed: ['Making embeddings', 'Embeddings ready'],
-  store: ['Saving to Oracle', 'Saved to Oracle'],
-  recall: ['Recalling memories', 'Memories recalled'],
-  call: ['Calling Oracle', 'Oracle replied'],
-};
-const calling = { edge: '#4d2a12', fill: '#ffd28a', text: '#4d2a12' },
-  replying = { edge: '#0a3a49', fill: '#93f6ff', text: '#0a3a49' };
-const purpose = (op) => (isRead(op) ? 'read' : actions.has(op.action) ? op.action : 'call');
-
 function rack(g, x, y, d) {
   g.save();
   g.translate(x, y);
@@ -200,72 +185,56 @@ export function databaseLights(g, t, count = 0, still = false) {
   }
 }
 
-// The activity count comes from this snapshot. Flights are edges, never timers
-// that manufacture a successful result when an operation stops or disappears.
+// Every recorded exchange between a worker and Oracle sends one request to the cloud:
+// calls the watcher recognized, Oracle Vector Agent's work on a tool result and saves of
+// activity. A reply follows only what was confirmed. The count comes from this snapshot;
+// flights are edges, never timers that manufacture a result.
+const fresh = 5000; // Older news is history, however it arrives.
 export function createTraffic() {
-  let previous = new Map(), flights = [];
-  function launch(route, start, returning) {
-    const near = flights.find((f) => f.worker === route.worker && f.returning === returning && Math.abs(f.start - start) < burst);
-    flights.push({ ...route, start: near?.start ?? start, returning });
+  let previous = new Map(), saves = new Map(), flights = [], looked;
+  function launch(worker, key, start, returning) {
+    const near = flights.find((f) => f.worker === worker && f.returning === returning && Math.abs(f.start - start) < burst);
+    flights.push({ key, worker, start: near?.start ?? start, returning });
   }
   return (workers, now, reset = false) => {
-    const next = new Map();
+    const next = new Map(), stored = new Map(), waiting = new Set();
     let active = 0, calls = 0;
     flights = reset ? [] : flights.filter((f) => now - f.start < flightTime);
     for (const worker of workers) {
       if (worker.state === 'offline' || worker.absent) continue;
+      const { id, savedAt } = worker;
       for (const op of worker.oracle ?? []) {
-        const key = `${worker.id}:${op.id}`;
+        const key = `${id}:${op.id}`, known = previous.has(key);
         next.set(key, op.phase);
         if (op.phase === 'running') {
           active++;
+          waiting.add(id);
           if (!isRead(op)) calls++;
         }
-        if (reset || previous.get(key) === op.phase || op.at > now || now - op.at > 5000) continue;
-        const route = { key, worker: worker.id, path: op.path, action: op.action };
-        if (op.phase === 'running' || (!previous.has(key) && op.phase === 'success' && op.startedAt)) {
-          launch(route, now, false);
-        }
+        if (reset || previous.get(key) === op.phase || op.at > now || now - op.at > fresh) continue;
+        // A call can start and end between two looks, whatever came of it.
+        if (op.phase === 'running' || (!known && op.startedAt)) launch(id, key, now, false);
+        // A fast one can finish before its request reaches the cloud, so the reply waits.
         if (op.phase === 'success') {
           const outbound = flights.find((f) => f.key === key && !f.returning);
-          launch(route, outbound ? outbound.start + flightTime : now, true);
+          launch(id, key, outbound ? outbound.start + flightTime : now, true);
         }
       }
+      if (!savedAt) continue;
+      stored.set(id, savedAt);
+      if (reset || looked === undefined || savedAt <= (saves.get(id) ?? looked) || now - savedAt > fresh) continue;
+      // Oracle confirms a save once it is done, so both ways are known at the same time.
+      launch(id, `${id}:save`, now, false);
+      launch(id, `${id}:save`, flights.at(-1).start + flightTime, true);
     }
-    // A fast read can finish before the request reaches the cloud. Finish the
-    // trip in order, without extending the count past the recorded result.
-    flights = flights.filter((f) => next.get(f.key) === 'success' || (!f.returning && next.get(f.key) === 'running'));
     previous = next;
-    return { active, calls, flights };
+    saves = stored;
+    looked = now;
+    return { active, calls, flights, waiting };
   };
 }
 
-function burstLabel(group) {
-  const [{ returning }] = group, what = purpose(group[0]), count = group.length;
-  if (group.some((f) => purpose(f) !== what)) return `${count} ${returning ? 'Oracle replies' : 'calls to Oracle'}`;
-  return messages[what][Number(returning)] + (count > 1 ? ` ×${count}` : '');
-}
-
-// Coalesce acknowledged saves until the first walking frame out of a desk.
-// A turn ending, an idle snapshot or a move between lounge seats isn't a trip.
-export function restUploads() {
-  const shown = new Map();
-  let flights = [];
-  return (actors, workers, database, now) => {
-    if (flights.length) flights = flights.filter(f => now - f.start < flightTime);
-    for (const actor of actors) {
-      if (!actor.leavingDesk || actor.absent || actor.state === 'offline') continue;
-      const saved = workers.find(w => w.id === actor.id)?.savedAt;
-      if (!saved || saved <= (shown.get(actor.id) ?? 0)) continue;
-      shown.set(actor.id, saved);
-      flights.push({ worker: actor.id, start: now, path: 'driver', action: 'store', returning: false });
-    }
-    return flights.length ? { ...database, flights: database.flights.concat(flights) } : database;
-  };
-}
-
-// Ease at the endpoints but cruise through the middle. Sampling earlier
-// times on this same path makes the wake shorten naturally at touchdown.
+// Ease at the endpoints but cruise through the middle.
 function travel(t) {
   const ramp = 0.18;
   if (t < ramp) return t * t / (2 * ramp * (1 - ramp));
@@ -273,69 +242,20 @@ function travel(t) {
   return (t - ramp / 2) / (1 - ramp);
 }
 
-function packet(g, x, y, returning, t) {
-  const color = returning ? neon : amber;
-  const dx = cx - x, dy = cy - y;
-  const arch = Math.min(98, 36 + Math.abs(dx) * 0.11) * (returning ? 0.58 : 1);
-  const position = time => returning ? 1 - travel(time) : travel(time);
-  const height = k => Math.round(y + dy * k - 4 * arch * k * (1 - k));
-  const k = position(t), u = Math.round(x + dx * k), v = height(k);
-  const alpha = g.globalAlpha;
-  let px = u, py = v;
-  for (let i = 1; i <= 12; i++) {
-    const past = Math.max(0, t - i * 0.012);
-    const p = position(past), sx = Math.round(x + dx * p), sy = height(p);
-    g.globalAlpha = alpha * (13 - i) / 16;
-    line(g, px, py, sx, sy, i < 5 ? 3 : 1, color);
-    if (i % 3 === 0) {
-      const r = i < 9 ? 2 : 1;
-      disc(g, sx, sy, r, r, cream);
-    }
-    px = sx;
-    py = sy;
-    if (!past) break;
-  }
-  // Pixel glints fan out on departure and converge on delivery.
-  const edge = Math.min(t, 1 - t) * 7;
-  if (edge < 1) {
-    const spread = Math.round(13 + 13 * edge);
-    g.globalAlpha = alpha * (1 - edge);
-    for (const dir of [-1, 1]) {
-      const sx = u + dir * spread;
-      box(g, sx - 3, v, 7, 1, color);
-      box(g, sx, v - 3, 1, 7, cream);
-      box(g, sx - dir * 4, v + 9, 2, 2, color);
-    }
-  }
-  g.globalAlpha = alpha * 0.15;
-  disc(g, u, v, 18, 12, color);
-  g.globalAlpha = alpha;
-  // A dark bevel and a travelling shine keep the packet legible over desks.
-  box(g, u - 11, v - 7, 23, 14, ink);
-  box(g, u - 9, v - 9, 19, 18, ink);
-  box(g, u - 9, v - 6, 19, 12, color);
-  box(g, u - 8, v - 6, 17, 1, cream);
-  box(g, u + Math.round(14 * k) - 8, v - 7, 3, 2, '#ffffff');
-  for (let j = -3; j < 5; j += 3) {
-    box(g, u - 7, v + j, 2, 2, ink);
-    box(g, u - 3, v + j, 4 - j / 3, 1, ink);
-  }
-  const dir = returning ? -1 : 1;
-  for (let i = -3; i <= 3; i++) box(g, u + 5 + dir * (1 - Math.abs(i)), v + i, 2, 1, ink);
-  return [u, v];
-}
-
-export function transfers(g, flights, actors, seatAt, now) {
-  const groups = new Map(), labels = [];
-  for (const flight of flights) {
+// Requests and replies as trails of light, in the room's coordinates: where each begins
+// and ends along its own arc. With motion paused nothing travels, so every worker still
+// waiting for Oracle has one steady line to it instead. A reply is a moment; it has none.
+export function trails({ flights, waiting }, actors, seatAt, now, still = false) {
+  const lights = new Map();
+  if (still) for (const worker of waiting) lights.set(worker, { worker, returning: false, still });
+  else for (const flight of flights) {
     if (now < flight.start || now - flight.start >= flightTime) continue;
-    const key = `${flight.returning}:${flight.start}:${flight.worker}`, group = groups.get(key);
-    if (group) group.push(flight);
-    else groups.set(key, [flight]);
+    const key = `${flight.returning}:${flight.start}:${flight.worker}`;
+    if (!lights.has(key)) lights.set(key, flight);
   }
-  for (const group of groups.values()) {
-    const [flight] = group, t = (now - flight.start) / flightTime;
-    const a = actors.find((a) => a.id === flight.worker);
+  const found = [];
+  for (const flight of lights.values()) {
+    const { worker, returning } = flight, a = actors.find((a) => a.id === worker);
     if (!a || a.absent || a.state === 'offline') continue;
     // A departing worker cannot drag an upload along behind them. Results,
     // on the other hand, should land where their recipient is now.
@@ -348,20 +268,93 @@ export function transfers(g, flights, actors, seatAt, now) {
         [x, y] = seatAt(a.seat);
         y -= 44;
       }
-      if (!flight.returning) {
+      if (!returning) {
         flight.fromX = x;
         flight.fromY = y;
       }
     }
-    const [u, v] = packet(g, x, y, flight.returning, t);
-    labels.push({ x: u, y: v, label: burstLabel(group), returning: flight.returning });
+    const dx = cx - x, dy = cy - y, arch = Math.min(98, 36 + Math.abs(dx) * 0.11) * (returning ? 0.58 : 1);
+    // From 0, where it sets out, to 1, where it arrives.
+    const at = (way) => {
+      const k = returning ? 1 - way : way;
+      return [x + dx * k, y + dy * k - 4 * arch * k * (1 - k)];
+    };
+    const t = still ? 1 : (now - flight.start) / flightTime;
+    // The head arrives early and the rest of the light follows it in.
+    found.push({ worker, returning, still, t, at, head: travel(Math.min(1, t / 0.66)), tail: still ? 0 : travel(Math.max(0, (t - 0.34) / 0.66)) });
   }
-  return labels;
+  return found;
 }
 
-// The pixels of the packet belong to the room. Its lettering belongs to the
-// display, so even the wide view gets full-resolution type, just like speech.
-export function databaseSigns(g, { active, calls }, labels, { X, Y, W, H, px, s, pulse = 1 }, placed) {
+const lights = { false: ['255,176,72', '255,240,205'], true: ['64,226,255', '226,255,255'] };
+// Soft edges come from layers, each narrower and brighter: [half width, opacity, white-hot].
+const layers = [[15, 0.07], [10, 0.11], [6, 0.2], [3, 0.5], [1.2, 0.95, true]];
+// Drawn on the display itself, over the pixels of the room, so the light stays smooth at
+// any distance. `x` and `y` take room coordinates to canvas pixels.
+export function drawTrails(g, found, { x, y, s, px }, seconds = 0) {
+  if (!found.length) return;
+  const unit = Math.max(s, 0.9 * px), steps = 36;
+  g.save();
+  const bloom = (point, radius, rgb, strength) => {
+    if (strength <= 0) return;
+    const X = x(point[0]), Y = y(point[1]), glow = g.createRadialGradient(X, Y, 0, X, Y, radius);
+    for (const [k, a] of [[0, 1], [0.18, 0.55], [0.45, 0.16], [1, 0]]) glow.addColorStop(k, `rgba(${rgb},${a * strength})`);
+    g.fillStyle = glow;
+    g.fillRect(X - radius, Y - radius, 2 * radius, 2 * radius);
+  };
+  for (const { returning, still, t, at, head, tail } of found) {
+    const [color, core] = lights[returning], tip = at(head), length = head - tail;
+    if (length > 0.001) {
+      const points = Array.from({ length: steps + 1 }, (_, i) => {
+        const [u, v] = at(tail + length * i / steps);
+        return [x(u), y(v)];
+      });
+      const normals = points.map((_, i) => {
+        const a = points[Math.max(0, i - 1)], b = points[Math.min(steps, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1;
+        return [-dy / d, dx / d];
+      });
+      // One tapering ribbon, `drift` canvas pixels beside the arc at each step.
+      const ribbon = (width, fill, drift) => {
+        const side = (i, dir) => {
+          const k = i / steps, w = width * (still ? 0.7 : k ** 0.75) * Math.min(1, (1 - k) * steps / 3), off = drift(k) + dir * w;
+          return [points[i][0] + normals[i][0] * off, points[i][1] + normals[i][1] * off];
+        };
+        g.beginPath();
+        for (let i = 0; i <= steps; i++) g.lineTo(...side(i, 1));
+        for (let i = steps; i >= 0; i--) g.lineTo(...side(i, -1));
+        g.closePath();
+        g.fillStyle = fill;
+        g.fill();
+      };
+      const reach = Math.max(1, ...points.map(([u, v]) => Math.hypot(u - points[steps][0], v - points[steps][1])));
+      const fading = (rgb, a) => {
+        const light = g.createRadialGradient(...points[steps], 0, ...points[steps], reach);
+        for (const [k, share] of [[0, 1], [0.35, 0.62], [0.7, 0.2], [1, 0]]) light.addColorStop(k, `rgba(${rgb},${a * (still ? 0.45 + 0.3 * share : share)})`);
+        return light;
+      };
+      // Color lies on the room, so that daylight doesn't bleach it; only the core adds light.
+      for (const [w, a, hot] of layers) {
+        g.globalCompositeOperation = hot ? 'lighter' : 'source-over';
+        ribbon(w * unit * (still ? 0.6 : 1), fading(hot ? core : color, a), () => 0);
+      }
+      // Two threads wind loosely around the light and close up at both ends.
+      if (!still) for (const turn of [0, Math.PI])
+        ribbon(0.7 * unit, fading(core, 0.6), (k) => 9 * unit * Math.sin(Math.PI * k) * Math.sin(k * 7 + seconds * 5 + turn));
+    }
+    g.globalCompositeOperation = 'lighter';
+    const ease = (k) => Math.max(0, Math.min(1, k)) ** 2;
+    // It gathers where it leaves, glows as it travels and dissolves where it arrives.
+    bloom(tip, 22 * unit, color, still ? 0.4 : 0.8 * (1 - ease((t - 0.62) / 0.3)));
+    bloom(tip, 6 * unit, core, still ? 0.5 : 1 - ease((t - 0.62) / 0.25));
+    if (still) continue;
+    bloom(at(0), (12 + 30 * t) * unit, color, 0.5 * ease(1 - t / 0.35));
+    if (t > 0.6) bloom(at(1), (14 + 50 * (t - 0.6)) * unit, color, 0.7 * Math.sin(Math.PI * (t - 0.6) / 0.4));
+  }
+  g.restore();
+}
+
+// The sign's lettering belongs to the display, so even the wide view gets full-resolution type.
+export function databaseSigns(g, { active, calls }, { X, Y, W, H, px, pulse = 1 }, placed) {
   const unit = Math.max(1, Math.round(px)), pad = Math.round(4 * px);
   g.save();
   g.textAlign = 'center';
@@ -386,27 +379,6 @@ export function databaseSigns(g, { active, calls }, labels, { X, Y, W, H, px, s,
     g.shadowBlur = (3 + 12 * (pulse - 1)) * px;
     g.fillText(status, left + (w >> 1), top + Math.round(16 * px));
     g.restore();
-  }
-  // The same popups as the agents' receipts, riding above their packets.
-  const size = popupSize(g), { h } = size;
-  g.font = size.font;
-  for (const { x, y, label, returning } of labels) {
-    const u = X(x), v = Y(y);
-    if (u < 0 || u >= W || v < 0 || v >= H) continue;
-    const w = popupWidth(g, size, label), left = Math.max(0, Math.min(W - w, u - (w >> 1)));
-    const lift = Math.ceil(9 * s) + 2 * size.pad, near = v - lift - h;
-    let top = near;
-    // Route around other signs, and reserve the place before token popups choose theirs.
-    const taken = () => placed.some(b => left < b.x + b.w + unit && left + w + unit > b.x &&
-      top < b.y + b.h + unit && top + h + unit > b.y);
-    while (top >= 0 && taken()) top -= h + pad;
-    if (top < 0) {
-      top = v + lift;
-      while (top + h <= H && taken()) top += h + pad;
-      if (top + h > H) continue;
-    }
-    popup(g, size, left, top, w, returning ? replying : calling, label, top === near ? u : undefined);
-    placed.push({ x: left, y: top, w, h });
   }
   g.restore();
 }

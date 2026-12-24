@@ -220,7 +220,10 @@ const scenes = {
       box(g, left, level - 6, wing, 6, floorColor);
       for (let i = 0; i < 22; i++) box(g, left + 5 + i * 11, level - 63 + (i % 3), 2, 2, [honey, mint, coral][i % 3]);
     }
-    for (let i = 0; i < 12; i++) twice(g, x + 20 + (i % 6) * 37, i < 6 ? b : up, () => desk(g, 0, 0, s.desks[i], s.t + i));
+    for (let i = 0; i < 12; i++) {
+      const at = spot(i);
+      twice(g, x + 20 + at.col * 37, at.up ? up : b, () => desk(g, 0, 0, s.desks[i], s.t + i));
+    }
     // Sofas and a reading lamp downstairs; futons, books and the arcade in the loft.
     const sofa = (u, color) => twice(g, X + u, b, () => {
       box(g, 3, -13, 46, 9, color);
@@ -295,6 +298,12 @@ function rooftop(g, x, b, s) {
   line(g, D + 4, b - 22, D + 15, b - 48, 5, ink);
   line(g, D + 4, b - 22, D + 15, b - 48, 3, '#e0a267');
 }
+
+// Places in the studio fill both levels evenly, with a gap between neighbours at first.
+const spot = (slot) => {
+  const n = slot >> 1, up = slot % 2;
+  return { up, col: n < 3 ? 2 * n + up : 2 * n - 5 - up };
+};
 
 // The town under the office's own light: the same colors, sun, moon and share of lit
 // windows as behind the rooftop. Repainted only when the light has visibly moved.
@@ -411,14 +420,14 @@ export function drawTower(g, tower, c) {
     for (const q of here) {
       const a = c.actor(q.id);
       if (!a || q.slot >= (studio ? 12 : floor((w - 34) / 15))) continue;
-      // In the studio, at a desk or in the annex, downstairs first. Elsewhere, spread out.
+      // In the studio, at a desk or in the annex. Elsewhere, spread out.
       const side = f.side || ((studio ? q.off : q.slot % 2) ? 1 : -1), wing = (f.side ? w : w / 2 - 20) - 24, n = f.side ? q.slot : q.slot >> 1;
       const seat = !studio ? (side > 0 && !f.side ? middle + 32 : x + 12) + ((30 + n * 53) % wing)
-        : (q.off ? middle + shaft + 22 : x + 39) + (q.slot % 6) * 37;
+        : (q.off ? middle + shaft + 22 : x + 39) + spot(q.slot).col * 37;
       const gate = middle + 20 * side, k = q.phase === 'in' ? min(1, q.k) : q.phase === 'out' ? 1 - q.k : 1;
       const at = round(gate + (seat - gate) * k);
       const facing = (seat > gate) === (q.phase === 'in') ? 1 : -1, size = studio ? 2 : 1,
-        stand = studio && q.slot > 5 ? feet - loft : feet;
+        stand = studio && spot(q.slot).up ? feet - loft : feet;
       if (studio) twice(g, at, stand, () => folk(g, 0, 0, a, lit ? c.p : 0, facing));
       else folk(g, at, stand, a, lit ? c.p : 0, facing);
       hits.push(body(at, stand, q.id, f.id, size));
