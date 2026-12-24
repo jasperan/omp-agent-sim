@@ -19,8 +19,11 @@ const glyphs = {
   '{': '2448442', '|': '4444444', '}': '8442448', '~': '008l200',
   '·': '000cc00', '×': '0ha4ah0', é: '24ehvge', '–': '000v000', '—': '000v000', '‘': '8440000', '’': '4480000',
   '“': 'aaa0000', '”': 'aaa0000', '•': '00eee00', '…': '000000l', '‹': '0248420', '›': '0842480',
+  '→': '042v240',
 };
 const pixel = 100, em = 1000, ascent = 800, descent = -200;
+
+export const displayFont = size => `${Math.round(size)}px "After Hours", monospace`;
 
 const u16 = (...values) => values.flatMap((v) => [(v >> 8) & 255, v & 255]);
 const u32 = (...values) => values.flatMap((v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]);

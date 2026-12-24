@@ -1,3 +1,28 @@
+// Compare sums, not the mean of per-task percentages. The same cumulative
+// counters drive both views so a departing worker never subtracts savings.
+function comparison(before, after, partial) {
+  if (before == null || !before && partial) return { before: null, after, reduction: '—' };
+  const percent = before ? 100 * (before - after) / before : 0;
+  const label = percent > 0 && percent < 0.01 ? '<0.01%' : `${Number(percent.toFixed(2))}%`;
+  return { before, after, reduction: (partial ? '~' : '') + (percent > 0 ? '−' : '') + label };
+}
+
+export function tokenStats({ counter, partialSavings, pendingDetails }, baseline) {
+  const tracking = baseline?.since === counter.since;
+  const delta = key => (counter[key] ?? 0) - (tracking ? baseline[key] ?? 0 : 0);
+  const input = delta('input'), output = delta('output'), tool = delta('toolInput');
+  const chars = delta('chars'), savedChars = delta('charsSaved');
+  const cost = delta('cost'), avoided = delta('avoided'), unpriced = delta('unpriced');
+  const incomplete = pendingDetails || (!tracking && counter.partialTasks);
+  const priced = cost && (avoided || !(unpriced || pendingDetails));
+  return {
+    input, output, tracking,
+    tokens: comparison(tool, tool - delta('saved'), partialSavings),
+    chars: comparison(pendingDetails && !savedChars ? null : chars + savedChars, chars, incomplete),
+    cost: comparison(priced ? cost + avoided : null, cost || null, incomplete || unpriced),
+  };
+}
+
 // Keep fresh per-agent samples for the Shift report and provider rooms.
 const recent = (at, now) => Math.abs(now - at) < 2000;
 const current = ({ active, rate }, now) => active && rate.tps !== undefined && recent(rate.seen, now);

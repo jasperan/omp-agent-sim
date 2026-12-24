@@ -1,7 +1,7 @@
 import { createCamera } from './camera.js';
 import { createWorld } from './world.js';
-import { createMeter } from './rates.js';
-import { createTraffic, restUploads } from './server-room.js';
+import { createMeter, tokenStats } from './rates.js';
+import { createTraffic, inFlight, restUploads } from './server-room.js';
 import { createResidence } from './residence.js';
 import { createInspector } from './inspector.js';
 import { showcase } from './demo.js';
@@ -187,7 +187,11 @@ const inspector = createInspector(el('people'), {
     sync();
   },
 });
-const chromeUI = initChrome();
+const chromeUI = initChrome(delta => {
+  manual();
+  camera.zoom(delta);
+  dirty = true;
+});
 const legacy = createLegacy();
 const attention = createAttention({ select });
 const tower = createBuilding({ select, focusProject, clouds });
@@ -338,6 +342,8 @@ function paint(synced = false) {
   clouds.motion(still);
   hadCloud = clouds.active();
   if (tower.isOpen) tower.frame(scene, now());
+  const at = now();
+  const trafficFrame = !still && !demo && !recorded && online() ? uploads(room.actors, view.workers, database, at) : database;
   moving = camera.draw(room, scene, {
     floor: project || 'studio',
     project,
@@ -350,8 +356,8 @@ function paint(synced = false) {
     screen: el('screen').value,
     board,
     flying,
-    database: !still && !demo && !recorded && online() ? uploads(room.actors, view.workers, database, now()) : database,
-    now: now(),
+    database: trafficFrame,
+    now: at,
     light,
     still,
     // Arrow keys and zoom can arrive together before the next animation frame.
@@ -359,6 +365,8 @@ function paint(synced = false) {
     cinematic,
     overlay,
   });
+  // Use native frame pacing only while a packet is actually in flight.
+  if (!still && (!recorded || player.playing) && trafficFrame && inFlight(trafficFrame.flights, at)) moving = true;
 }
 
 const text = (id, value) => {
@@ -380,14 +388,52 @@ function ago(at) {
 
 // Everything around the canvas, drawn from the same snapshot as the canvas.
 const digits = new Intl.NumberFormat('en-US');
+let baseline;
+try { baseline = JSON.parse(sessionStorage.tokenBaseline); } catch { /* New tab or storage unavailable. */ }
+function setBaseline(mark) {
+  baseline = mark;
+  try {
+    if (mark) sessionStorage.tokenBaseline = JSON.stringify(mark);
+    else sessionStorage.removeItem('tokenBaseline');
+  } catch { /* Keep tracking in memory. */ }
+}
+el('reset-tokens').onclick = openFromMenu(() => {
+  const { counter, partialSavings, pendingDetails } = feed.totals;
+  setBaseline({ ...counter, pending: partialSavings, pendingDetails, at: new Date().toLocaleTimeString() });
+  showTotals();
+  announce('Counting usage and Oracle savings from now in this tab');
+});
+el('restore-tokens').onclick = openFromMenu(() => {
+  setBaseline();
+  showTotals();
+  announce('Showing cumulative usage and Oracle savings');
+});
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 4 });
+function showComparison(id, { before, after, reduction }, format, description) {
+  const label = value => value == null ? '—' : format.format(value);
+  text(`${id}-before`, label(before));
+  text(`${id}-after`, label(after));
+  text(id === 'tool' ? 'token-saved' : `${id}-saved`, reduction);
+  el(`${id}-stat`).title = `${description}${before == null || after == null ? '' : ` · Saved ${label(before - after)}`}`;
+}
 function showTotals() {
   const totals = !demo && !recorded && online() && feed.totals;
-  el('tokens').hidden = !totals;
+  el('tokens').hidden = el('reset-tokens').hidden = !totals;
+  el('restore-tokens').hidden = !totals || baseline?.since !== totals.counter.since;
   if (!totals) return;
-  const { input, output, saved, partial, partialSavings } = totals;
-  text('token-in', (partial ? '≥' : '') + digits.format(input));
-  text('token-out', (partial ? '≥' : '') + digits.format(output));
-  text('token-saved', partialSavings ? (saved ? `≥${digits.format(saved)}` : '—') : digits.format(saved));
+  // Do not charge a lookup already in progress at reset to the new interval.
+  if (baseline?.since === totals.counter.since && baseline.pendingDetails && !totals.pendingDetails) {
+    const { saved, toolInput, charsSaved, avoided, unpriced } = totals.counter;
+    setBaseline({ ...baseline, ...(baseline.pending && { saved, toolInput }), charsSaved, avoided, unpriced, pendingDetails: false });
+  }
+  const { input, output, tokens, chars, cost, tracking } = tokenStats(totals, baseline);
+  const prefix = totals.counter.partial && !tracking ? '≥' : '';
+  text('token-in', prefix + digits.format(input));
+  text('token-out', prefix + digits.format(output));
+  text('stats-period', tracking ? `Since ${baseline.at}` : 'Cumulative');
+  showComparison('tool', tokens, digits, 'Tool tokens processed by Oracle Vector Agent: original → returned');
+  showComparison('chars', chars, digits, 'All observed OMP tool text, including unchanged results: original → delivered');
+  showComparison('cost', cost, usd, 'Estimated without Oracle → reported task cost (USD). Each saved token priced once at the requesting model’s uncached input rate.');
 }
 
 function refresh() {
@@ -520,7 +566,7 @@ function drawStationPage() {
     add('p', 'Select a worker or monitor to see their session. The red phone opens messaging; the brass tray shows confirmed changes.');
     for (const [label, kind] of guide) link(label, kind, () => useFixture(kind === 'replay' ? kind : { kind }));
     add('p', 'Gold crowns mark leads. A flag means permission is pending; a question light means OMP asked for input. A brief check marks a successful result.');
-    add('p', 'Tool results show output tokens in green and input in blue. The header totals model input including cache, model output and tokens saved by Oracle Vector Agent across all tools. ≥ marks partial counts.');
+    add('p', 'The stats bar compares original → returned tool tokens and characters. Task cost compares an estimate without Oracle to reported spend. ≥ and ~ mark partial coverage. Reset token stats in Settings to start a new interval.');
     add('p', 'Press N for the next request. Team map: dashed lines link teams; solid cyan arrows point to recorded wait targets.');
     add('p', 'Greetings, games and naps are scenery, not activity reports. The lobby briefing marks a new delegation, not a recorded conversation.');
     add('h3', 'Worker trays');
@@ -632,16 +678,6 @@ el('overview').onclick = () => {
   camera.fit();
   dirty = true;
   announce('Whole office');
-};
-el('in').onclick = () => {
-  manual();
-  camera.zoom(1);
-  dirty = true;
-};
-el('out').onclick = () => {
-  manual();
-  camera.zoom(-1);
-  dirty = true;
 };
 el('crew').onclick = () => (el('inspector').hidden || el('people').hidden ? openPanel() : closePanel());
 el('board').onclick = () => (el('bulletin').hidden ? openBoard() : closePanel());
@@ -756,8 +792,6 @@ el('room').onkeydown = (e) => {
       announce(`${next.nickname}: ${description[next.state]}`);
     }
   } else if (e.key === 'Enter') selected ? select(selected) : openPanel();
-  else if (e.key === '+' || e.key === '=') el('in').click();
-  else if (e.key === '-') el('out').click();
   else if (e.key === '0') el('overview').click();
   else return;
   e.preventDefault();

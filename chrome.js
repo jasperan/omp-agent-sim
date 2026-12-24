@@ -27,19 +27,25 @@ const quiet = ['finished', 'stopped', 'quiet', 'offline'];
 // A button's data-key is both the hint shown on hover and the key that presses it.
 // Keys handled elsewhere are shown with data-hint instead.
 // Letters only act while the office or its toolbar has focus, never over a form or a panel.
-function shortcut(e) {
-  if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+function shortcut(e, zoom) {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
   const { target } = e;
   if (target !== document.body && !target.closest?.('#frame, #office > header')) return;
   if (target.closest('select, input, textarea')) return;
   const key = e.key === '=' ? '+' : e.key.toUpperCase();
+  if (key === '+' || key === '-') {
+    e.preventDefault();
+    zoom(key === '+' ? 1 : -1);
+    return;
+  }
+  if (e.repeat) return;
   const button = [...document.querySelectorAll('[data-key]')].find((b) => b.dataset.key === key && !b.hidden && !b.disabled);
   if (!button) return;
   e.preventDefault();
   button.click();
 }
 
-export function initChrome() {
+export function initChrome(zoom) {
   // The type is built here rather than fetched, so nothing has to load before the signs can be read.
   const face = new FontFace('After Hours', typeface(), { weight: '100 900' });
   document.fonts.add(face);
@@ -51,7 +57,7 @@ export function initChrome() {
     draw(canvas, holder.dataset.icon);
     holder.prepend(canvas);
   }
-  addEventListener('keydown', shortcut);
+  addEventListener('keydown', e => shortcut(e, zoom));
 
   let tuned, sky;
   return function update({ view, still, weather, scene, light, selected, online, demo, replay }) {

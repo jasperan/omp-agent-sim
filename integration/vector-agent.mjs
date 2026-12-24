@@ -61,8 +61,20 @@ with OracleConfig.from_env().connect() as conn:
     cur.execute('select sum(in_tokens), sum(out_tokens) from vector_agent_events where session_id = :1', [sys.argv[1]])
     print(json.dumps(cur.fetchone()))`, session]));
   assert.ok(input > returned);
-  assert.deepEqual(savings.at(-1), { session, reduction: 100 * (input - returned) / input, saved: input - returned });
+  assert.deepEqual(savings.at(-1), { session, reduction: 100 * (input - returned) / input, saved: input - returned,
+    callId: event.toolCallId, originalChars: output.length, savedTokens: input - returned });
   t.diagnostic(`Isolated Oracle fixture: ${input} tokens before, ${returned} after`);
+  const reporter = new URL('../plugins/oracle-vector-agent/reports.py', import.meta.url).pathname;
+  const lookup = execFileSync(python, ['-I', reporter], {
+    input: [session, session + '-absent'].map((session, seq) =>
+      JSON.stringify({ seq, op: 'savings', session }) + '\n').join(''),
+    encoding: 'utf8',
+  });
+  assert.deepEqual(lookup.trim().split('\n').map(line => JSON.parse(line)), [
+    { seq: 0, ok: true, result: { saved: input - returned, toolInput: input,
+      originals: [[event.toolCallId, output.length, input - returned]] } },
+    { seq: 1, ok: true, result: null },
+  ]);
   const summary = response.content[0].text;
   assert.ok(summary.length < output.length / 2);
   assert.match(summary, /token refresh failed/);

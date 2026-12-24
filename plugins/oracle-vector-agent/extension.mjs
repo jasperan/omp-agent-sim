@@ -94,7 +94,7 @@ export default function vectorAgent(pi) {
       pi.logger.warn('Oracle Vector Agent disconnected. Keeping original tool results.');
     });
   }
-  async function sessionStats(active, ctx) {
+  async function sessionStats(active, ctx, callId, outcome) {
     if (!active) return;
     const stats = await active.request('stats');
     if (worker !== active || ctx.sessionManager.getSessionId() !== active.session) return;
@@ -102,7 +102,16 @@ export default function vectorAgent(pi) {
     const reduction = Number.isSafeInteger(input) && Number.isSafeInteger(saved) &&
       saved > 0 && saved <= input && stats.out_tokens === input - saved
       ? 100 * saved / input : null;
-    pi.appendEntry('after-hours:vector-reduction', { session: active.session, reduction, saved: reduction ? saved : 0 });
+    const entry = { session: active.session, reduction, saved: reduction ? saved : 0 };
+    // Match the original size to the actual OMP receipt (its footer differs from Oracle's).
+    if (callId && outcome) {
+      entry.callId = callId;
+      if (outcome.artifact_ref) {
+        entry.originalChars = outcome.stats.chars_in;
+        entry.savedTokens = outcome.in_tokens - outcome.out_tokens;
+      }
+    }
+    pi.appendEntry('after-hours:vector-reduction', entry);
     return stats;
   }
   pi.registerCommand('oracle-vector-agent', {
@@ -137,7 +146,7 @@ export default function vectorAgent(pi) {
       input: { tool: event.toolName, text, command, path, tool_call_id: event.toolCallId }, intent: i,
     });
     if (worker !== active) return;
-    await sessionStats(active, ctx);
+    await sessionStats(active, ctx, event.toolCallId, outcome);
     if (worker !== active || !outcome?.artifact_ref) return;
     // local:// is owned by OMP, not Oracle. A database row number is never a
     // session spill ID. Save the original first, and rewrite only the footer.

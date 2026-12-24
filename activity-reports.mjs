@@ -55,7 +55,7 @@ export function createReports(store, stored) {
         if (result.stored === flight.rows.length) stored?.(flight.rows);
         if (result.rejected) console.warn(`After Hours: Oracle rejected ${result.rejected} invalid or expired actions.`);
       }
-      else if (flight.op === 'report') reads.shift().resolve(result);
+      else if (flight.op !== 'purge') reads.shift().resolve(result);
     } else {
       // Retry the same keys on transient failures. No raw-data spool on disk.
       if (flight.op === 'purge') purge = true;
@@ -74,11 +74,15 @@ export function createReports(store, stored) {
       purge = false;
       body = { op: 'purge' };
     } else if (rows.length) body = { op: 'append', rows: rows.slice(0, 100) };
-    else if (reads.length) body = { op: 'report', id: reads[0].id, offset: reads[0].offset };
+    else if (reads.length) body = reads[0].request;
     else return;
     if (!child) start();
     flight = { ...body, timer: setTimeout(disconnect, 65_000) };
     child.stdin.write(JSON.stringify({ seq: ++sequence, ...body }) + '\n');
+  }
+  async function read(request) {
+    if (retry || reads.length >= 32) return null;
+    return new Promise(resolve => { reads.push({ request, resolve }); pump(); });
   }
   const timer = setInterval(() => { purge = true; pump(); }, 3600_000);
   timer.unref();
@@ -96,9 +100,7 @@ export function createReports(store, stored) {
       rows.push({ ...tag, ...receipt });
       pump();
     },
-    report(id, offset) {
-      if (retry || reads.length >= 32) return null;
-      return new Promise(resolve => { reads.push({ id, offset, resolve }); pump(); });
-    },
+    report: (id, offset) => read({ op: 'report', id, offset }),
+    savings: session => read({ op: 'savings', session }),
   };
 }

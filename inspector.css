@@ -163,13 +163,18 @@
   margin-right: 0.35em;
   vertical-align: -0.25em;
 }
-.ah-link span {
+.ah-doing {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ah-name {
   text-decoration: underline;
   text-decoration-color: #6d6296;
   text-underline-offset: 3px;
 }
-.ah-link:hover span,
-.ah-link[aria-current] span {
+.ah-link:hover .ah-name,
+.ah-link[aria-current] .ah-name {
   color: var(--ah-amber);
   text-decoration-color: currentColor;
 }
@@ -183,15 +188,24 @@
   color: var(--ah-amber);
 }
 
-.ah-department .ah-links {
+/* Several people make a list: names on the left, what they do on the right or below. */
+.ah-department .ah-links,
+.ah-relation .ah-links:has(> :nth-child(2)) {
   display: grid;
+}
+.ah-department .ah-links {
   padding-left: 2px;
+}
+:is(.ah-department, .ah-relation) .ah-link {
+  flex-wrap: wrap;
+  row-gap: 0;
 }
 .ah-department .ah-link {
   min-height: 34px;
   padding-left: calc(12px * var(--level));
 }
-.ah-department .ah-link small {
+.ah-department .ah-doing,
+.ah-relation .ah-link:not(:only-child) .ah-doing {
   margin-left: auto;
   text-align: right;
 }
@@ -276,10 +290,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-bottom: 4px;
   color: var(--muted);
   gap: 4px;
 }
+.ah-wardrobe label:has(.ah-code) {
+  flex-wrap: wrap;
+}
 .ah-inspector select {
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--well);
   color: var(--cream);
   padding: 0 6px;
@@ -295,16 +315,15 @@
   accent-color: #65c5b0;
 }
 .ah-wardrobe .ah-code {
-  width: 55%;
+  width: 100%;
   min-width: 0;
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 6px;
   border: 1px solid var(--edge);
   border-radius: 4px;
   background: var(--well);
   color: var(--cream);
   font: inherit;
-  font-size: 11px;
   text-transform: uppercase;
 }
 .ah-wardrobe .ah-sets {
@@ -451,6 +470,8 @@
   gap: 14px;
 }
 .ah-portrait {
+  /* Two screen pixels per drawn one, so the frame goes around it. */
+  box-sizing: content-box;
   width: 112px;
   height: 120px;
   border: 3px solid var(--oak-light);
@@ -477,7 +498,7 @@
   width: 7px;
   height: 7px;
   margin-right: 7px;
-  border: 1px solid currentColor;
+  background: #6d6296;
 }
 .ah-control.ah-linked {
   color: var(--ah-green);
@@ -499,6 +520,7 @@
 .ah-inspector .ah-more,
 .ah-project button,
 .ah-focus button {
+  flex: none;
   min-width: 0;
   padding: 4px 6px;
   border: 1px solid var(--edge);
@@ -681,6 +703,12 @@
 .ah-inspector .ah-report-pages button {
   min-width: 72px;
 }
+.ah-report-pages p {
+  text-align: center;
+}
+.ah-report time {
+  white-space: nowrap;
+}
 
 .ah-technical {
   margin-top: 14px;
@@ -754,12 +782,6 @@
 }
 .ah-link .ah-mark {
   align-self: center;
-}
-.ah-department .ah-link .ah-mark {
-  margin-left: auto;
-}
-.ah-department .ah-link .ah-mark:not([hidden]) + small {
-  margin-left: 0;
 }
 
 /* The attention list and its notification settings */
@@ -927,8 +949,19 @@
 }
 
 @media (max-width: 860px), (pointer: coarse) {
-  .ah-form textarea {
+  /* Smaller fields make iOS zoom in on the page. */
+  .ah-form textarea,
+  .ah-inspector select,
+  .ah-wardrobe .ah-code {
     font-size: 16px;
+  }
+  .ah-inspector select,
+  .ah-wardrobe :is(button, .ah-code),
+  :is(.ah-technical, .ah-setup) summary {
+    min-height: 44px;
+  }
+  .ah-setup summary {
+    padding-block: 12px;
   }
   .ah-inspector .ah-link {
     min-height: 36px;

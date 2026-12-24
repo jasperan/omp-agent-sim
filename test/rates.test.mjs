@@ -1,8 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMeter } from '../rates.js';
+import { createMeter, tokenStats } from '../rates.js';
 
 const start = 1_800_000_000_000;
+
+test('reset measures only new model usage and weighted tool savings even after a worker leaves', () => {
+  const mark = { since: start, input: 800, output: 100, saved: 54, toolInput: 162 };
+  const totals = { ...mark, counter: mark };
+  assert.deepEqual(tokenStats(totals).tokens, { before: 162, after: 108, reduction: '−33.33%' });
+  const reset = tokenStats(totals, mark);
+  assert.deepEqual(reset.tokens, { before: 0, after: 0, reduction: '0%' });
+  assert.equal(reset.cost.reduction, '—');
+  const next = { input: 50, output: 10, saved: 10, toolInput: 20,
+    counter: { since: start, input: 820, output: 104, saved: 60, toolInput: 170 } };
+  const tracked = tokenStats(next, mark);
+  assert.deepEqual(tracked.tokens, { before: 8, after: 2, reduction: '−75%' });
+  assert.deepEqual([tracked.input, tracked.output], [20, 4]);
+  assert.equal(tokenStats(next).tokens.reduction, '−35.29%');
+  assert.equal(tokenStats(next, { ...mark, since: start - 1 }).tracking, false);
+});
+
+test('character and dollar savings compare sums from the same interval, never an unpriced estimate', () => {
+  const mark = { since: start, chars: 100, charsSaved: 30, cost: 0.001, avoided: 0.0001, unpriced: 1 };
+  const counter = { since: start, chars: 18732, charsSaved: 73377, cost: 0.005, avoided: 0.0035, unpriced: 1 };
+  const stats = tokenStats({ counter }, mark);
+  assert.deepEqual(stats.chars, { before: 91979, after: 18632, reduction: '−79.74%' });
+  assert.equal(stats.cost.before.toFixed(4), '0.0074');
+  assert.equal(stats.cost.after.toFixed(4), '0.0040');
+  assert.equal(stats.cost.reduction, '−45.95%');
+  assert.deepEqual(tokenStats({ counter: { ...counter, avoided: 0 } }).cost,
+    { before: null, after: 0.005, reduction: '—' });
+});
+
 function office() {
   const meter = createMeter();
   let seq = 0;

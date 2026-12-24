@@ -2,6 +2,7 @@
 
 {seq, op: 'append', rows}       -> {seq, ok: true, result: {stored, duplicates, rejected}}
 {seq, op: 'report', id, offset} -> {seq, ok: true, result: one page and the agent's totals}
+{seq, op: 'savings', session}   -> {seq, ok: true, result: {saved, toolInput, originals} or null}
 {seq, op: 'purge'}              -> {seq, ok: true, result: {purged}}
 
 Any failure answers {seq, ok: false} and nothing more. Every operation is safe to repeat.
@@ -82,6 +83,36 @@ def connect():
                             program='after-hours', tcp_connect_timeout=5)
     conn.call_timeout = 60_000
     return conn
+
+
+def session_savings(session):
+    # Older vector plugins recorded only a percentage. Use the vector schema,
+    # not the activity store (which counts tool receipts, not compression).
+    from oracle_vector_agent.oracle.config import OracleConfig
+    import oracledb
+
+    try:
+        with OracleConfig.from_env().connect() as conn, conn.cursor() as cur:
+            conn.call_timeout = 5000
+            cur.execute("""
+                SELECT CASE WHEN shaped = 1 THEN call_id END,
+                       MAX(JSON_VALUE(stats, '$.chars_in' RETURNING NUMBER)),
+                       SUM(in_tokens - out_tokens), SUM(in_tokens)
+                FROM vector_agent_events WHERE session_id = :sid
+                GROUP BY CASE WHEN shaped = 1 THEN call_id END
+            """, sid=session)
+            saved = total = 0
+            originals = []
+            for call, chars, delta, tokens in cur:
+                saved += delta
+                total += tokens
+                if call and quantity(chars):
+                    originals.append([call, chars, delta])
+            if 0 < saved <= total and quantity(total):
+                return {'saved': saved, 'toolInput': total, 'originals': originals}
+    except (oracledb.Error, OSError, RuntimeError, ValueError):
+        # An unavailable vector database must not interrupt activity writes.
+        return None
 
 
 class Reports:
@@ -202,6 +233,8 @@ class Reports:
             offset = request.get('offset', 0)
             if type(offset) is int and 0 <= offset < 2**53:
                 return self.run(self.report, request['id'], offset)
+        if op == 'savings' and isinstance(request['session'], str) and request['session']:
+            return session_savings(request['session'])
         if op == 'purge':
             return self.run(self.purge)
         raise ValueError('Invalid request')

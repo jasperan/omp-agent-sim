@@ -19,11 +19,6 @@
         <canvas id="receiver" width="18" height="12" aria-hidden="true"></canvas>
         <output id="source" data-mode="offline">CONNECTING</output>
       </span>
-      <span id="tokens" hidden role="group" aria-label="Office token totals">
-        <span title="Total model input tokens including cache">Input tokens<b id="token-in"></b></span>
-        <span title="Total model output tokens">Output tokens<b id="token-out"></b></span>
-        <span title="Tokens saved by Oracle Vector Agent across all tool categories">Oracle saved<b id="token-saved"></b></span>
-      </span>
       <span id="conditions">
         <canvas id="sky" width="12" height="12" role="img" aria-label="Office weather"></canvas>
         <time id="clock" title="Local time"></time>
@@ -38,6 +33,9 @@
         </button>
         <button id="cinema" data-icon="follow" data-key="F" aria-keyshortcuts="F" aria-label="Follow handoffs" title="Follow handoffs" aria-pressed="false">
           <span>Follow</span>
+        </button>
+        <button id="overview" data-icon="fit" data-key="0" aria-keyshortcuts="0" aria-label="Fit the office" title="Fit the office">
+          <span>Fit</span>
         </button>
         <button id="team" data-icon="team" data-key="T" aria-keyshortcuts="T" aria-label="Team map" title="Team map" aria-pressed="false">
           <span>Team map</span>
@@ -54,13 +52,6 @@
         <button id="scrapbook" data-icon="scrapbook" data-key="K" aria-keyshortcuts="K" aria-label="Resident scrapbook" title="Resident scrapbook">
           <span>Scrapbook</span>
         </button>
-        <div class="dial" role="group" aria-label="Camera">
-          <button id="overview" data-icon="fit" data-key="0" aria-keyshortcuts="0" aria-label="Fit the office" title="Fit the office">
-            <span>Fit</span>
-          </button>
-          <button id="out" data-icon="out" data-key="-" aria-keyshortcuts="-" aria-label="Zoom out" title="Zoom out"></button>
-          <button id="in" data-icon="in" data-key="+" aria-keyshortcuts="Plus" aria-label="Zoom in" title="Zoom in"></button>
-        </div>
         <button id="crew" data-icon="crew" data-key="C" aria-keyshortcuts="C" aria-label="Crew" title="Crew" aria-expanded="false" aria-controls="inspector">
           <span>Crew</span>
         </button>
@@ -118,6 +109,8 @@
               </select>
             </label>
             <hr />
+            <button id="reset-tokens" hidden title="Start counting input, output and Oracle savings from now in this tab">Reset token stats</button>
+            <button id="restore-tokens" hidden>Show full token totals</button>
             <button id="guide">Office guide</button>
             <button id="memory">Guestbook &amp; milestones</button>
             <button id="layout">Arrange the office</button>
@@ -130,6 +123,23 @@
           <span>Full</span>
         </button>
       </nav>
+      <section id="tokens" hidden aria-label="Cumulative usage and Oracle savings">
+        <span title="Model input including cached tokens">Input tokens<b id="token-in"></b></span>
+        <span title="Model output">Output tokens<b id="token-out"></b></span>
+        <span id="oracle-label">Oracle savings<small id="stats-period"></small></span>
+        <div id="tool-stat">
+          <span>Tool tokens</span>
+          <div><span id="tool-before"></span> → <b id="tool-after"></b> <strong id="token-saved"></strong></div>
+        </div>
+        <div id="chars-stat">
+          <span>Tool output · chars</span>
+          <div><span id="chars-before"></span> → <b id="chars-after"></b> <strong id="chars-saved"></strong></div>
+        </div>
+        <div id="cost-stat">
+          <span>Task cost · est.</span>
+          <div><span id="cost-before"></span> → <b id="cost-after"></b> <strong id="cost-saved"></strong></div>
+        </div>
+      </section>
     </header>
     <section id="stage" aria-label="Office">
       <div id="startup" role="status">
@@ -160,7 +170,7 @@
           <header><h2 id="board-title" tabindex="-1">Whiteboard</h2>
             <button id="shut" class="ah-close" aria-label="Close board">×</button>
           </header>
-          <div class="shelves" aria-label="Office board sections">
+          <div class="shelves" role="group" aria-label="Office board sections">
             <button data-page="notes">Notes</button>
             <button data-page="tests">Tests</button>
             <button data-page="mail">Mail</button>

@@ -3,6 +3,7 @@ import { desks, project } from './campus.js';
 import { screens } from './desks.js';
 import { projectTape } from './bulletins.js';
 import { colors } from './workers.js';
+import { displayFont } from './typeface.js';
 
 const anchors = desks.map(project);
 const [fileX, fileFloor] = project([344, 2]);
@@ -227,9 +228,9 @@ export function mailFlight(g, sender, recipient, seatAt, t, received, lane) {
     box(g, u - 4, v - 1, 9, 2, ink);
   }
   const label = sender.nickname + ' → ' + recipient.nickname + (received && phase === 1 ? ' · INBOX' : ' · SENT');
-  g.font = 'bold 10px monospace';
+  g.font = displayFont(10);
   g.textAlign = 'center';
-  g.textBaseline = 'middle';
+  g.textBaseline = 'alphabetic';
   const half = Math.ceil(g.measureText(label).width / 2) + 6;
   const cx = Math.max(half + 2 - (g.canvas.width - 800), Math.min(798 - half, X(0.5)));
   const cy = Math.max(11, Math.min(Y(0.5), y, v) - 21);
@@ -237,6 +238,6 @@ export function mailFlight(g, sender, recipient, seatAt, t, received, lane) {
   box(g, cx - half, cy - 9, 2, 18, brass);
   box(g, cx + half - 2, cy - 9, 2, 18, blue);
   g.fillStyle = ivory;
-  g.fillText(label, cx, cy + 1);
+  g.fillText(label, cx, cy + 4);
   g.restore();
 }

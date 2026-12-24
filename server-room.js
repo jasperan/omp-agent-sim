@@ -1,4 +1,5 @@
 import { box, line, slab, stripe, disc } from './workbench.js';
+import { displayFont } from './typeface.js';
 
 import { floorWidth, project } from './campus.js';
 
@@ -10,6 +11,10 @@ const neon = '#71ffff', amber = '#ffbd58', coral = '#ff6352';
 const cx = cornerX - 3, base = cornerY + 65, cy = base - 73;
 const flightTime = 1400;
 const savingsTime = 4000;
+const duration = flight => flight.reduction ? savingsTime : flightTime;
+export function inFlight(flights, now) {
+  return flights.some(f => now >= f.start && now - f.start < duration(f));
+}
 const burst = 300; // Packets of one worker that leave closer together travel as one.
 
 // Names come from these lists alone, never from the text of a record.
@@ -55,29 +60,27 @@ function cloud(g, color) {
     disc(g, cx + x, cy + y, w, w, color);
   }
   box(g, cx - 14, cy + 2, 29, 9, color);
-  // Red racetrack O, on the cloud even when the servers are dark.
+  // Red racetrack O on the cloud.
   for (const [radius, paint] of [[6, '#d52e24'], [3, color]]) {
     for (const dx of [-6, 6]) disc(g, cx + dx, cy + 2, radius, radius, paint);
     box(g, cx - 6, cy + 2 - radius, 13, 2 * radius + 1, paint);
   }
 }
-function cylinder(g, active, t) {
+function cylinder(g) {
   for (let i = 0; i < 3; i++) {
     const y = base - 5 - i * 13;
     disc(g, cx, y, 22, 8, ink);
     box(g, cx - 22, y - 10, 45, 11, ink);
-    disc(g, cx, y - 1, 20, 7, active ? neon : steel);
-    disc(g, cx, y - 3, 20, 7, active ? '#14688d' : '#35425f');
-    box(g, cx - 20, y - 10, 41, 8, active ? '#14688d' : '#35425f');
-    box(g, cx - 17, y - 9, 3, 9, active ? '#26cce5' : '#586987');
-    for (let j = 0; j < 3; j++) box(g, cx + 5 + j * 4, y - 3, 2, 3,
-      !active ? silver : (Math.floor(t * 6) + i) % 3 === j ? cream : neon);
+    disc(g, cx, y - 1, 20, 7, neon);
+    disc(g, cx, y - 3, 20, 7, '#14688d');
+    box(g, cx - 20, y - 10, 41, 8, '#14688d');
+    box(g, cx - 17, y - 9, 3, 9, '#26cce5');
     disc(g, cx, y - 10, 22, 8, ink);
-    disc(g, cx, y - 10, 20, 7, active ? neon : silver);
-    disc(g, cx, y - 9, 18, 5, active ? '#268fc7' : steel);
+    disc(g, cx, y - 10, 20, 7, neon);
+    disc(g, cx, y - 9, 18, 5, '#268fc7');
   }
-  disc(g, cx, base - 41, 11, 4, active ? cream : '#ce4239');
-  disc(g, cx, base - 41, 7, 2, active ? '#268fc7' : steel);
+  disc(g, cx, base - 41, 11, 4, cream);
+  disc(g, cx, base - 41, 7, 2, '#268fc7');
 }
 function doorway(g) {
   const [x, y] = project([floorWidth, 58]);
@@ -136,7 +139,6 @@ export function serverRoom(g) {
     box(g, cx + dx - 2, cy + 10, 4, 34, ink);
     box(g, cx + dx, cy + 10, 1, 34, coral);
   }
-  cloud(g, '#b8ccdc');
   for (const [a, b, dir] of [[cx - 50, base - 33, 1], [cx + 56, base - 35, -1]]) {
     rack(g, a + dir * 16, b - 9, dir);
     rack(g, a, b, dir);
@@ -144,8 +146,14 @@ export function serverRoom(g) {
   }
   disc(g, cx, base + 3, 35, 15, ink);
   disc(g, cx, base, 33, 14, steel);
-  disc(g, cx, base - 1, 29, 11, ink);
-  cylinder(g, false, 0);
+  // Cache the illuminated room with the furniture, even when no calls run.
+  const halo = g.createRadialGradient(cx, base - 23, 4, cx, base - 23, 66);
+  halo.addColorStop(0, '#4ef9ffbd');
+  halo.addColorStop(1, '#18afff00');
+  box(g, cx - 66, base - 89, 132, 132, halo);
+  disc(g, cx, base, 30, 12, neon);
+  cylinder(g);
+  cloud(g, '#eaffff');
   for (const [a, b, w, dir] of [[x - 140, y + 70, 108, 1], [x - 32, y + 124, 140, -1]]) {
     stripe(g, a, b - 20, w, 19, '#8adfff30', dir);
     stripe(g, a, b - 21, w, 2, silver, dir);
@@ -157,26 +165,20 @@ export function serverRoom(g) {
   }
 }
 
-// `calls` is how many of the `count` running operations may not be reads.
-export function databaseLights(g, t, count, calls = 0) {
-  const halo = g.createRadialGradient(cx, base - 23, 4, cx, base - 23, 66);
-  halo.addColorStop(0, '#4ef9ffbd');
-  halo.addColorStop(1, '#18afff00');
-  box(g, cx - 66, base - 89, 132, 132, halo);
-  disc(g, cx, base, 30, 12, neon);
-  cylinder(g, true, t);
-  cloud(g, '#eaffff');
-  for (let j = 0; j < 3; j++) box(g, cx - 1, cy + 14 + (Math.floor(t * 27) + j * 4) % 10, 3, 2, neon);
-  for (const [x, y] of [[cx - 77, base - 66], [cx + 81, base - 68]]) for (let i = 0; i < 6; i++)
-    box(g, x, y + i * 8, 3, 2, (i + Math.floor(t * 5)) % 3 === 1 ? cream : neon);
-  box(g, cx - 27, base + 14, 55, 12, ink);
-  g.fillStyle = neon;
-  g.font = 'bold 9px monospace';
-  g.textAlign = 'center';
-  g.fillText(`${count} ${calls ? 'CALL' : 'READ'}${count > 1 ? 'S' : ''}`, cx, base + 23);
+export function databaseLights(g, t, count = 0) {
+  const beat = Math.floor(t * (count ? 6 : 1));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    box(g, cx + 5 + j * 4, base - 8 - i * 13, 2, 3, (beat + i) % 3 === j ? cream : neon);
+  if (count) for (let j = 0; j < 3; j++)
+    box(g, cx - 1, cy + 14 + (Math.floor(t * 27) + j * 4) % 10, 3, 2, neon);
+  for (let i = 0; i < 6; i++) {
+    const color = (i + beat) % 3 === 1 ? cream : neon;
+    box(g, cx - 77, base - 66 + i * 8, 3, 2, color);
+    box(g, cx + 81, base - 68 + i * 8, 3, 2, color);
+  }
 }
 
-// The neon is a level from this snapshot. Flights are edges, never timers
+// The activity count comes from this snapshot. Flights are edges, never timers
 // that manufacture a successful result when an operation stops or disappears.
 export function createTraffic() {
   let previous = new Map(), flights = [];
@@ -209,7 +211,7 @@ export function createTraffic() {
       }
     }
     // A fast read can finish before the request reaches the cloud. Finish the
-    // trip in order, without extending the neon past the recorded result.
+    // trip in order, without extending the count past the recorded result.
     flights = flights.filter((f) => next.get(f.key) === 'success' || (!f.returning && next.get(f.key) === 'running'));
     previous = next;
     return { active, calls, flights };
@@ -229,7 +231,7 @@ export function restUploads() {
   const shown = new Map();
   let flights = [];
   return (actors, workers, database, now) => {
-    if (flights.length) flights = flights.filter(f => now - f.start < (f.reduction ? savingsTime : flightTime));
+    if (flights.length) flights = flights.filter(f => now - f.start < duration(f));
     for (const actor of actors) {
       if (!actor.leavingDesk || actor.absent || actor.state === 'offline') continue;
       const worker = workers.find(w => w.id === actor.id);
@@ -243,56 +245,177 @@ export function restUploads() {
   };
 }
 
+// Ease at the endpoints but cruise through the middle. Sampling earlier
+// times on this same path makes the wake shorten naturally at touchdown.
+function travel(t) {
+  const ramp = 0.18;
+  if (t < ramp) return t * t / (2 * ramp * (1 - ramp));
+  if (t > 1 - ramp) return 1 - (1 - t) ** 2 / (2 * ramp * (1 - ramp));
+  return (t - ramp / 2) / (1 - ramp);
+}
+
+function packet(g, x, y, returning, t) {
+  const color = returning ? neon : amber;
+  const dx = cx - x, dy = cy - y;
+  const arch = Math.min(98, 36 + Math.abs(dx) * 0.11) * (returning ? 0.58 : 1);
+  const position = time => returning ? 1 - travel(time) : travel(time);
+  const height = k => Math.round(y + dy * k - 4 * arch * k * (1 - k));
+  const k = position(t), u = Math.round(x + dx * k), v = height(k);
+  const alpha = g.globalAlpha;
+  let px = u, py = v;
+  for (let i = 1; i <= 12; i++) {
+    const past = Math.max(0, t - i * 0.012);
+    const p = position(past), sx = Math.round(x + dx * p), sy = height(p);
+    g.globalAlpha = alpha * (13 - i) / 16;
+    line(g, px, py, sx, sy, i < 5 ? 3 : 1, color);
+    if (i % 3 === 0) {
+      const r = i < 9 ? 2 : 1;
+      disc(g, sx, sy, r, r, cream);
+    }
+    px = sx;
+    py = sy;
+    if (!past) break;
+  }
+  // Pixel glints fan out on departure and converge on delivery.
+  const edge = Math.min(t, 1 - t) * 7;
+  if (edge < 1) {
+    const spread = Math.round(13 + 13 * edge);
+    g.globalAlpha = alpha * (1 - edge);
+    for (const dir of [-1, 1]) {
+      const sx = u + dir * spread;
+      box(g, sx - 3, v, 7, 1, color);
+      box(g, sx, v - 3, 1, 7, cream);
+      box(g, sx - dir * 4, v + 9, 2, 2, color);
+    }
+  }
+  g.globalAlpha = alpha * 0.15;
+  disc(g, u, v, 18, 12, color);
+  g.globalAlpha = alpha;
+  // A dark bevel and a travelling shine keep the packet legible over desks.
+  box(g, u - 11, v - 7, 23, 14, ink);
+  box(g, u - 9, v - 9, 19, 18, ink);
+  box(g, u - 9, v - 6, 19, 12, color);
+  box(g, u - 8, v - 6, 17, 1, cream);
+  box(g, u + Math.round(14 * k) - 8, v - 7, 3, 2, '#ffffff');
+  for (let j = -3; j < 5; j += 3) {
+    box(g, u - 7, v + j, 2, 2, ink);
+    box(g, u - 3, v + j, 4 - j / 3, 1, ink);
+  }
+  const dir = returning ? -1 : 1;
+  for (let i = -3; i <= 3; i++) box(g, u + 5 + dir * (1 - Math.abs(i)), v + i, 2, 1, ink);
+  return [u, v];
+}
+
 export function transfers(g, flights, actors, seatAt, now) {
-  const groups = new Map();
+  const groups = new Map(), labels = [];
   for (const flight of flights) {
-    const duration = flight.reduction ? savingsTime : flightTime;
-    if (now < flight.start || now - flight.start >= duration) continue;
-    const key = `${flight.returning}:${flight.start}:${flight.worker}:${duration}`, group = groups.get(key);
+    const ms = duration(flight);
+    if (now < flight.start || now - flight.start >= ms) continue;
+    const key = `${flight.returning}:${flight.start}:${flight.worker}:${ms}`, group = groups.get(key);
     if (group) group.push(flight);
     else groups.set(key, [flight]);
   }
   for (const group of groups.values()) {
-    const [flight] = group, t = (now - flight.start) / (flight.reduction ? savingsTime : flightTime);
+    const [flight] = group, t = (now - flight.start) / duration(flight);
     const a = actors.find((a) => a.id === flight.worker);
     if (!a || a.absent || a.state === 'offline') continue;
-    const [x, y] = seatAt(a.seat);
-    const startX = a.walk?.x ?? x, startY = (a.walk?.y ?? y) - (a.walk ? 63 : 44);
-    const up = flight.returning, color = up ? neon : amber;
-    const step = t * t * (3 - 2 * t);
-    const point = (p) => {
-      const k = up ? 1 - p : p;
-      return [Math.round(startX + (cx - startX) * k), Math.round(startY + (cy - startY) * k - 285 * k * (1 - k))];
-    };
-    const [u, v] = point(step);
-    for (let i = 1; i < 9 && step > i / 60; i++) {
-      const [px, py] = point(step - i / 60);
-      const r = i < 4 ? 4 : 2;
-      box(g, px - 1, py - 1, r, r, color);
+    // A departing worker cannot drag an upload along behind them. Results,
+    // on the other hand, should land where their recipient is now.
+    let x = flight.fromX, y = flight.fromY;
+    if (x === undefined) {
+      if (a.walk) {
+        x = a.walk.x;
+        y = a.walk.y - 63;
+      } else {
+        [x, y] = seatAt(a.seat);
+        y -= 44;
+      }
+      if (!flight.returning) {
+        flight.fromX = x;
+        flight.fromY = y;
+      }
     }
-    box(g, u - 11, v - 8, 23, 16, ink);
-    box(g, u - 9, v - 6, 19, 12, color);
-    for (let j = -4; j < 5; j += 4) {
-      box(g, u - 7, v + j, 2, 2, ink);
-      box(g, u - 3, v + j, 10, 2, ink);
-    }
-    const label = burstLabel(group), wide = Math.max(39, label.length * 6 + 3);
-    box(g, u - (wide >> 1), v - 21, wide, 12, ink);
-    g.fillStyle = color;
-    g.font = 'bold 9px monospace';
-    g.textAlign = 'center';
-    g.fillText(label, u, v - 12);
+    const [u, v] = packet(g, x, y, flight.returning, t);
     const pct = flight.reduction;
-    if (Number.isFinite(pct) && pct > 0 && pct <= 100) {
-      const text = pct < 0.1 ? '<0.1% saved' : `${Number(pct.toFixed(1))}% saved`;
-      const half = text.length * 4 + 5;
-      box(g, u - half, v - 39, half * 2, 17, ink);
-      const rainbow = g.createLinearGradient(u - half, 0, u + half, 0);
+    const saved = pct > 0 && pct <= 100 && Number.isFinite(pct)
+      ? pct < 0.1 ? '<0.1% saved' : `${Number(pct.toFixed(1))}% saved`
+      : '';
+    labels.push({ x: u, y: v, label: burstLabel(group), returning: flight.returning, saved });
+  }
+  return labels;
+}
+
+// The pixels of the packet belong to the room. Its lettering belongs to the
+// display, so even the wide view gets full-resolution type, just like speech.
+export function databaseSigns(g, { active, calls }, labels, { X, Y, W, H, px, s }, placed) {
+  const unit = Math.max(1, Math.round(px)), pad = Math.round(4 * px);
+  const title = displayFont(20 * px), small = displayFont(15 * px);
+  g.save();
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  function plate(x, y, w, h, color) {
+    box(g, x + unit, y, w - 2 * unit, h, ink);
+    box(g, x, y + unit, w, h - 2 * unit, ink);
+    box(g, x + pad, y + h - unit, w - 2 * pad, unit, color);
+    placed.push({ x, y, w, h });
+  }
+  const x = X(cx), y = Y(base + 14);
+  if (x >= 0 && x < W && y >= 0 && y < H) {
+    const status = active ? `${active} ${calls ? 'CALL' : 'READ'}${active > 1 ? 'S' : ''}` : 'IDLE';
+    g.save();
+    if (active) g.font = small;
+    else {
+      g.font = `700 ${Math.round(15 * px)}px system-ui, sans-serif`;
+      g.letterSpacing = `${1.5 * px}px`;
+    }
+    const w = Math.ceil(g.measureText(status).width) + 4 * pad, h = Math.round(23 * px);
+    const left = Math.max(0, Math.min(W - w, x - (w >> 1)));
+    const top = Math.min(H - h, y);
+    plate(left, top, w, h, neon);
+    g.fillStyle = neon;
+    if (!active) {
+      g.shadowColor = '#41faff80';
+      g.shadowBlur = 3 * px;
+    }
+    g.fillText(status, left + (w >> 1), top + Math.round(16 * px));
+    g.restore();
+  }
+  for (const packet of labels) {
+    const u = X(packet.x), v = Y(packet.y);
+    if (u < 0 || u >= W || v < 0 || v >= H) continue;
+    const { label, saved, returning } = packet, color = returning ? neon : amber;
+    g.font = small;
+    let width = g.measureText(label).width;
+    if (saved) {
+      g.font = title;
+      width = Math.max(width, g.measureText(saved).width);
+    }
+    const w = Math.ceil(width) + 3 * pad, h = Math.round((saved ? 42 : 21) * px);
+    const left = Math.max(0, Math.min(W - w, u - (w >> 1))), mid = left + (w >> 1);
+    const lift = Math.ceil(9 * s) + pad;
+    let top = v - lift - h;
+    // Keep a receipt and its operation together. Route around other signs
+    // and reserve the whole line before token popups choose their positions.
+    const taken = () => placed.some(b => left < b.x + b.w + unit && left + w + unit > b.x &&
+      top < b.y + b.h + unit && top + h + unit > b.y);
+    while (top >= 0 && taken()) top -= h + pad;
+    if (top < 0) {
+      top = v + lift;
+      while (top + h <= H && taken()) top += h + pad;
+      if (top + h > H) continue;
+    }
+    plate(left, top, w, h, color);
+    g.font = small;
+    g.fillStyle = color;
+    g.fillText(label, mid, top + h - Math.round(6 * px));
+    if (saved) {
+      const rainbow = g.createLinearGradient(left, 0, left + w, 0);
       ['#ff829a', '#ffbc77', '#ffeb84', '#83ffa9', '#77dcff', '#c4a0ff', '#ff9ae3']
-        .forEach((color, i) => rainbow.addColorStop(i / 6, color));
+        .forEach((stop, i) => rainbow.addColorStop(i / 6, stop));
       g.fillStyle = rainbow;
-      g.font = 'bold 12px monospace';
-      g.fillText(text, u, v - 26);
+      g.font = title;
+      g.fillText(saved, mid, top + Math.round(18 * px));
     }
   }
+  g.restore();
 }

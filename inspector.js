@@ -29,7 +29,13 @@ const shortHistory = 5,
   shownFiles = 6,
   reportPage = 50, // Rows the server sends at a time.
   reportPatience = 30_000;
-const reportTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }),
+const reportTime = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+  }),
   reportWindow = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function ago(at, now) {
@@ -275,7 +281,8 @@ export function createInspector(
     technical,
   );
 
-  const crewSummary = h('span', 'ah-muted'),
+  const crewLabel = h('span', '', 'Crew '),
+    crewSummary = h('span', 'ah-muted'),
     crew = h('div', 'ah-crew');
   const crewEmpty = h('p', 'ah-muted');
   const search = h('input', 'ah-search');
@@ -291,7 +298,7 @@ export function createInspector(
     'ah-body',
     legend,
     detail,
-    h('section', '', h('h3', '', 'Crew ', crewSummary), search, focusNote, crew, crewEmpty),
+    h('section', '', h('h3', '', crewLabel, crewSummary), search, focusNote, crew, crewEmpty),
   );
   const root = h('aside', 'ah-inspector ah-crew-file', h('header', '', title, closeButton), body);
   root.tabIndex = -1;
@@ -317,7 +324,7 @@ export function createInspector(
     const node = button('', 'ah-link', () => go(w.id));
     const boss = h('strong', 'ah-boss', 'Boss');
     boss.hidden = true;
-    node.append(h('span'), boss, h('canvas', 'ah-mark'), h('small'));
+    node.append(h('span', 'ah-name'), boss, h('span', 'ah-doing', h('canvas', 'ah-mark'), h('small')));
     return node;
   }
   function paintName(node, w) {
@@ -336,7 +343,8 @@ export function createInspector(
   }
   const whereabouts = (w) => view.home.has(w.id) ? 'At home' : (states[w.state] ?? w.state);
   function paintLink(node, w) {
-    const [name, , icon, state] = node.children,
+    const [name, , doing] = node.children,
+      [icon, state] = doing.children,
       open = needs.get(w.id) ?? [];
     paintName(name, w);
     mark(icon, open[0]?.kind);
@@ -560,7 +568,7 @@ export function createInspector(
             'li',
             '',
             h('span', 'ah-action', action(event) || states[event.state] || 'Activity'),
-            h('small', '', outcome, ' ', time),
+            h('small', '', outcome, ' · ', time),
           );
           row.dataset.outcome = event.outcome;
           return row;
@@ -611,19 +619,20 @@ export function createInspector(
     if (report !== current) return;
     current.request = undefined;
     current.failed = !data;
+    const turned = pager.contains(document.activeElement);
     if (data) {
       // Older rows can expire between two pages.
       if (offset && !data.rows.length) {
         const last = Math.max(0, Math.floor((data.total - 1) / reportPage) * reportPage);
         if (last < offset) return loadReport(last);
       }
-      const turned = pager.contains(document.activeElement);
       current.offset = offset;
       current.data = data;
       fillReport(data);
-      paintReport();
-      if (turned) reportTitle.focus();
-    } else paintReport();
+    }
+    paintReport();
+    // The new rows, or why there are none, start at the top.
+    if (turned) reportTitle.focus();
   }
   function fillReport({ total, failed, input, output, elapsedMs, firstAt, lastAt, retentionDays, rows }) {
     if (!total) return;
@@ -651,6 +660,7 @@ export function createInspector(
             .filter(Boolean)
             .join(' · ');
         time.dateTime = new Date(row.at).toISOString();
+        time.title = new Date(row.at).toLocaleString();
         outcome.dataset.outcome = row.outcome;
         const item = h('li', '', h('span', 'ah-action', row.tool), h('small', '', outcome, ' · ', time));
         if (counts) item.append(h('p', 'ah-muted', `${counts} tokens`));
@@ -688,7 +698,9 @@ export function createInspector(
     if (total)
       setText(
         reportRange,
-        `${(offset + 1).toLocaleString()}–${(offset + data.rows.length).toLocaleString()} of ${total.toLocaleString()}`,
+        request
+          ? 'Loading…'
+          : `${(offset + 1).toLocaleString()}–${(offset + data.rows.length).toLocaleString()} of ${total.toLocaleString()}`,
       );
   }
 
@@ -881,6 +893,7 @@ export function createInspector(
       if (worker) paintReceipts();
     }
     detail.hidden = !worker;
+    crewLabel.hidden = !worker && !view.team; // The panel is already titled Crew.
     if (worker) paintWorker();
     else {
       portrait.update();

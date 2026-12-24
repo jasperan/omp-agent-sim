@@ -35,7 +35,7 @@ test('the pixel face is a well-formed font whose figures share one width', () =>
   const width = (ch) => font.getUint16(tables.hmtx.at + glyph(ch) * 4);
   assert.equal(new Set([...'0123456789'].map(width)).size, 1);
   assert.ok(width('i') < width('m'));
-  for (const ch of '~·é…›') assert.notEqual(glyph(ch), 0, ch);
+  for (const ch of '~·é…›→×%') assert.notEqual(glyph(ch), 0, ch);
   assert.equal(glyph('漢'), 0);
 });
 

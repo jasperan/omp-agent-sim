@@ -5,11 +5,9 @@
   accent-color: #ffc071;
   background: #201c37;
   color: #f8deb4;
-  font:
-    15px ui-monospace,
-    'Cascadia Mono',
-    monospace;
-  --display: 'After Hours', ui-monospace, 'Cascadia Mono', monospace;
+  --mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  --display: 'After Hours', var(--mono);
+  font: 15px var(--mono);
   --ink: #201c37;
   --well: #15112a;
   --raised: #2f2a4a;
@@ -43,7 +41,9 @@ body {
 main {
   position: relative;
   min-width: 0;
-  width: min(100%, max(608px, calc((100dvh - 112px) * 16 / 9)), 1920px);
+  --bars: 112px;
+  --figures: 0px;
+  width: min(100%, max(608px, calc((100dvh - var(--bars) - var(--figures)) * 16 / 9)), 1920px);
   background: var(--ink);
 }
 .unseen {
@@ -195,22 +195,124 @@ option {
 #source[data-mode='offline'] {
   color: var(--muted);
 }
-#tokens:not([hidden]) {
-  display: flex;
-  gap: 14px;
-  white-space: nowrap;
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--muted);
+/* Usage lives on its own shelf, so numbers never displace a toolbar key. */
+#office:has(#tokens:not([hidden])) {
+  --figures: 52px;
 }
-#tokens b {
-  display: block;
-  font-size: 13px;
+#office > header:has(#tokens:not([hidden])) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding-top: 6px;
+}
+#tokens {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto auto auto repeat(3, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
+  font: 12px/18px var(--mono);
   font-variant-numeric: tabular-nums;
+}
+#tokens > span b {
+  display: block;
   color: var(--metal);
+  font-size: 14px;
 }
 #tokens #token-out { color: var(--mint); }
-#tokens #token-saved { color: var(--gold); }
+#oracle-label {
+  padding-left: 14px;
+  border-left: 1px solid var(--edge);
+  color: var(--gold);
+  font-weight: bold;
+}
+#stats-period {
+  display: block;
+  color: var(--muted);
+  font: 11px/18px var(--mono);
+}
+#tokens > div {
+  padding-left: 12px;
+  border-left: 1px solid var(--edge);
+}
+#tokens > div > div {
+  color: var(--metal);
+  font-size: clamp(12px, 1cqi, 14px);
+}
+#tokens > div b { color: var(--paper); }
+#tokens strong {
+  font-weight: bold;
+  color: var(--mint);
+  white-space: nowrap;
+}
+@container bar (width < 1230px) {
+  #tokens {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px 8px;
+  }
+  #tokens > span b, #stats-period {
+    display: inline;
+    margin-left: 6px;
+  }
+  #tokens > div, #oracle-label {
+    padding: 0;
+    border: 0;
+  }
+}
+@container bar (width < 800px) {
+  #tokens {
+    grid-template-columns: auto auto 1fr;
+    column-gap: 16px;
+    line-height: 16px;
+  }
+  #oracle-label { justify-self: end; }
+  #tokens > div {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    column-gap: 6px;
+  }
+  #tokens strong {
+    display: inline-block;
+    min-width: 8ch;
+    text-align: right;
+  }
+}
+@container bar (500px <= width < 640px) {
+  #tokens {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px 6px;
+  }
+  #tokens > span b, #stats-period {
+    display: block;
+    margin: 0;
+  }
+}
+@container bar (width < 500px) {
+  #tokens {
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 6px;
+  }
+  #tokens > span b { display: block; margin: 0; }
+  #oracle-label {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid var(--edge);
+    padding-top: 4px;
+  }
+  #tokens > div > div { margin-left: auto; }
+}
+@container bar (width < 415px) {
+  #tokens > div {
+    display: block;
+  }
+  #tokens strong { float: right; }
+}
 #sky {
   width: 24px;
   height: 24px;
@@ -223,20 +325,16 @@ option {
   color: var(--gold);
 }
 
-/* Keys: raised at rest, pressed and lit while their view is open. */
+/* Keys: raised at rest, pressed and lit while their view is open. Three sets: what the
+   office shows, the building's records, and the window itself. */
 nav {
   display: flex;
   align-items: center;
-  gap: 4px;
-}
-.dial {
-  display: flex;
-  gap: 1px;
+  gap: 2px;
 }
 #building,
-.dial,
 #crew {
-  margin-left: 6px;
+  margin-left: 10px;
 }
 #office > header [data-icon],
 #transport > button {
@@ -251,10 +349,6 @@ nav {
     inset 0 2px var(--edge),
     inset 0 -3px #1a1630;
   font-size: 12px;
-}
-#office > header .dial > button {
-  min-width: 32px;
-  padding-inline: 4px;
 }
 #office > header .icon {
   width: 24px;
@@ -353,61 +447,50 @@ nav {
 }
 
 /* The bar sheds words first, then ornaments, and never a control. */
-@container bar (width >= 1390px) {
-  #office > header nav > :is(#resume, #cinema, #team, #board) span {
+@container bar (width >= 1330px) {
+  #office > header nav > :is(#resume, #cinema, #overview, #team, #board) span {
     display: inline;
   }
 }
-@container bar (width >= 1570px) {
+@container bar (width >= 1508px) {
   #office > header nav > :is(#building, #shift, #scrapbook) span {
     display: inline;
   }
 }
-@container bar (width < 1220px) {
+@container bar (width < 1090px) {
   #attention > span {
     display: none;
   }
 }
-@container bar (width < 1250px) {
+@container bar (width < 1012px) {
   #wordmark {
     width: 90px;
     height: 12px;
   }
 }
-@container bar (width < 1150px) {
+@container bar (width < 922px) {
   #wordmark {
     display: none;
   }
 }
-@container bar (width < 1050px) {
-  #conditions, #receiver { display: none; }
-  #tokens:not([hidden]) { gap: 8px; }
-  #tokens b { font-size: 11px; }
-}
-@container bar (width < 890px) {
-  #in, #out { display: none; }
-}
-@media (min-width: 621px) and (max-width: 940px) {
-  #office > header { flex-wrap: wrap; gap: 4px; }
-  #tokens:not([hidden]) { order: 1; width: 100%; justify-content: center; gap: 24px; }
-  #tokens b { display: inline; margin-left: 6px; }
-}
-/* Plus, minus, the wheel and a pinch still zoom. */
-@container bar (width < 730px) {
-  #out,
-  #in {
+@container bar (width < 820px) {
+  #conditions,
+  #receiver {
     display: none;
   }
+}
+/* Reserve the wrapped shelf when the height, not the viewport width, limits the room. */
+@media (max-width: 1253px), (max-height: 870px) {
+  #office:has(#tokens:not([hidden])) { --figures: 74px; }
+}
+@media (max-width: 823px), (max-height: 650px) {
+  #office:has(#tokens:not([hidden])) { --figures: 96px; }
 }
 @container bar (width < 665px) {
-  #conditions {
-    display: none;
-  }
   nav {
-    gap: 2px;
+    gap: 1px;
   }
   #building,
-  .dial,
   #crew {
     margin-left: 3px;
   }
@@ -421,7 +504,7 @@ nav {
   z-index: 3;
   right: 0;
   top: calc(100% + 10px);
-  width: min(280px, calc(100vw - 24px));
+  width: min(304px, calc(100vw - 24px));
   max-height: calc(100dvh - 92px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -431,7 +514,7 @@ nav {
   box-shadow:
     inset 0 2px var(--edge),
     0 6px var(--well);
-  font-size: 13px;
+  font-size: 14px;
 }
 #menu label {
   display: flex;
@@ -444,7 +527,7 @@ nav {
 #menu select {
   flex: 1;
   min-width: 0;
-  max-width: 172px;
+  max-width: 194px;
   margin-left: auto;
   padding: 0 6px;
   color: var(--paper);
@@ -559,7 +642,7 @@ nav {
   padding: 3px 7px;
   background: var(--well);
   color: var(--gold);
-  font-size: 11px;
+  font-size: 12px;
 }
 #subject:empty {
   display: none;
@@ -575,17 +658,21 @@ nav {
 #detail {
   min-width: 0;
   flex: 0 1 auto;
+  padding-block: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* No line box of its own, so the taller name shares a baseline with the rest of the bar. */
 #detail strong {
-  font: 20px/1 var(--display);
+  font: 20px/0 var(--display);
 }
 #fresh {
+  padding-left: 6px;
   font-variant-numeric: tabular-nums;
 }
 #stats {
   margin-left: auto;
+  padding-left: 12px;
   font-variant-numeric: tabular-nums;
 }
 #tape {
@@ -645,7 +732,7 @@ nav {
   background: var(--well);
 }
 #office:where(:has(#transport:not([hidden]))) {
-  width: min(100%, max(608px, calc((100dvh - 188px) * 16 / 9)), 1920px);
+  --bars: 188px;
 }
 
 /* Cinema, Ambient and full screen give the office the whole window; the bars float over it. */
@@ -683,7 +770,7 @@ nav {
   bottom: 54px;
 }
 #office:is(:fullscreen, [data-screen]) #inspector {
-  padding-block: 54px;
+  padding-block: calc(54px + var(--figures)) 54px;
 }
 #office:is(:fullscreen, [data-screen]):has(#transport:not([hidden])) #inspector {
   padding-bottom: 130px;
@@ -705,7 +792,7 @@ nav {
 }
 
 /* On phones and upright screens the office takes all the room the bars leave. */
-@media (max-width: 860px), (orientation: portrait), (max-height: 450px) {
+@media (max-width: 860px), (orientation: portrait), (max-height: 600px) {
   #office,
   #office[data-screen]:not(:fullscreen) {
     display: flex;
@@ -748,11 +835,11 @@ nav {
 @media (max-width: 860px) {
   #office > :is(header, footer) {
     padding-inline: 8px;
-    gap: 8px;
+    gap: 4px 8px;
   }
   #office > footer {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-rows: 20px 28px;
     font-size: 12px;
     padding-block: 8px 2px;
@@ -763,22 +850,24 @@ nav {
   }
   #detail {
     grid-area: 1 / 1;
+    padding-block: 0;
   }
   #detail strong {
     font: inherit;
   }
   #fresh {
-    grid-area: 1 / 2;
+    grid-area: 1 / 2 / auto / -1;
     justify-self: end;
   }
   #stats {
-    grid-area: 2 / 1;
+    grid-area: 2 / 1 / auto / 3;
     margin: 0;
+    padding: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   #tape {
-    grid-area: 2 / 2;
+    grid-area: 2 / 3;
     justify-self: end;
     min-height: 28px;
     padding: 0;
@@ -793,6 +882,9 @@ nav {
   #office > :is(header, footer) {
     min-height: 0;
   }
+  #office > header {
+    padding-top: 3px;
+  }
   #office > footer {
     display: flex;
     gap: 8px;
@@ -801,6 +893,7 @@ nav {
   }
   #stats {
     margin-left: auto;
+    padding-left: 12px;
   }
   #return-floor {
     min-height: 26px;
@@ -809,7 +902,6 @@ nav {
 }
 @media (pointer: coarse) {
   #office > header [data-icon],
-  #office > header .dial > button,
   #transport > :is(button, select) {
     min-width: 40px;
     min-height: 40px;
@@ -817,34 +909,51 @@ nav {
   #menu :is(select, button) {
     min-height: 44px;
   }
+  /* The footer stays slim; these two reach a finger's height past their edges. */
+  #tape,
+  #return-floor {
+    position: relative;
+  }
+  :is(#tape, #return-floor)::after {
+    content: '';
+    position: absolute;
+    inset: -14px -4px 0;
+  }
   #seek {
     min-height: 32px;
   }
 }
 
-/* Upright phones have no hover to explain a picture, so every key is captioned, two rows deep. */
-@media (max-width: 620px), (max-width: 720px) and (orientation: portrait) {
+/* Sideways, a small phone keeps its keys on one row and leaves the height to the office. */
+@media (max-width: 620px) and (orientation: landscape) {
   #office > header {
-    flex-wrap: wrap;
+    column-gap: 5px;
+  }
+  #office > header nav [data-icon] {
+    min-width: 36px;
+  }
+}
+
+/* Upright phones have no hover to explain a picture, so every key is captioned, two rows deep. */
+@media (max-width: 720px) and (orientation: portrait) {
+  #office > header {
+    --keys: 176px;
+    --paused: 0px;
+    row-gap: 8px;
     padding-block: 8px 12px;
+  }
+  #office > header:has(#resume:not([hidden])) {
+    --paused: 44px;
   }
   #conditions {
     display: flex;
     padding: 0 6px;
-  }
-  #tokens:not([hidden]) {
-    order: 1;
-    width: 100%;
-    justify-content: space-around;
   }
   #office > header nav {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 4px;
     width: 100%;
-  }
-  .dial {
-    display: contents;
   }
   #more {
     display: grid;
@@ -860,26 +969,36 @@ nav {
     min-width: 0;
     min-height: 50px;
     padding: 5px 0 7px;
-    font-size: 10px;
+    font-size: clamp(10px, 3.1cqi, 12px);
   }
-  #office > header nav [data-icon] > span {
+  #office > header nav [data-icon][data-icon] > span {
     display: inline;
   }
-  #menu {
+  #office > header nav > #resume {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    min-height: 40px;
+  }
+  #team[hidden] ~ #full {
+    grid-column: span 2;
+  }
+  #office > header nav #menu#menu {
     left: 8px;
     right: 8px;
-    top: calc(100% - 4px);
+    top: calc(var(--keys) + var(--paused) - 4px);
     width: auto;
-    max-height: calc(100dvh - 200px);
+    max-height: calc(100dvh - var(--keys) - var(--paused));
   }
   #menu select {
+    flex: none;
+    width: calc(100% - 76px);
     max-width: none;
   }
   /* With a panel open the office needs the height more than the captions do. */
   #office:has(#inspector:not([hidden])) > header nav [data-icon] {
     min-height: 40px;
   }
-  #office:has(#inspector:not([hidden])) > header nav [data-icon] > span {
+  #office:has(#inspector:not([hidden])) > header nav [data-icon][data-icon] > span {
     display: none;
   }
 }

@@ -292,13 +292,10 @@ function shine(g, paint, m, actors, screens, p, opts) {
   }
   const playing = !m.still && actors.some((a) => a.action === 'arcade');
   paint(g, 310, 78, 50, 46, '#7ef6ce', playing ? 0.65 : 0.28);
-  // Standby lamps on the racks. The neon belongs to reads that are really running.
   paint(g, 831, 290, 116, 84, '#5a9ad8', 0.34);
-  if (opts.database?.active) {
-    const pulse = m.still ? 1 : 0.92 + 0.08 * sin(p * 3);
-    paint(g, 831, 300, 176, 122, neon, 0.75 * pulse);
-    paint(g, 726, 306, 74, 46, neon, 0.35 * pulse);
-  }
+  const pulse = m.still || !opts.database?.active ? 1 : 0.92 + 0.08 * sin(p * 3);
+  paint(g, 831, 300, 176, 122, neon, 0.75 * pulse);
+  paint(g, 726, 306, 74, 46, neon, 0.35 * pulse);
   if (opts.gap) {
     const open = opts.gap / 16;
     paint(g, 234, 112, 54, 56, '#ffd79a', 0.8 * open);
@@ -439,7 +436,7 @@ function doorway(ctx, gap) {
   ctx.drawImage(mask, x, y);
 }
 // Colored light on the fur and cloth nearest to whatever is shining.
-function faces(ctx, m, actors, screens, p, opts, gloom) {
+function faces(ctx, m, actors, screens, p, gloom) {
   strengthOf = 1;
   const lift = 0.1 + 0.1 * gloom;
   for (const a of actors) {
@@ -452,7 +449,6 @@ function faces(ctx, m, actors, screens, p, opts, gloom) {
     if (seated) bloom(ctx, x + 11 * dir, y - 30, 4, 10, screens.color[a.seat], screens.level[a.seat] * lift);
     if (a.action === 'arcade' && !m.still)
       bloom(ctx, x + 8 * dir, y - 44, 10, 13, [mint, '#ff8a6b', '#ffe07a'][floor(p * 2.5) % 3], lift + 0.08);
-    if (!opts.database?.active) continue;
     const near = 1 - hypot(x - cylinder[0], y - cylinder[1]) / 250;
     if (near > 0) bloom(ctx, x + (x < cylinder[0] ? 7 : -7), y - 28, 10, 18, neon, near * (0.1 + lift));
   }
@@ -481,16 +477,16 @@ function details(ctx, m, actors, screens, p, opts) {
       const tip = dir > 0 ? x + 43 : x - 62;
       stripe(ctx, tip, dir > 0 ? y - 3 : y - 12, 19, 1, '#ffc65e', -dir);
     }
-  // A glint travels round the server room's low glass while it is being read.
+  // The glass reflects the neon continuously; traffic adds a travelling glint.
   if (opts.database?.active) {
     const at = m.still ? 40 : floor(p * 17) % 96;
     ctx.globalAlpha = 0.7;
     stripe(ctx, 694 + at, 310 + (at >> 1), 11, 2, '#a4fbff');
-    ctx.globalAlpha = 0.3;
-    stripe(ctx, 696, 312, 104, 1, neon);
-    stripe(ctx, 803, 364, 136, 1, neon, -1);
-    for (const dx of [-12, 0, 12]) line(ctx, 831 + dx, 352, 831 + dx, 362, 2, neon);
   }
+  ctx.globalAlpha = 0.3;
+  stripe(ctx, 696, 312, 104, 1, neon);
+  stripe(ctx, 803, 364, 136, 1, neon, -1);
+  for (const dx of [-12, 0, 12]) line(ctx, 831 + dx, 352, 831 + dx, 362, 2, neon);
   ctx.globalAlpha = 1;
 }
 
@@ -516,7 +512,7 @@ export function drawLights(ctx, actors, p, opts) {
   shine(ctx, bloom, m, actors, screens, p, opts);
   shafts(ctx, m, p);
   doorway(ctx, opts.gap);
-  faces(ctx, m, actors, screens, p, opts, gloom);
+  faces(ctx, m, actors, screens, p, gloom);
   details(ctx, m, actors, screens, p, opts);
   ctx.restore();
 }

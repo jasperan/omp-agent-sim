@@ -1,4 +1,6 @@
-// Action receipts are independent of success ticks, assistant strokes and tok/s.
+import { displayFont } from './typeface.js';
+
+// Action receipts are independent of success ticks and assistant strokes.
 // Time begins on arrival, not at the (possibly remote) emitter's wall clock.
 const lifetime = 1950;
 const inks = {
@@ -38,9 +40,9 @@ export function createClouds(clock = () => performance.now()) {
     const now = clock(), boxes = placed.slice();
     g.save();
     const k = Math.max(1, Math.round(2 * g.canvas.width / (g.canvas.clientWidth || g.canvas.width))) / 2;
-    const h = Math.round(21 * k), pad = Math.ceil(3 * k), gap = 2 * pad;
-    g.font = `bold ${Math.round(12 * k)}px monospace`;
-    g.textBaseline = 'middle';
+    const h = Math.round(23 * k), pad = Math.ceil(3 * k), gap = 2 * pad;
+    g.font = displayFont(15 * k);
+    g.textBaseline = 'alphabetic';
     g.textAlign = 'center';
     for (let i = receipts.length - 1; i >= 0; i--) {
       const { id, parts, at } = receipts[i], a = actors.find(a => a.id === id);
@@ -83,7 +85,7 @@ export function createClouds(clock = () => performance.now()) {
         g.fillRect(left + pad, y, width - 2 * pad, h);
         if (points) g.fillRect(tail - pad, y + h, pad * 2, pad);
         g.fillStyle = text;
-        g.fillText(label, Math.round(left + width / 2), Math.round(y + h / 2));
+        g.fillText(label, Math.round(left + width / 2), y + Math.round(16 * k));
         left = right + gap;
       });
     }

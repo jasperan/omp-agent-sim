@@ -224,7 +224,7 @@ export function createWhiteboard(select) {
       home.cards.push(c);
       write(c.name, names.get(w.id));
       write(c.flag, w.approval ? 'Approval open' : w.state === 'blocked' ? 'Question open' : '');
-      write(c.progress, checklist ? `${checklist.done}/${checklist.total} items done · last report ${clock.format(checklist.at)}` : '');
+      write(c.progress, checklist ? `${checklist.done}/${checklist.total} done · Last report ${clock.format(checklist.at).replace(/\s/g, '\u00a0')}` : '');
       const open = cords.filter((o) => o.from === w.id && o.waiting).map((o) => names.get(o.to)),
         lead = cords.find((o) => o.to === w.id && !o.waiting);
       write(

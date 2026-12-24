@@ -395,7 +395,7 @@ export function studio(canvas) {
     windows(city, drift);
     c.drawImage(furnishings, 0, 0);
     indoor(c, p, opts.season ?? 'summer', snowDepth(t, opts.weather), { ...opts, light, time: t });
-    if (opts.database?.active) databaseLights(c, p, opts.database.active, opts.database.calls);
+    databaseLights(c, p, opts.database?.active);
     if (opts.board) fixtures(c, opts.board, opts.book, opts.now, actors);
     // The brass gate slides shut behind the last person in the doorway.
     let gap = 0;
@@ -501,7 +501,8 @@ export function studio(canvas) {
       line(c, x - 1, y + 3, x + 5, y - 4, 3, '#164453');
       c.globalAlpha = 1;
     }
-    if (!still && opts.database) transfers(c, opts.database.flights, actors, seatAt, opts.now);
+    const labels = !still && opts.database?.flights.length
+      ? transfers(c, opts.database.flights, actors, seatAt, opts.now) : [];
     if (!still && opts.flying) {
       let lane = 0;
       for (const letter of opts.flying) {
@@ -513,5 +514,6 @@ export function studio(canvas) {
       }
     }
     c.restore();
+    return labels;
   };
 }

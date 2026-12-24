@@ -102,7 +102,7 @@ export function createSignage(ctx) {
   let targets = [];
 
   function setFont(size) {
-    const next = `bold ${Math.round(size)}px ui-monospace,'Cascadia Mono',monospace`;
+    const next = `600 ${Math.round(size)}px system-ui, sans-serif`;
     if (next !== font) widths.clear();
     ctx.font = font = next;
     ctx.textBaseline = 'middle';
@@ -118,9 +118,14 @@ export function createSignage(ctx) {
   }
   function shorten(text, space) {
     if (measure(text) <= space) return text;
-    // Monospaced type: one measurement gives the length that fits.
-    const n = Math.floor(space / measure('0')) - 1;
-    return n > 0 ? text.slice(0, n).trimEnd() + '…' : '';
+    const letters = Array.from(text);
+    let lo = 0, hi = letters.length;
+    while (lo + 1 < hi) {
+      const n = (lo + hi) >> 1;
+      if (measure(letters.slice(0, n).join('') + '…') <= space) lo = n;
+      else hi = n;
+    }
+    return lo ? letters.slice(0, lo).join('').trimEnd() + '…' : '';
   }
   function fill(x, y, w, h, color) {
     ctx.fillStyle = color;
@@ -148,7 +153,7 @@ export function createSignage(ctx) {
     const { W, H, s, px, X, Y, body, options, hover, focus, reserved } = env;
     const { selected } = options;
     const scale = s / px,
-      size = clamp(7 * scale, 11, 14) * px,
+      size = clamp(7 * scale, 13, 15) * px,
       unit = Math.max(1, Math.round((scale >= 2.4 ? 1.5 : 1) * px)),
       big = Math.max(2, Math.round(1.7 * px)),
       gap = Math.round(4 * px);

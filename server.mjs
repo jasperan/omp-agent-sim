@@ -20,6 +20,7 @@ const rootId = idFor(root);
 const logs = { sources: runtimeSources(), presence: new Map() };
 const writes = new Map();
 const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE, stored) : null;
+if (reports) logs.savings = reports.savings;
 if (reports && process.env.AFTER_HOURS_REPORT_PROJECT !== undefined) {
   const path = process.env.AFTER_HOURS_REPORT_PROJECT;
   if (!path.startsWith('/')) throw new Error('AFTER_HOURS_REPORT_PROJECT must be an absolute directory');

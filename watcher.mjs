@@ -109,6 +109,65 @@ export function attachWaits(workers) {
   });
 }
 
+// Include unchanged tool results on both sides. Only a delivered local artifact
+// can earn savings; a failed rewrite leaves the original in the journal.
+class TaskStats {
+  chars = 0;
+  charsSaved = 0;
+  cost = 0;
+  avoided = 0;
+  unpriced = 0;
+  rate = 0;
+  originals = new Map();
+  receipts = new Map();
+
+  original(id, chars, tokens) {
+    if (!id || !Number.isSafeInteger(chars) || chars <= 0 || !Number.isSafeInteger(tokens) || tokens < 0) return;
+    this.originals.set(id, { chars, tokens });
+    this.match(id);
+  }
+
+  match(id) {
+    const receipt = this.receipts.get(id), original = this.originals.get(id);
+    if (!receipt || !original) return;
+    this.receipts.delete(id);
+    this.originals.delete(id);
+    if (original.chars <= receipt.chars) return;
+    this.charsSaved += original.chars - receipt.chars;
+    if (receipt.rate) this.avoided += receipt.rate * original.tokens;
+    else this.unpriced++;
+  }
+
+  message({ role, usage, content, toolCallId }) {
+    if (role === 'assistant') {
+      const cost = usage?.cost;
+      this.rate = 0;
+      if (Number.isFinite(cost?.total) && cost.total > 0) {
+        this.cost += cost.total;
+        if (cost.input > 0 && cost.input <= cost.total && Number.isSafeInteger(usage.input) && usage.input > 0)
+          this.rate = cost.input / usage.input;
+      }
+      return;
+    }
+    if (role !== 'toolResult') return;
+    let chars = 0, artifact = false;
+    const count = text => {
+      if (typeof text !== 'string') return;
+      // Match Python len(), not the number of UTF-16 code units.
+      chars += text.length;
+      for (const _ of text.matchAll(/[\u{10000}-\u{10ffff}]/gu)) chars--;
+      if (text.includes('\nFull output: local://')) artifact = true;
+    };
+    if (Array.isArray(content)) for (const part of content) count(typeof part === 'string' ? part : part?.text);
+    else count(content);
+    this.chars += chars;
+    if (artifact && toolCallId) {
+      this.receipts.set(toolCallId, { chars, rate: this.rate });
+      this.match(toolCallId);
+    }
+  }
+}
+
 // Follows one append-only session. The bytes before the offset reveal a file
 // that was replaced or rewritten in place.
 class Session {
@@ -151,12 +210,19 @@ class Session {
     const results = [];
     const take = (record) => {
       if (record?.type === 'session') this.header(record);
+      if (record?.type === 'message' && record.message) this.task?.message(record.message);
       if (record?.type === 'custom' && record.customType === 'after-hours:vector-reduction' &&
           this.sessionId && record.data?.session === this.sessionId) {
-        const value = record.data.reduction;
-        this.reduction = Number.isFinite(value) && value > 0 && value <= 100 ? value : undefined;
-        const saved = record.data.saved;
-        this.saved = this.reduction && Number.isSafeInteger(saved) && saved > 0 ? saved : undefined;
+        const { reduction: value, saved, callId, originalChars, savedTokens } = record.data;
+        if (originalChars) this.task?.original(callId, originalChars, savedTokens);
+        if (!Number.isFinite(value) || value <= 0 || value > 100) this.vector = undefined;
+        else {
+          // The plugin logs the unrounded ratio: 100 * saved / original tool tokens.
+          const toolInput = Number.isSafeInteger(saved) && saved > 0 ? Math.round(100 * saved / value) : undefined;
+          this.vector = Number.isSafeInteger(toolInput)
+            ? { reduction: value, saved, toolInput, legacy: !callId }
+            : { ...this.vector, reduction: value, partial: true, retryAt: 0 };
+        }
       }
       this.signals.push(record);
       this.marks.push(record);
@@ -187,7 +253,7 @@ class Session {
       this.signals = new Signals(!this.who.parent);
       this.signals.partial = from > 0;
       this.createdAt = undefined;
-      this.sessionId = this.reduction = this.saved = undefined;
+      this.sessionId = this.vector = this.task = undefined;
       this.scope?.ids.delete(this.who.id);
       this.marks = new Postmarks(this.who);
       this.actions = new Actions();
@@ -201,13 +267,19 @@ class Session {
   header(record) {
     this.createdAt = Date.parse(record.timestamp);
     this.sessionId = record.id;
-    this.reduction = this.saved = undefined;
-    if (!this.scope) return;
+    this.vector = this.task = undefined;
+    if (!this.scope) {
+      if (!this.translator) this.task = new TaskStats();
+      return;
+    }
     this.scope.ids.delete(this.who.id);
     // Session directory names are lossy; match the actual checkout, including symlinks.
     if (typeof record.cwd !== 'string' || !record.cwd.startsWith('/')) return;
     try {
-      if (realpathSync(record.cwd) === this.scope.path) this.scope.ids.add(this.who.id);
+      if (realpathSync(record.cwd) === this.scope.path) {
+        this.scope.ids.add(this.who.id);
+        this.task = new TaskStats();
+      }
     } catch { /* Missing or inaccessible working directories stay out of scope. */ }
   }
   // A tail read still needs the working directory and agent type from the header.
@@ -230,11 +302,15 @@ class Session {
 // onResult(id, record) is told of each action that ends from now on, once.
 // `record.action` is what result-tokens.mjs knows of it, raw text included.
 // `sources` are the logs of other runtimes, as runtimeSources() returns them.
-export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope } = {}) {
+export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope, savings } = {}) {
   const files = new Map(), // Path -> Session
     dirs = new Map(), // Path -> its listener
     pending = new Map(), // Path -> the source it belongs to
-    past = new Map(); // Path of a session no longer followed -> when it was last read
+    past = new Map(); // Last read and counters for a session no longer followed
+  // A viewer can mark a starting point in this cumulative stream. Live totals
+  // alone would lose tokens on departure and count a returning worker twice.
+  const counter = { since: Date.now(), input: 0, output: 0, saved: 0, toolInput: 0,
+    chars: 0, charsSaved: 0, cost: 0, avoided: 0, unpriced: 0 };
   const sources = [ompLogs(root), ...others];
   let began = Infinity, // Once the office has opened, when it did
     previous,
@@ -256,7 +332,11 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
     if (added.some((id) => !known.has(id))) enqueue(root, sources[0]);
   }
   function forget(file) {
-    if (files.delete(file)) past.set(file, Date.now());
+    const session = files.get(file);
+    if (session) {
+      past.set(file, { at: Date.now(), counted: session.counted });
+      files.delete(file);
+    }
   }
   function emit() {
     relink();
@@ -264,7 +344,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       now = Date.now(),
       kin = new Map(),
       byId = new Map(Array.from(files.values(), (session) => [session.who.id, session.who]));
-    const totals = { input: 0, output: 0, saved: 0 };
+    const totals = { input: 0, output: 0, saved: 0, toolInput: 0, counter };
     // A delegating parent writes nothing while its team works.
     for (const { who, signals } of files.values()) {
       if (!signals.state || signals.done || (now - signals.at > quietAfter && !signals.pending && !signals.approval && signals.state !== 'blocked')) continue;
@@ -307,22 +387,65 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       const worker = { ...who, state: quiet ? 'quiet' : state, at, role, provider, tool, intent, events, approval };
       if (approval) worker.approvalAt = signals.approvalAt;
       if (model) worker.model = model;
+      const counted = session.counted ??= { input: 0, output: 0, saved: 0, toolInput: 0 };
       if (usage) {
         worker.usage = usage;
         totals.input += usage.input;
         totals.output += usage.output;
-        if (usage.partial) totals.partial = true;
+        counter.input += Math.max(0, usage.input - counted.input);
+        counter.output += Math.max(0, usage.output - counted.output);
+        counted.input = usage.input;
+        counted.output = usage.output;
+        if (usage.partial) totals.partial = counter.partial = true;
       }
       if (waits && !quiet) worker.waits = waits;
       const active = !quiet && !done && signals.pending;
       if (active) worker.openTools = signals.openTools;
       const oracle = signals.oracleReads(now, active);
       if (oracle) worker.oracle = oracle;
-      if (session.reduction && (!scope || scope.ids.has(who.id))) {
-        worker.vectorReduction = session.reduction;
-        // Each measurement replaces the previous session-wide total.
-        if (session.saved) totals.saved += session.saved;
-        else totals.partialSavings = true;
+      const { vector, task } = session;
+      if (task) {
+        for (const key of ['chars', 'charsSaved', 'cost', 'avoided', 'unpriced']) {
+          counter[key] += Math.max(0, task[key] - (counted[key] ?? 0));
+          counted[key] = task[key];
+        }
+        if (signals.partial) counter.partialTasks = true;
+      }
+      if (vector && (!scope || scope.ids.has(who.id))) {
+        worker.vectorReduction = vector.reduction;
+        if (vector.saved) {
+          totals.saved += vector.saved;
+          totals.toolInput += vector.toolInput;
+          counter.saved += Math.max(0, vector.saved - counted.saved);
+          counter.toolInput += Math.max(0, vector.toolInput - counted.toolInput);
+          counted.saved = vector.saved;
+          counted.toolInput = vector.toolInput;
+        }
+        if (vector.legacy && task?.receipts.size && vector.retryAt === undefined) {
+          vector.legacy = false;
+          vector.retryAt = 0;
+        }
+        if (vector.retryAt !== undefined) {
+          if (vector.partial) totals.partialSavings = true;
+          totals.pendingDetails = true;
+          // Each journal entry owns its lookup, so late results cannot
+          // overwrite a newer count. The office clock publishes the result.
+          if (savings && now >= vector.retryAt) {
+            vector.retryAt = Infinity;
+            savings(session.sessionId).then(result => {
+              if (result && vector === session.vector) {
+                if (vector.partial) {
+                  vector.saved = result.saved;
+                  vector.toolInput = result.toolInput;
+                  vector.partial = false;
+                }
+                vector.retryAt = undefined;
+                for (const [id, chars, tokens] of result.originals ?? [])
+                  task?.original(id, chars, tokens);
+              } else vector.retryAt = Date.now() + 30_000;
+            });
+          }
+        }
       }
       if (signals.checklist) worker.checklist = signals.checklist;
       if (signals.report) worker.report = signals.report;
@@ -359,7 +482,9 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
         if (source === sources[0]) session.scope = scope;
         // Only what was logged since the office opened, or since this session
         // was last read, is news.
-        results = session.read(Math.max(began, past.get(file) ?? 0));
+        const prior = past.get(file);
+        session.counted = prior?.counted;
+        results = session.read(Math.max(began, prior?.at ?? 0));
         past.delete(file);
       } else if (session.ino === stat.ino && session.size === stat.size && session.mtimeMs === stat.mtimeMs) return;
       else results = session.read();
