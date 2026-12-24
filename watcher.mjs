@@ -154,7 +154,8 @@ export function watchOffice(root, publish, linked = () => []) {
     }
     for (const [file, session] of files) {
       const { who, signals, mtimeMs } = session;
-      const { state, at, role, tool, intent, events, done } = signals;
+      const { state, at, role, provider, tool, intent, events, done } = signals;
+      const approval = !done && signals.approval;
       const stays = open(who);
       if (session.linked && !stays) session.leftAt = now;
       session.linked = stays;
@@ -169,14 +170,18 @@ export function watchOffice(root, publish, linked = () => []) {
         if (elapsed > (done ? departure : expireAfter)) continue;
       }
       if (!state) continue;
-      // An unanswered question is silent by nature, not quiet. Other calls may
-      // never have ended if a crash cut them off, so they count only for so long.
+      // An unanswered question or approval is silent by nature, not quiet. Other calls
+      // may never have ended if a crash cut them off, so they count only for so long.
       const quiet = done
         ? stays
         : state !== 'blocked' &&
+          !approval &&
           (elapsed > expireAfter || (!signals.pending && !team && state !== 'waiting' && elapsed > quietAfter));
-      const worker = { ...who, state: quiet ? 'quiet' : state, at, role, tool, intent, events };
-      if (!quiet && !done && signals.pending) worker.openTools = signals.openTools;
+      const worker = { ...who, state: quiet ? 'quiet' : state, at, role, provider, tool, intent, events, approval };
+      const active = !quiet && !done && signals.pending;
+      if (active) worker.openTools = signals.openTools;
+      const oracle = signals.oracleReads(now, active);
+      if (oracle) worker.oracle = oracle;
       if (signals.checklist) worker.checklist = signals.checklist;
       if (signals.report) worker.report = signals.report;
       if (session.marks.edits.length) worker.edits = session.marks.edits;

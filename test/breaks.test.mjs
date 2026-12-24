@@ -57,19 +57,67 @@ test('the first two quiet workers take the arcade and the nap', () => {
   }
 });
 
-test('an attraction takes one worker at a time, until they are back', () => {
-  const crowd = Array.from({ length: 5 }, (_, i) => person(i)),
-    late = person(5),
-    places = [...crowd, null, late];
-  for (const [i, kind] of ['arcade', 'nap', 'coffee', 'water', 'train'].entries())
-    crowd[i].trip = { kind: 'stroll', activity: kind };
+test('stations are shared only once all are in use, and never by more people than fit', () => {
+  const kinds = ['arcade', 'nap', 'coffee', 'book', 'train', 'sofa'];
+  const crowd = kinds.map((_, i) => person(i)),
+    places = [...crowd, null];
+  for (const [i, kind] of kinds.entries()) crowd[i].trip = { kind: 'stroll', activity: kind, slot: 0 };
+  const shared = [];
+  for (let i = 0; i < 4; i++) {
+    const p = person(6 + i);
+    places.push(p);
+    schedule(p, start, true);
+    const spot = next(p, places);
+    assert.equal(spot.slot, 1);
+    p.trip.slot = 1;
+    shared.push(spot.kind);
+  }
+  assert.deepEqual(shared.toSorted(), ['arcade', 'coffee', 'nap', 'sofa']);
+  const late = person(10);
+  places.push(late);
   schedule(late, start, true);
   assert.equal(next(late, places), null);
   crowd[2].trip = { kind: 'return' };
-  assert.equal(next(late, places, { from: start + 60_000 + frame }).kind, 'coffee');
+  const spot = next(late, places, { from: start + 60_000 + frame });
+  assert.deepEqual([spot.kind, spot.slot], ['coffee', 0]);
 });
 
-test('without a train, a worker alternates play and drinks and cycles through both kinds', () => {
+test('a pause is spent with a willing colleague, in two different places', () => {
+  const p = person(0),
+    q = person(4);
+  for (const one of [p, q]) {
+    one.outings = 1;
+    schedule(one, start, false);
+  }
+  const at = start + 36_000,
+    ask = (willing) => choose(p, at, 30, [p, q], () => travel, willing);
+  const spot = ask((one) => one === q);
+  assert.equal(spot.partner.person, q);
+  assert.notDeepEqual(spot.at, spot.partner.at);
+  assert.equal(q.outings, 2);
+
+  const alone = person(0);
+  alone.outings = 1;
+  schedule(alone, start, false);
+  assert.equal(choose(alone, at, 30, [alone, q], () => travel, () => false).partner, undefined);
+});
+
+test('whoever joins a colleague leaves together with them, and does not come for a moment only', () => {
+  const at = start + 36_000;
+  const join = (left) => {
+    const p = person(0),
+      q = person(4);
+    p.outings = 1;
+    schedule(p, start, false);
+    q.trip = { kind: 'stroll', activity: 'coffee', slot: 0, until: at + left * 1000 };
+    return choose(p, at, 30, [p, q], () => travel, () => false);
+  };
+  const spot = join(13);
+  assert.deepEqual([spot.kind, spot.slot, spot.stay], ['coffee', 1, 13 - travel]);
+  assert.notEqual(join(11).kind, 'coffee');
+});
+
+test('without a train, a worker alternates play with coffee and reading', () => {
   for (const hash of [0, 1, 4_294_967_295]) {
     const p = person(hash),
       kinds = [];
@@ -84,7 +132,7 @@ test('without a train, a worker alternates play and drinks and cycles through bo
       other = kinds.filter((_, i) => i % 2);
     for (const [list, pair] of [
       [play, ['arcade', 'nap']],
-      [other, ['coffee', 'water']],
+      [other, ['book', 'coffee']],
     ]) {
       assert.deepEqual(list.slice(0, 2).toSorted(), pair);
       assert.deepEqual(list.slice(2), list.slice(0, 2));
@@ -118,7 +166,12 @@ test('train watchers arrive ahead of the train and leave once it has passed', ()
   assert.ok(trains > 0 && trains < 94, `${trains} trains`);
 });
 
-test('only quiet workers take breaks', () => {
+test('only inactive workers take breaks', () => {
+  for (const state of ['quiet', 'finished', 'stopped']) {
+    const p = person(3, state);
+    schedule(p, start, true);
+    assert.ok(next(p, [p]), state);
+  }
   for (const state of [
     'waiting',
     'blocked',
@@ -126,8 +179,6 @@ test('only quiet workers take breaks', () => {
     'working',
     'editing',
     'running',
-    'finished',
-    'stopped',
     'offline',
   ]) {
     const p = person(3, state);

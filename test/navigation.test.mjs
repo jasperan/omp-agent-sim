@@ -1,26 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { desks, door, breaks, floorWidth, floorDepth } from '../campus.js';
-import { route, openFloor } from '../navigation.js';
+import { desks, door, breaks, lobby, sofa, extension, floorWidth, floorDepth } from '../campus.js';
+import { route, openFloor, sidestep } from '../navigation.js';
 
 const lanes = [-4, -2, 0, 2, 4, 6];
 const row = (v) => [100, 148, 196, 244, 292, 340, 388].map((u) => [u, v]);
 const floorSeats = [...row(262), [408, 102], [408, 172]];
 const overflow = [...row(322), ...row(382), ...row(442)];
 const nap = breaks.find((b) => b.kind === 'nap').at;
+const stations = [...breaks, sofa].flatMap(({ at, beside }) => (beside ? [at, beside.at] : [at]));
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 
 // u0, u1, v0, v1, and the axis and side the block opens to.
 const obstacles = [
   ...desks.map(([u, v], i) => (i < 3 ? [u - 34, u + 34, v - 35, v + 10, 'v'] : [u - 35, u + 10, v - 34, v + 34, 'u'])),
   [16, 65, 215, 276, 'u'],
-  [395, 432, 0, 60],
+  [34, 68, 293, 319, 'u'],
+  [34, 68, 323, 349, 'u'],
+  [90, 94, 0, 10],
+  [90, 94, 36, 80],
+  [90, 94, 148, 220],
+  [90, 94, 256, 280],
+  [0, 65, 278, 282],
+  [344, 363, 2, 15],
   [0, 34, 0, 80],
   [0, 34, 120, Infinity],
 ];
 const within = ([u, v], [u0, u1, v0, v1]) => u >= u0 && u <= u1 && v >= v0 && v <= v1;
 
-function check(path, a, b, depth = floorDepth) {
+function check(path, a, b, depth = floorDepth + extension(0)) {
   const text = JSON.stringify(path);
   assert.ok(path.length >= 2, text);
   assert.deepEqual(path[0], a);
@@ -64,16 +72,18 @@ const length = (path) =>
   path.reduce((n, q, i) => (i ? n + Math.abs(q[0] - path[i - 1][0]) + Math.abs(q[1] - path[i - 1][1]) : 0), 0);
 
 test('every place on the regular floor is reachable from every other', () => {
-  const places = [door, ...desks, ...floorSeats, ...breaks.map((b) => b.at)];
+  const places = [door, ...desks, ...floorSeats, ...stations, lobby.lead, ...lobby.hires];
+  // Nobody walks between the two places of one sofa.
+  const together = (a, b) => obstacles.some((o) => within(a, o) && within(b, o));
   for (const lane of lanes)
-    for (const a of places) for (const b of places) if (a !== b) check(route(a, b, lane, []), a, b);
+    for (const a of places) for (const b of places) if (!together(a, b)) check(route(a, b, lane, []), a, b);
 });
 
 test('overflow rows are reachable without leaving the expanded floor', () => {
   for (const lane of lanes)
     for (const seat of overflow) {
       const depth = seat[1] + 30;
-      for (const other of [door, ...desks, ...breaks.map((b) => b.at), [408, 172], [100, 262]]) {
+      for (const other of [door, ...desks, ...stations, [408, 172], [100, 262]]) {
         check(route(other, seat, lane, []), other, seat, depth);
         check(route(seat, other, lane, []), seat, other, depth);
       }
@@ -84,7 +94,7 @@ test('walkers go around everyone seated on a full floor', () => {
   const seated = [...floorSeats, ...overflow];
   for (const lane of lanes)
     for (const seat of [...desks, ...seated])
-      for (const other of [door, nap, ...breaks.map((b) => b.at)]) {
+      for (const other of [door, ...stations]) {
         const crowd = seated.filter((s) => s !== seat);
         const path = route(other, seat, lane, crowd);
         check(path, other, seat, 472);
@@ -95,7 +105,7 @@ test('walkers go around everyone seated on a full floor', () => {
 
 test('a walk interrupted anywhere can turn back or carry on', () => {
   for (const home of [desks[0], desks[4], desks[5], [388, 262], [148, 382]])
-    for (const target of [door, ...breaks.map((b) => b.at)]) {
+    for (const target of [door, ...stations]) {
       const path = route(home, target, 2, []);
       for (let i = 1; i < path.length; i++)
         for (const part of [0.05, 0.37, 0.5, 0.81, 0.97]) {
@@ -122,6 +132,25 @@ test('lanes keep walkers apart in the middle aisle', () => {
   assert.equal(new Set(used).size, lanes.length, String(used));
 });
 
+test('walkers who meet step aside in opposite directions; others keep to their path', () => {
+  const walk = (u, v, hu, hv) => ({ u, v, hu, hv, moving: true });
+  const step = (a, b) => {
+    const out = { u: 0, v: 0 };
+    sidestep(out, a, [a, b]);
+    return out;
+  };
+  for (const shift of [-3, 0, 3]) {
+    const a = walk(200, 118, 1, 0),
+      b = walk(220, 118 + shift, -1, 0),
+      gap = b.v + step(b, a).v - (a.v + step(a, b).v);
+    assert.ok(Math.abs(gap) >= 10, `only ${gap} apart`);
+    assert.equal(step(a, b).u, 0);
+  }
+  const a = walk(200, 118, 1, 0);
+  for (const b of [walk(220, 118, 1, 0), walk(280, 118, -1, 0), { ...walk(220, 118, -1, 0), moving: false }])
+    assert.equal(Math.abs(step(a, b).v), 0);
+});
+
 test('staying put is a walk of no length', () => {
   for (const spot of [door, desks[1], desks[4], nap, floorSeats[2]]) {
     const path = route(spot, spot, 0, []);
@@ -131,7 +160,8 @@ test('staying put is a walk of no length', () => {
 });
 
 test('visitors stand on clear floor and can walk there and out', () => {
-  const blocked = [...desks, nap, [410, 40], [20, 60], [20, 200], [2, 100], [431, 120], [200, 2]];
+  assert.equal(openFloor([410, 40]), true); // clear approach to the server room
+  const blocked = [...desks, nap, [350, 10], [20, 60], [20, 200], [2, 100], [431, 120], [200, 2]];
   for (const spot of blocked) assert.equal(openFloor(spot), false, String(spot));
   for (const seat of [...desks, ...floorSeats]) {
     const spots = [];

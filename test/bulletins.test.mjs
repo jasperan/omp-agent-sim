@@ -40,9 +40,22 @@ test('mail never relaunches on ordinary updates, late history, reconnects or rew
   const flights = deliver(letters(100, 210, 210), 240, false);
   assert.deepEqual(flights, [{ ...message(210), start: 240 }]);
   assert.deepEqual(deliver(letters(100, 210), 300, false), flights);
-  assert.deepEqual(deliver(letters(100, 210), 2200, false), []);
+  assert.deepEqual(deliver(letters(100, 210), 3500, false), []);
+  deliver(letters(), 3550, false);
+  assert.deepEqual(deliver(letters(210), 3650, false), []);
   assert.deepEqual(deliver(letters(223), 9000, false), []);
   assert.deepEqual(deliver(letters(50), 50, true), []);
+});
+
+test('inbound evidence upgrades the same sealed letter without inventing an acknowledgement', () => {
+  const deliver = postOffice();
+  const sent = { from: 'lead', to: 'fern', at: 420 };
+  const mail = (letter) => bulletins([{ mail: [letter] }]).letters;
+  deliver(new Map(), 400, true);
+  assert.deepEqual(deliver(mail(sent), 450, false), [{ ...sent, start: 450 }]);
+  assert.deepEqual(deliver(mail({ ...sent, received: true }), 620, false), [{ ...sent, received: true, start: 450 }]);
+  assert.equal(deliver(mail({ ...sent, at: 423, received: true }), 700, false).length, 1);
+  assert.deepEqual(deliver(mail(sent), 810, true), []);
 });
 
 test('only an executed and unanswered question illuminates a beacon, including on the rug', () => {

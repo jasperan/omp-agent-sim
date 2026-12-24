@@ -63,10 +63,10 @@ export function noticeboard({ close, select, redraw, project, buffer }) {
     return nodes;
   }
   function mail({ letters }) {
-    const nodes = [hint('Recorded sends between agents. Message contents stay private.')];
-    for (const { from, to, at } of [...letters.values()].sort((a, b) => b.at - a.at)) {
-      const endpoint = (id) => data.names.has(id) ? link({ id }) : 'Departed';
-      nodes.push(node('div', 'board-line', endpoint(from), ' → ', endpoint(to)), clock(at));
+    const nodes = [hint('An inbox record means OMP logged the message on the receiving side. It does not mean the worker read it.')];
+    for (const { from, to, at, received } of [...letters.values()].sort((a, b) => b.at - a.at)) {
+      const endpoint = (id) => data.names.has(id) ? link({ id }) : 'Unknown';
+      nodes.push(node('div', 'board-line', endpoint(from), ' → ', endpoint(to)), clock(at), hint(received ? 'Logged in inbox' : 'Sent · no inbox record'));
     }
     if (!letters.size) nodes.push(hint('No matched sends yet.'));
     return nodes;

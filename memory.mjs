@@ -5,10 +5,13 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { identity } from './watcher.mjs';
 import { Signals } from './signals.mjs';
+import { dayLimit } from './almanac.js';
 
 const version = 1;
 const firstTail = 64 * 1024;
 const longestTail = 4 * 1024 * 1024;
+const dayLength = 86_400_000;
+const isoDay = (day) => new Date(day * dayLength).toISOString().slice(0, 10);
 
 function storeFor(root) {
   const dir =
@@ -17,9 +20,13 @@ function storeFor(root) {
   return { dir, file: join(dir, key + '.json') };
 }
 
-// Replays the end of a session through the live rules and returns its state,
-// '' if it has no messages. A lead may still be waiting on jobs started long
-// before its last turn, so it gets the full window at once.
+// Only listed items are certain. OMP's own count includes dropped tasks.
+const tasksDone = (checklist) => checklist?.items?.reduce((n, { status }) => n + (status === 'done'), 0) ?? 0;
+
+// Replays the end of a session through the live rules. Returns its state, ''
+// if it has no messages, its last checklist and when messages were written. A
+// lead may still be waiting on jobs started long before its last turn, so it
+// gets the full window at once.
 async function ending(file, lead) {
   const handle = await open(file, 'r');
   try {
@@ -28,7 +35,8 @@ async function ending(file, lead) {
     for (let length = lead ? longest : Math.min(firstTail, size); ; length = Math.min(length * 8, longest)) {
       const { buffer, bytesRead } = await handle.read(Buffer.allocUnsafe(length), 0, length, size - length);
       const lines = buffer.toString('utf8', 0, bytesRead).split('\n');
-      const signals = new Signals(lead);
+      const signals = new Signals(lead),
+        times = [];
       // The window may open mid-line.
       for (let i = length < size ? 1 : 0; i < lines.length; i++) {
         let record;
@@ -38,8 +46,10 @@ async function ending(file, lead) {
           continue;
         }
         signals.push(record);
+        if (record?.type === 'message') times.push(Date.parse(record.timestamp));
       }
-      if (signals.anchored || length === longest) return signals.state;
+      if (signals.anchored || length === longest)
+        return { state: signals.state, checklist: signals.checklist, times };
     }
   } finally {
     await handle.close();
@@ -64,11 +74,22 @@ async function* sessionFiles(dir) {
 
 function summarize(sessions) {
   const memory = Object.create(null),
-    crews = new Map();
-  for (const { project, name, parent, completed, passed } of sessions.values()) {
-    const stats = (memory[project] ??= { completed: 0, passed: 0, peak: 0, visits: Object.create(null) });
+    crews = new Map(),
+    active = new Map();
+  for (const { project, name, parent, completed, passed, tasks, days } of sessions.values()) {
+    const stats = (memory[project] ??= {
+      completed: 0,
+      passed: 0,
+      peak: 0,
+      tasks: 0,
+      days: [],
+      visits: Object.create(null),
+    });
     if (completed) stats.completed++;
     stats.passed += passed;
+    stats.tasks += tasks;
+    if (!active.has(stats)) active.set(stats, new Set());
+    for (const day of days) active.get(stats).add(day);
     stats.visits[name] = (stats.visits[name] ?? 0) + 1;
     if (parent) {
       const crew = (crews.get(parent) ?? 0) + 1;
@@ -76,6 +97,12 @@ function summarize(sessions) {
       stats.peak = Math.max(stats.peak, crew);
     }
   }
+  // Every snapshot carries these, so older dates stay in the store.
+  for (const [stats, days] of active)
+    stats.days = [...days]
+      .sort((a, b) => a - b)
+      .slice(-dayLimit)
+      .map(isoDay);
   return memory;
 }
 
@@ -88,22 +115,35 @@ export function createMemory(root, onUpdate) {
   try {
     const saved = JSON.parse(readFileSync(store, 'utf8'));
     if (saved.version === version)
-      for (const [id, project, name, parent, completed, passed, passedAt] of saved.sessions)
-        sessions.set(id, { project, name, parent, completed, passed, passedAt });
+      // Rows saved before tasks and dates were kept end at passedAt.
+      for (const [id, project, name, parent, completed, passed, passedAt, tasks = 0, days = []] of saved.sessions)
+        sessions.set(id, { project, name, parent, completed, passed, passedAt, tasks, days });
   } catch (e) {
     if (e.code !== 'ENOENT') console.warn('Memory load:', e.code ?? e.name);
   }
   let memory = summarize(sessions);
 
-  function observe({ id, project, name, parent }, completed, events = []) {
+  // `tasks` is the most items ever seen finished on one checklist. Adding up
+  // changes would count reopened items again.
+  function observe({ id, project, name, parent }, { completed, tasks, times, events = [] }) {
     let session = sessions.get(id),
       changed = false;
     if (!session) {
-      session = { project, name, parent, completed: false, passed: 0, passedAt: 0 };
+      session = { project, name, parent, completed: false, passed: 0, passedAt: 0, tasks: 0, days: [] };
       sessions.set(id, session);
       changed = true;
     }
     if (completed && !session.completed) changed = session.completed = true;
+    if (tasks > session.tasks) {
+      session.tasks = tasks;
+      changed = true;
+    }
+    for (const at of times) {
+      const day = Math.floor(at / dayLength);
+      if (Number.isNaN(day) || session.days.includes(day)) continue;
+      session.days.push(day);
+      changed = true;
+    }
     const since = session.passedAt;
     for (const { at, outcome } of events)
       if (outcome === 'tests-passed' && at > since) {
@@ -124,6 +164,8 @@ export function createMemory(root, onUpdate) {
       s.completed,
       s.passed,
       s.passedAt,
+      s.tasks,
+      s.days,
     ]);
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -139,10 +181,12 @@ export function createMemory(root, onUpdate) {
     let changed = false;
     for await (const file of sessionFiles(root)) {
       const who = identity(root, file);
-      if (sessions.get(who.id)?.completed) continue;
+      const known = sessions.get(who.id);
+      if (known?.completed && known.days.length) continue;
       try {
-        const state = await ending(file, !who.parent);
-        if (state && observe(who, state === 'finished')) changed = true;
+        const { state, checklist, times } = await ending(file, !who.parent);
+        if (state && observe(who, { completed: state === 'finished', tasks: tasksDone(checklist), times }))
+          changed = true;
       } catch (e) {
         if (e.code !== 'ENOENT') console.warn('Memory read:', e.code);
       }
@@ -156,8 +200,14 @@ export function createMemory(root, onUpdate) {
   return function remember(workers) {
     let changed = false;
     for (const worker of workers) {
-      const completed = worker.state === 'finished' || worker.events?.some((e) => e.outcome === 'finished');
-      if (observe(worker, completed, worker.events)) changed = true;
+      const { state, at, checklist, events = [] } = worker;
+      const seen = {
+        completed: state === 'finished' || events.some((e) => e.outcome === 'finished'),
+        tasks: tasksDone(checklist),
+        times: [at, ...events.map((e) => e.at)],
+        events,
+      };
+      if (observe(worker, seen)) changed = true;
     }
     if (changed) commit();
     return memory;

@@ -15,6 +15,7 @@ export function duration(ms) {
   return `${Math.floor(ms / 60000)}m ${Math.floor(ms / 1000) % 60}s`;
 }
 export function resultLabel(event) {
+  if (event.cue === 'compact') return 'Context compacted';
   const [name] = stamps[event.outcome] ?? stamps.unknown;
   return Number.isFinite(event.durationMs) ? `${name} · ${duration(event.durationMs)}` : name;
 }

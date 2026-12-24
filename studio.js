@@ -1,12 +1,16 @@
 import { sprite } from './workers.js';
-import { fixtures, beacon, envelope } from './fixtures.js';
-import { drawWeather, drawLife, lighting } from './atmosphere.js';
+import { fixtures, beacon, mailFlight } from './fixtures.js';
+import { flightTime } from './bulletins.js';
+import { drawWeather, drawLife, lighting, snowDepth } from './atmosphere.js';
+import { indoor, skylineLife } from './scenery.js';
+import { tail, pocket, paperwork } from './life.js';
 import { drawStation, drawCircleSeat, slab, stripe, line } from './workbench.js';
 import { chair, desks, door, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
-import { garden, sleeper, plays, espresso, lamplight } from './lounge.js';
+import { furnishings as furnish, rooms, sleeper, plays, espresso, lamplight } from './lounge.js';
+import { serverRoom, databaseLights, transfers } from './server-room.js';
 
 // Logical pixels, back to front. The landscape and furniture are painted once.
-export const W = 800,
+export const W = 976,
   H = 450;
 const ink = '#201c37',
   plum = '#382641',
@@ -170,6 +174,7 @@ function roomShell(extra) {
     stripe(c, x, y + 60, w, 7, '#28636a', dir);
     for (let i = 0; i < w; i += 8) r(x + i, y + 60 + (dir * i) / 2, 1, 7, '#214754');
   }
+  rooms(c);
   // Pair the work islands on long, stitched wool runners.
   for (const [u, v, field, border] of [
     [100, 27, '#468780', '#9bc493'],
@@ -188,7 +193,7 @@ function roomShell(extra) {
     }
   }
   for (let v = 262; v < depth; v += 60) {
-    const [x, y] = project([79, v - 20]);
+    const [x, y] = project([92, v - 20]);
     slab(c, x, y, 331, 40, 0, '#a45a4a');
     slab(c, x, y + 1, 329, 38, 0, '#f2bd84');
     slab(c, x, y + 3, 325, 34, 0, '#c46c52');
@@ -197,7 +202,7 @@ function roomShell(extra) {
     }
   }
 }
-function windows(city) {
+function windows(city, drift) {
   for (const [start, count, dir] of [
     [48, 162, -1],
     [258, 70, -1],
@@ -208,7 +213,7 @@ function windows(city) {
     for (let i = 0; i < count; i += 2) {
       const x = start + i,
         y = top + dir * (i >> 1);
-      c.drawImage(city, 76 + Math.floor((x - 48) * 0.5), 6, 2, 89, x, y, 2, 43);
+      c.drawImage(city, 76 + drift + Math.floor((x - 48) * 0.5), 6, 2, 89, x, y, 2, 43);
       const shine = i % 60;
       if (shine > 18 && shine < 48) r(x, y + 48 - shine, 2, 7, '#fff6d723');
     }
@@ -245,27 +250,15 @@ function held(action, age, standing) {
     r(x + 1, -34, 14, 1, '#f0bd58');
     r(x + 9, -31, 4, 1, cream);
   }
-  if (action === 'water') {
-    r(14, -35, 11, 11, ink);
-    r(15, -34, 9, 9, '#57958b');
-    r(15, -34, 9, 1, cream);
-    r(16, -33, 2, 7, '#9bcead');
-    r(21, -33, 2, 8, '#386577');
-    r(15, -26, 9, 1, edge);
-    r(15, -38, 9, 1, ink);
-    r(15, -37, 1, 2, ink);
-    r(23, -37, 1, 2, ink);
-    r(16, -38, 6, 1, gold);
-    for (let i = 0; i < 4; i++) {
-      r(24 + 2 * i, -30 - i, 3, 3, ink);
-      r(24 + 2 * i, -29 - i, 2, 1, '#80bfb3');
+  if (action === 'book') {
+    r(13, -38, 21, 14, ink);
+    for (const x of [14, 24]) {
+      r(x, -37, 9, 11, cream);
+      for (let i = -35; i <= -29; i += 3) r(x + 2, i, 5, 1, '#a27969');
     }
-    r(31, -35, 2, 5, edge);
-    r(31, -35, 1, 4, gold);
-    for (let i = 0; i < 5; i++) {
-      const drop = Math.floor(age * 16 + i * 3) % 16;
-      r(33 + Math.floor(Math.sqrt(drop)) + (i % 3), -33 + drop, 1, 2, '#b5e3df');
-    }
+    r(14, -26, 19, 2, '#d5574a');
+    const turn = Math.floor(age * 9) % 40;
+    if (standing && turn < 8) r(29 - turn * 2, -39, 3, 10, '#fff8e4');
   }
 }
 export const seats = desks.map((at, i) => [...project(at), i < 3 ? 1 : -1]);
@@ -296,7 +289,10 @@ function paintLayers() {
       }
   });
   const city = layer(() => {});
-  const furnishings = layer(() => garden(c), H);
+  const furnishings = layer(() => {
+    furnish(c);
+    serverRoom(c);
+  }, H);
   const lamps = layer(() => {
     lamplight();
     for (const [x, y, dir] of seats) glow(x + 16 * dir, y - 25, 64, 45, '#a2fdff44');
@@ -309,17 +305,32 @@ export function studio(canvas) {
   const out = canvas.getContext('2d');
   const view = city.getContext('2d');
   out.imageSmoothingEnabled = false;
-  function person(x, y, dir, actor, pose) {
+  function person(x, y, dir, actor, pose, p) {
     c.save();
     c.translate(Math.round(x), Math.round(y));
     c.scale(dir, 1);
+    tail(c, actor, p, -18);
     c.drawImage(sprite(actor), pose * 40, 0, 40, 64, -18, -64, 40, 64);
+    pocket(c, actor, p, actor.walk.moving);
+    if (actor.briefing) {
+      // A pantomime of the observed assignment, not a chat or mail receipt.
+      const rise = Math.round(Math.sin(p * 7) * 3);
+      line(c, 9, -31, 16, -35 + rise, 6, ink);
+      line(c, 9, -31, 16, -35 + rise, 4, cream);
+      r(12, -32 + rise, 13, 10, ink);
+      r(13, -31 + rise, 11, 8, gold);
+      r(14, -33 + rise, 5, 2, cream);
+      for (let i = 0; i < 3; i++) {
+        const h = -47 - i * 5;
+        if ((Math.floor(4 * p) + i) % 3) line(c, 17, h, 21, h - i, 2, cream);
+      }
+    } else if (actor.cue || actor.approval) paperwork(c, actor, p, true);
     c.restore();
   }
   function station(i, actors, p, still) {
     const [x, y, dir] = seats[i],
       a = actors.find((a) => a.seat === i && !a.walk);
-    const owner = a ?? actors.find((a) => a.seat === i && a.state !== 'finished' && a.state !== 'stopped');
+    const owner = a ?? actors.find((a) => a.seat === i);
     c.save();
     c.translate(x, y);
     c.scale(dir, 1);
@@ -328,16 +339,25 @@ export function studio(canvas) {
     c.restore();
   }
   function walker(a, p, still) {
+    if (!still) p += (a.seed % 211) * 0.137;
     const { x, y, dir, moving } = a.walk,
       walking = moving && !still,
       stride = Math.floor(p * 12 + a.seat) % 4,
       step = !walking || stride % 2 ? 2 : stride / 2;
     if (a.action === 'nap') return sleeper(c, a);
+    if (a.action === 'sofa') {
+      c.save();
+      c.translate(x, y - 12);
+      c.scale(dir, 1);
+      drawCircleSeat(c, a, p, still);
+      c.restore();
+      return;
+    }
     if (a.action === 'arcade' || a.action === 'coffee') {
       const play = a.action === 'arcade';
       const bob = play ? Math.round(Math.sin(a.actionAge * 9) * 2) : 0;
       oval(x, y, 13, 4, '#43284266');
-      person(x, y + bob, dir, a, 2);
+      person(x, y + bob, dir, a, 2, p);
       if (play) plays(c, a, bob);
       else espresso(c, a);
       return;
@@ -345,8 +365,12 @@ export function studio(canvas) {
     const busy = a.action && a.action !== 'train',
       pose = (busy ? 3 : 0) + step;
     oval(Math.round(x), Math.round(y) - 2, 14, 4, '#32274877');
-    const lift = walking && step === 2 ? 2 : 0;
-    person(x, y - lift, dir, a, pose);
+    const lift = walking && step === 2 ? 2 : !walking ? Math.round(Math.sin(p * 3)) : 0;
+    if (walking && afternoon) for (let i = 0; i < 3; i++) {
+      const k = (p * 1.8 + i / 3) % 1;
+      r(Math.round(x - dir * (4 + 13 * k)), Math.round(y - k * 7), 2, 2, k < 0.5 ? '#ffebc098' : '#ffebc044');
+    }
+    person(x, y - lift, dir, a, pose, p);
     if (!busy) return;
     const bob = step === 0 ? 1 : 0;
     c.save();
@@ -356,6 +380,7 @@ export function studio(canvas) {
     c.drawImage(sprite(a), pose * 40 + 31, 34 + bob, 6, 6, 13, -30, 6, 6);
     c.restore();
   }
+  let afternoon = false;
   return function render(actors, t, opts = {}) {
     const { still = false, phase = 0, light = lighting() } = opts,
       p = still ? 0 : t + phase;
@@ -366,6 +391,9 @@ export function studio(canvas) {
       c.drawImage(light.night ? night : day, 0, 0);
       c.globalAlpha = 1;
     }
+    afternoon = light.day && !light.east;
+    const rainbow = opts.weather === 'auto' && t % 7200 >= 1200 && t % 7200 < 1250;
+    skylineLife(c, roofs, t, light, rainbow ? Math.sin((t % 7200 - 1200) * Math.PI / 50) : 0);
     if (t % 94 < 22) train(Math.floor((t % 94) * 26) - 110);
     if (t % 4 < 1) {
       r(199, 10, 2, 2, '#ffbd8b');
@@ -384,9 +412,12 @@ export function studio(canvas) {
     c.drawImage(room, 0, 0);
     c.save();
     c.translate(canvas.width - W, 0);
-    windows(city);
+    const drift = Math.max(-4, Math.min(4, Math.round((opts.drift || 0) / 60)));
+    windows(city, drift);
     c.drawImage(furnishings, 0, 0);
-    if (opts.board) fixtures(c, opts.board);
+    indoor(c, p, opts.season ?? 'summer', snowDepth(t, opts.weather));
+    if (opts.database?.active) databaseLights(c, p, opts.database.active);
+    if (opts.board) fixtures(c, opts.board, opts.book, opts.now);
     // The brass gate slides shut behind the last person in the doorway.
     let gap = 0;
     for (const { walk } of actors) {
@@ -451,7 +482,7 @@ export function studio(canvas) {
       if (a.check === undefined) continue;
       const x = Math.round(a.walk?.x ?? seatAt(a.seat)[0]);
       const feet = a.walk?.y ?? seatAt(a.seat)[1];
-      const lift = a.walk ? (a.action === 'nap' ? 45 : 70) : a.seat < seats.length ? 56 : 49;
+      const lift = a.walk ? (a.action === 'nap' ? 45 : 70) : (a.seat < seats.length ? 56 : 49) + (a.role === 'lead' ? 10 : 0);
       const y = Math.round(feet - lift - (still ? 0 : a.check * 12));
       c.globalAlpha = still ? 1 : Math.min(1, (1 - a.check) * 4);
       oval(x, y, 9, 9, ink);
@@ -460,22 +491,15 @@ export function studio(canvas) {
       line(c, x - 1, y + 3, x + 5, y - 4, 3, '#164453');
       c.globalAlpha = 1;
     }
-    if (!still && opts.flying) for (const letter of opts.flying) {
-      const t = (opts.now - letter.start) / 1800;
-      if (t < 0 || t >= 1) continue;
-      const sender = actors.find((a) => a.id === letter.from);
-      const recipient = actors.find((a) => a.id === letter.to);
-      if (!sender || !recipient) continue;
-      const [x, y] = seatAt(sender.seat), [u, v] = seatAt(recipient.seat);
-      const fromX = sender.walk?.x ?? x, fromY = sender.walk?.y ?? y;
-      const dx = (recipient.walk?.x ?? u) - fromX, dy = (recipient.walk?.y ?? v) - fromY;
-      const lift = Math.min(85, Math.max(24, Math.min(fromY, fromY + dy) - 70));
-      for (let i = 3; i >= 0; i--) {
-        const s = t - i * 0.035;
-        if (s < 0) continue;
-        const a = Math.round(fromX + s * dx), b = Math.round(fromY + s * dy - 50 - lift * 4 * s * (1 - s));
-        if (i) r(a, b, 5 - i, 5 - i, cream);
-        else envelope(c, a, b);
+    if (!still && opts.database) transfers(c, opts.database.flights, actors, seatAt, opts.now);
+    if (!still && opts.flying) {
+      let lane = 0;
+      for (const letter of opts.flying) {
+        const t = (opts.now - letter.start) / flightTime;
+        if (t < 0 || t >= 1) continue;
+        const sender = actors.find((a) => a.id === letter.from);
+        const recipient = actors.find((a) => a.id === letter.to);
+        if (sender && recipient) mailFlight(c, sender, recipient, seatAt, t, letter.received, lane++);
       }
     }
     c.restore();

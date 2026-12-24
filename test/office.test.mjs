@@ -51,7 +51,7 @@ test('brief pauses keep a desk, sustained idle yields it even with motion paused
   assert.equal(seated(6000).find((a) => a.id === desk).seat, 6);
 });
 
-test('a child returns its folder to a floor-seated parent before leaving', () => {
+test('a child brings its folder to a floor-seated parent and stays in the office', () => {
   const w = createWorld();
   const workers = crew(18);
   w.sync(workers, {}, now, true);
@@ -67,5 +67,5 @@ test('a child returns its folder to a floor-seated parent before leaving', () =>
     if (actor?.action === 'folder') nearest = Math.min(nearest, Math.hypot(actor.walk.x - x, actor.walk.y - y));
   }
   assert.ok(nearest < 45, `closest handoff was ${nearest} pixels away`);
-  assert.ok(!frame(18000).some((a) => a.id === child.id));
+  assert.equal(frame(18000).length, 18);
 });

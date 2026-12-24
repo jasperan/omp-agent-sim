@@ -42,6 +42,16 @@ const assets = new Map(
     'demo.js',
     'atmosphere.js',
     'inspector.js',
+    'life.js',
+    'scenery.js',
+    'console.js',
+    'almanac.js',
+    'names.js',
+    'clothes.js',
+    'badges.js',
+    'server-room.js',
+    'rates.js',
+    'residence.js',
     'office.css',
     'inspector.css',
   ].map((file) => ['/' + file, { type: types[extname(file)], data: readFileSync(new URL(file, import.meta.url)) }]),
@@ -99,34 +109,44 @@ setInterval(() => {
   if (managed && clients.size === 0 && Date.now() - lastContact > 90000) process.exit(0);
 }, 15000);
 
-async function steer(req, res) {
-  const reply = (status, error, pending) =>
+// Everything that can reach a session comes through here.
+async function command(req, res, run) {
+  const reply = (status, error, result) =>
     res
       .writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
-      .end(JSON.stringify(status !== 200 ? { ok: false, error } : pending ? { ok: true, pending } : { ok: true }));
+      .end(JSON.stringify(status === 200 ? { ok: true, ...result } : { ok: false, error }));
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return reply(405, 'Use POST.');
   }
-  if (req.headers.origin !== `http://${req.headers.host}` || req.headers['x-after-hours'] !== '1')
-    return reply(403, 'Messages can only be sent from the office page.');
-  if (!relay) return reply(403, 'This office is read-only. Restart it with AFTER_HOURS_CONTROL=1 to send messages.');
+  // Browsers always name the origin of a POST, so a missing one is refused too.
+  if (!localPage(req) || !req.headers.origin || req.headers['x-after-hours'] !== '1')
+    return reply(403, 'Sessions can only be reached from the office page on this computer.');
+  if (!relay) return reply(403, 'This office is read-only. Restart it with AFTER_HOURS_CONTROL=1 to reach sessions.');
   if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'])) return reply(415, 'Send JSON.');
   if (!(Number(req.headers['content-length']) <= maxBody)) return reply(413, 'The message is too long.');
-  let id, text, mode;
+  let body;
   try {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    ({ id, text, mode } = JSON.parse(Buffer.concat(chunks).toString()));
+    body = { ...JSON.parse(Buffer.concat(chunks).toString()) };
   } catch {
-    return reply(400, 'The message could not be read.');
+    return reply(400, 'The request could not be read.');
   }
-  if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) return reply(400, 'Unknown session.');
+  if (typeof body.id !== 'string' || !/^[0-9a-f]{16}$/.test(body.id)) return reply(400, 'Unknown session.');
+  return run(body, reply);
+}
+async function steer({ id, text, mode }, reply) {
   if (mode !== 'steer' && mode !== 'followUp') return reply(400, 'Unknown delivery mode.');
   if (typeof text !== 'string' || !text.trim()) return reply(400, 'Write a message first.');
   if (text.length > maxText) return reply(413, `Keep messages under ${maxText} characters.`);
   const { status, error, pending } = await relay.send({ id, text, mode });
-  reply(status, error, pending);
+  reply(status, error, pending ? { pending } : undefined);
+}
+// Only the ID is used. The session itself knows its folder and what to run.
+async function launch({ id }, reply) {
+  const { status, error, session } = await relay.launch(id);
+  reply(status, error, { session });
 }
 
 let projecting = false;
@@ -184,7 +204,8 @@ createServer((req, res) => {
     }
     return res.writeHead(204).end();
   }
-  if (path === '/steer') return steer(req, res);
+  if (path === '/steer') return command(req, res, steer);
+  if (path === '/launch') return command(req, res, launch);
   if (req.method !== 'GET') return res.writeHead(403).end();
   if (path === '/health') {
     lastContact = Date.now();

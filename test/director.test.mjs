@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDirector, createDolly } from '../director.js';
+import { createDirector, createDolly, cinema } from '../director.js';
 import { createWorld } from '../world.js';
 
 const epoch = 1_800_000_000_000;
@@ -129,6 +129,108 @@ test('cancelling drops the shot and everything waiting', () => {
   assert.equal(s.at(1050), null);
   s.sync(1100);
   assert.equal(s.at(1100), null, 'the same call does not start again');
+});
+
+// The screensaver, with actors placed by hand. `actors` may change between samples.
+function screening(workers, actors, director = createDirector(cinema)) {
+  const s = {
+    director,
+    sync: (ms, initial = false) => director.cue(workers, epoch + ms, ms, initial),
+    at: (ms) => director.follow(actors, ms),
+    play(from, to) {
+      const frames = [];
+      for (let ms = from; ms <= to; ms += 100) frames.push([ms, s.at(ms)]);
+      return frames;
+    },
+  };
+  s.sync(0, true);
+  return s;
+}
+const actor = (id, seat, extra) => ({ id, seat, state: 'thinking', walk: null, action: '', ...extra });
+const used = (at) => ({ at: epoch + at, state: 'reading', tool: 'read', intent: '', outcome: 'ok' });
+
+test('the screensaver follows a hire without a lead to their seat; following does not', () => {
+  for (const slow of [true, false]) {
+    const workers = [],
+      actors = [],
+      s = screening(workers, actors, slow ? undefined : createDirector());
+    workers.push(worker('solo', null, { at: epoch + 1000 }));
+    s.sync(1000);
+    assert.equal(s.at(1000), null, 'nobody is out of the elevator yet');
+    const solo = actor('solo', 2, { walk: { x: 0, y: 0 } });
+    actors.push(solo);
+    const marks = s.at(1100);
+    if (!slow) {
+      assert.equal(marks, null);
+      continue;
+    }
+    assert.ok(marks.includes(solo));
+    assert.ok(marks.some((m) => !m.id && m.seat === 2), 'their seat is in the picture');
+    solo.walk = null;
+    assert.ok(s.at(6000), 'holds the picture once they sit');
+    assert.equal(s.play(6000, 40_000).at(-1)[1], null);
+  }
+});
+
+test('the screensaver stays for the briefing, also when the lead gets up after the hire sits down', () => {
+  const lead = actor('lead', 0),
+    child = actor('child', 4, { walk: { x: 0, y: 0 } });
+  const workers = [worker('lead')],
+    actors = [lead, child],
+    s = screening(workers, actors);
+  workers.push(worker('child', 'lead', { at: epoch + 1000 }));
+  s.sync(1000);
+  s.play(1000, 6000);
+  child.walk = null;
+  s.play(6100, 8000);
+  lead.walk = { x: 0, y: 0 };
+  for (const [ms, marks] of s.play(8100, 20_000)) {
+    assert.ok(marks?.includes(lead) && marks.includes(child), `someone is out of the picture at ${ms}`);
+    assert.ok(marks.some((m) => !m.id && m.seat === lead.seat), 'the way back is in the picture');
+  }
+  lead.walk = null;
+  assert.equal(s.play(20_100, 40_000).at(-1)[1], null);
+});
+
+test('constant tool calls leave long wide holds, which a hire may interrupt', () => {
+  const busy = worker('busy'),
+    workers = [busy],
+    actors = [actor('busy', 0)],
+    s = screening(workers, actors);
+  const wide = [];
+  let last = 1000;
+  for (let ms = 1000; ms < 120_000; ms += 1000) {
+    busy.events = [used(ms)];
+    s.sync(ms);
+    if (s.at(ms)) {
+      if (ms - last > 1000) wide.push(ms - last);
+      last = ms;
+    }
+  }
+  assert.ok(wide.length > 0);
+  for (const ms of wide) assert.ok(ms >= cinema.wide, `only ${ms} ms wide`);
+
+  s.director.cancel();
+  busy.events = [used(130_000)];
+  s.sync(130_000);
+  assert.deepEqual(ids(s.at(130_000)), ['busy']);
+  workers.push(worker('hire', null, { at: epoch + 131_000 }));
+  actors.push(actor('hire', 3, { walk: { x: 0, y: 0 } }));
+  s.sync(131_000);
+  assert.ok(ids(s.at(131_000)).includes('hire'));
+});
+
+test('the screensaver ignores history, unknown outcomes, and workers who stop or leave', () => {
+  const [lead, child, gone] = [worker('lead'), worker('child', 'lead'), worker('gone', 'lead')];
+  const workers = [lead, child, gone],
+    actors = ['lead', 'child', 'gone'].map((id, i) => actor(id, i)),
+    s = screening(workers, actors);
+  lead.events = [used(10_000), { ...used(59_900), outcome: 'unknown' }];
+  Object.assign(child, { state: 'stopped', at: epoch + 60_000, events: [used(60_000)] });
+  workers.pop();
+  for (const a of actors.slice(1)) a.walk = { x: 0, y: 0 };
+  s.sync(60_000);
+  assert.ok(s.play(60_000, 90_000).every(([, marks]) => !marks));
 });
 
 test('the camera starts softly and never overshoots, even with uneven frames', () => {

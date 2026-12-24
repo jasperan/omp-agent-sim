@@ -1,5 +1,8 @@
 import { createCamera } from './camera.js';
 import { createWorld } from './world.js';
+import { createMeter } from './rates.js';
+import { createTraffic } from './server-room.js';
+import { createResidence } from './residence.js';
 import { createInspector } from './inspector.js';
 import { showcase } from './demo.js';
 import { lighting } from './atmosphere.js';
@@ -8,6 +11,8 @@ import { createTape } from './activity.js';
 import { bulletins, fileMap, postOffice } from './bulletins.js';
 import { noticeboard } from './noticeboard.js';
 import { projector, reel } from './projector.js';
+import { createConsole } from './console.js';
+import { almanac } from './almanac.js';
 
 const el = (id) => document.getElementById(id);
 const logo = el('wordmark').getContext('2d');
@@ -56,9 +61,11 @@ const active = (w) => !away.includes(w.state);
 
 // The live feed is kept whole while the demo plays; the two never mix.
 const feed = { connected: false, available: false, workers: [], memory: {}, connectedIds: [] };
+const meter = createMeter(), residence = createResidence();
+let returned = false;
 const online = () => feed.connected && feed.available;
 let demo = location.search === '?demo';
-let world,
+let world, liveWorld, book, season, pageKind,
   view,
   room,
   selected = null;
@@ -82,10 +89,14 @@ let motion = saved.motion,
   names = saved.names !== 'off',
   moving = false,
   dirty = true;
+for (const [id, fallback] of [['screen', 'off'], ['season', 'auto']]) {
+  el(id).value = saved[id] ?? fallback;
+  if (!el(id).value) el(id).value = fallback;
+}
 el('weather').value = saved.weather ?? 'auto';
 if (!el('weather').value) el('weather').value = 'auto';
-const buffer = reel(), deliveries = postOffice();
-let recorded, board, flying;
+const buffer = reel(), deliveries = postOffice(), traffic = createTraffic();
+let recorded, board, flying, database;
 const player = projector((frame, reset) => {
   recorded = { workers: frame.workers, memory: {}, connectedIds: [] };
   if (reset) world = createWorld({ replay: true });
@@ -110,7 +121,7 @@ const panel = noticeboard({
 
 el('light').value = saved.light ?? 'local';
 if (!el('light').value) el('light').value = 'local';
-let cinematic = saved.follow === 'on' && !still,
+let cinematic = saved.follow === 'on' && !still && el('screen').value === 'off',
   team = false,
   overlay,
   light;
@@ -120,20 +131,23 @@ function updateLight() {
   const date = new Date(player.at ?? Date.now());
   const mode = el('light').value;
   light = lighting(mode, date);
+  season = el('season').value === 'auto' ? ['winter', 'spring', 'summer', 'autumn'][Math.floor(((date.getMonth() + 1) % 12) / 3)] : el('season').value;
   const label = mode === 'local' ? localTime.format(date) : el('light').selectedOptions[0].text;
   const clock = el('clock');
   if (label !== clock.textContent) clock.textContent = label;
   clock.title = mode === 'local' ? 'Local time' : 'Lighting override';
 }
 updateLight();
-const camera = createCamera(el('room'), { onAgent: select, onManual: manual, onFixture: openBoard });
+const camera = createCamera(el('room'), { onAgent: select, onManual: manual, onFixture: useFixture });
+const desk = createConsole(el('console'), { select, board: openBoard, team: showTeam, close: closePanel });
 const inspector = createInspector(el('people'), {
   select,
   close: closePanel,
   customize(patch) {
     world.customize(selected, patch, now());
     view.workers = view.workers.map(world.display);
-    panel.update(board, view.workers, demo, player.active);
+    board = bulletins(view.workers);
+    updateDesk();
     paint();
     refresh();
   },
@@ -145,7 +159,8 @@ function mapTeam() {
   dirty = true;
 }
 function manual() {
-  if (!cinematic) return;
+  if (!cinematic && el('screen').value === 'off') return;
+  el('screen').value = saved.screen = 'off';
   cinematic = false;
   saved.follow = 'off';
   settings();
@@ -159,14 +174,21 @@ function sync(initial = false) {
     : {
         ...feed,
         // Without a feed, nobody can be shown as busy.
-        workers: online() ? feed.workers : feed.workers.map((w) => (gone(w) ? w : { ...w, state: 'offline' })),
+        workers: online() ? feed.workers : feed.workers.map((w) => (gone(w) ? w : { ...w, state: 'offline', approval: false })),
         connectedIds: online() ? feed.connectedIds : [],
       });
-  world.sync(view.workers, view.memory, now(), initial);
-  view = { ...view, workers: view.workers.map(world.display) };
+  const current = !demo && !recorded && online(), returning = current && !returned;
+  world.sync(returning ? residence.restore(feed.workers) : view.workers, view.memory, now(), initial || returning);
+  if (current) {
+    returned = true;
+    residence.remember(feed.workers);
+  }
+  const residents = world.residents();
+  view = { ...view, workers: [...view.workers, ...residents].map(world.display) };
   board = bulletins(view.workers);
-  flying = deliveries(board.letters, now(), initial || still || (!demo && !recorded && !online()));
-  panel.update(board, view.workers, demo, player.active);
+  flying = deliveries(board.letters, now(), initial || still || demo || (!recorded && !online()));
+  database = traffic(current || recorded ? view.workers : [], now(), initial || still || !(current || recorded));
+  updateDesk();
   if (selected && !view.workers.some((w) => w.id === selected)) selected = null;
   camera.cue(view.workers, now(), initial || (!demo && !recorded && !online()));
   mapTeam();
@@ -175,17 +197,30 @@ function sync(initial = false) {
   if (worker && before && worker.state !== before) announce(`${worker.name}: ${description[worker.state]}`);
   refresh();
 }
+function updateDesk() {
+  panel.update(board, view.workers, demo, player.active);
+  desk.update({ ...view, demo, replay: player.active, online: online() });
+  book = null;
+}
 function paint() {
   [room] = world.floors(now(), scene, still);
+  if (!book) {
+    book = almanac(view.memory, { crew: room.actors, demo });
+    book.active = new Set(book.days.map(d => Date.parse(d) / 86400000));
+    if (!el('station').hidden) drawStationPage();
+  }
   dirty = false;
   moving = camera.draw(room, scene, {
     weather: el('weather').value,
+    season, book,
+    screen: still ? 'off' : el('screen').value,
     board,
     flying,
+    database,
     now: now(),
     light,
     still,
-    labels: names,
+    labels: names && !(el('screen').value !== 'off' && document.body.classList.contains('idle')),
     selected,
     cinematic,
     overlay,
@@ -210,8 +245,18 @@ function ago(at) {
 }
 
 // Everything around the canvas, drawn from the same snapshot as the canvas.
+function showRate() {
+  const live = !demo && !recorded && online();
+  const { label, detail } = meter.read(live ? feed.workers : null, Date.now() + clockOffset);
+  const rate = el('rate');
+  rate.hidden = !!(demo || recorded);
+  text('rate', label);
+  if (rate.title !== detail) rate.title = detail;
+}
+
 function refresh() {
   if (!view) return;
+  showRate();
   el('source').dataset.mode = player.active ? 'replay' : demo ? 'demo' : online() ? 'live' : 'offline';
   text(
     'source',
@@ -287,7 +332,98 @@ function updatePanel() {
 }
 
 let opener;
+function showTeam() {
+  if (!team) el('team').click();
+  else openPanel();
+}
+function useFixture(hit) {
+  if (typeof hit === 'string') return openBoard(hit);
+  const { kind, id } = hit;
+  if (kind === 'team') return showTeam();
+  if (kind === 'monitor' || kind === 'phone') {
+    select(id);
+    if (kind === 'phone') el('people').querySelector('textarea')?.focus();
+    return;
+  }
+  openStation(kind, id);
+}
+
+const guide = [
+  ['Whiteboard · Assign work', 'assign'], ['Elevator · New session', 'launch'],
+  ['Bookshelf · Project files', 'files'], ['Filing cabinet · Finished sessions', 'archive'],
+  ['Clock · Replay', 'replay'], ['Projector · Team map', 'team'], ['Calendar · Guestbook', 'memory'],
+];
+function drawStationPage() {
+  const root = el('station-body');
+  const focus = root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  const content = document.createDocumentFragment();
+  function add(tag, value) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    content.append(node);
+    return node;
+  }
+  function link(label, key, go) {
+    const button = add('button', label);
+    button.dataset.key = key;
+    button.onclick = go;
+  }
+  if (pageKind === 'guide') {
+    add('p', 'Select a worker or monitor to see their session. The red phone opens messaging; the brass tray shows confirmed changes.');
+    for (const [label, kind] of guide) link(label, kind, () => useFixture(kind === 'replay' ? kind : { kind }));
+    add('p', 'Gold crowns mark leads. A flag means permission is pending; a question light means OMP asked for input. A brief check marks a successful result.');
+    add('p', 'Greetings, games and naps are scenery, not activity reports. The lobby briefing marks a new delegation, not a recorded conversation.');
+    add('h3', 'Worker trays');
+    for (const w of view.workers) link(`${w.name} · ${w.project}`, w.id, () => openStation('tray', w.id));
+  } else if (pageKind === 'archive') {
+    link('Browse recordings & replay', 'replay', () => openBoard('replay'));
+    const finished = view.workers.filter(gone);
+    add('h3', 'Finished or stopped this visit');
+    if (!finished.length) add('p', 'No finished sessions observed yet.');
+    for (const w of finished) link(`${w.name} · ${w.project} · ${description[w.state]}`, w.id, () => select(w.id));
+  } else {
+    add('p', player.active ? 'Office memory is not part of recordings.' : demo ? 'Demo keepsakes · separate from your history' : 'From saved OMP sessions');
+    add('h3', 'Trophy shelf');
+    add('p', `${book.completed} completed sessions · ${book.passed} verified test passes · largest team ${book.peak}`);
+    add('p', `${book.tasks} checklist items recorded complete. Finished checklists stack up as folders on the shelf.`);
+    add('h3', 'Project postcards');
+    for (const project of book.projects) add('p', project);
+    add('h3', 'Active dates · UTC');
+    for (const day of book.days.slice().reverse()) add('time', day).dateTime = day;
+    if (!book.days.length) add('p', 'No recorded dates.');
+    add('h3', 'Regulars');
+    for (const guest of book.guests) add('p', `${guest.name} · ${guest.project} · ${guest.visits} visits`);
+    if (!book.guests.length) add('p', 'No recorded visitors.');
+  }
+  root.replaceChildren(content);
+  if (focus) [...root.querySelectorAll('button')].find(b => b.dataset.key === focus)?.focus({ preventScroll: true });
+}
+function openStation(kind, id) {
+  if (el('inspector').hidden) opener = el('more').open ? el('more').firstElementChild : document.activeElement;
+  el('more').open = false;
+  hideBoard();
+  el('people').hidden = true;
+  el('inspector').hidden = false;
+  el('crew').setAttribute('aria-expanded', false);
+  pageKind = kind;
+  const title = { guide: 'Office guide', archive: 'Filing cabinet', memory: 'Office guestbook' }[kind];
+  if (!title) {
+    el('console').hidden = false;
+    desk.open(kind, id);
+  } else {
+    el('station').hidden = false;
+    text('station-title', title);
+    drawStationPage();
+    el('station-title').focus({ preventScroll: true });
+  }
+  mapTeam();
+}
+el('assign').onclick = () => openStation('assign', selected);
+el('guide').onclick = el('show-guide').onclick = () => openStation('guide');
+el('memory').onclick = () => openStation('memory');
+el('close-station').onclick = closePanel;
 function openBoard(page = 'notes') {
+  el('console').hidden = el('station').hidden = true;
   if (el('inspector').hidden) opener = document.activeElement;
   selected = null;
   el('inspector').hidden = el('bulletin').hidden = false;
@@ -299,13 +435,14 @@ function openBoard(page = 'notes') {
   refresh();
 }
 function hideBoard() {
+  el('console').hidden = el('station').hidden = true;
   panel.hide();
   el('board').setAttribute('aria-expanded', false);
   el('bulletin').hidden = true;
   el('people').hidden = false;
 }
 function openPanel() {
-  if (!el('inspector').hidden && el('bulletin').hidden) return;
+  if (!el('inspector').hidden && !el('people').hidden) return;
   if (el('inspector').hidden) opener = document.activeElement;
   hideBoard();
   el('inspector').hidden = false;
@@ -373,11 +510,25 @@ el('cinema').onclick = () => {
     camera.fit();
     return;
   }
+  el('screen').value = saved.screen = 'off';
   cinematic = true;
   saved.follow = 'on';
   camera.cue(view.workers, now(), true);
   settings();
   announce('Following new delegations and returns');
+};
+el('screen').onchange = () => {
+  cinematic = false;
+  saved.follow = 'off';
+  saved.screen = el('screen').value;
+  el('more').open = false;
+  settings();
+  wake();
+};
+el('season').onchange = () => {
+  saved.season = el('season').value;
+  updateLight();
+  dirty = true;
 };
 el('light').onchange = () => {
   saved.light = el('light').value;
@@ -425,6 +576,9 @@ function settings() {
     cinematic = false;
     document.body.classList.remove('idle');
   }
+  if (!still && el('screen').value !== 'off') el('office').dataset.screen = el('screen').value;
+  else delete el('office').dataset.screen;
+  el('screen').disabled = still;
   el('resume').hidden = !still;
   el('cinema').hidden = still;
   el('cinema').title = cinematic ? 'Stop following' : 'Follow handoffs';
@@ -451,7 +605,7 @@ el('room').onkeydown = (e) => {
       const at = crew.findIndex((a) => a.id === selected);
       const next = crew[at < 0 ? (step > 0 ? 0 : crew.length - 1) : (at + step + crew.length) % crew.length];
       visit(next.id);
-      announce(`${next.name}: ${description[next.state]}`);
+      announce(`${next.nickname}: ${description[next.state]}`);
     }
   } else if (e.key === 'Enter') selected ? select(selected) : openPanel();
   else if (e.key === '+' || e.key === '=') el('in').click();
@@ -496,6 +650,7 @@ function heard() {
   }, 40000);
 }
 function lost() {
+  meter.clear();
   const was = feed.connected;
   feed.connected = false;
   feed.lost = true;
@@ -512,7 +667,10 @@ function connect() {
     heard();
   });
   stream.addEventListener('generation', (e) => {
-    if (!demo && !recorded && !still && online()) world.generation(JSON.parse(e.data), now());
+    if (demo || recorded || !online()) return;
+    const pulse = JSON.parse(e.data);
+    meter.pulse(pulse, Date.now() + clockOffset);
+    if (!still) world.generation(pulse, now());
   });
   stream.onmessage = (e) => {
     heard();
@@ -533,7 +691,7 @@ function connect() {
 }
 
 function start() {
-  world = createWorld({ live: !demo });
+  world = demo ? createWorld() : (liveWorld ??= createWorld({ live: true }));
   camera.fit();
   selected = null;
   demoEpoch = Date.now();
@@ -551,6 +709,7 @@ setInterval(() => {
   dirty = true;
   refresh();
 }, 1000);
+setInterval(showRate, 120);
 let last = performance.now();
 document.addEventListener('visibilitychange', () => {
   // Chrome suspends requestAnimationFrame in background tabs. Don't charge

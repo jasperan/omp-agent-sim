@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
 const salt = randomBytes(32);
+const mask = (value) => createHmac('sha256', salt).update(value).digest('hex').slice(0, 16);
 // A proxy can rewrite Host to loopback. Never grant extra details on Host alone.
 export function localPage({ headers }) {
   const origin = `http://${headers.host}`;
@@ -12,15 +13,15 @@ export function localPage({ headers }) {
 
 // A reader can see *that* two workers edited the same file without being able
 // to look up a predictable filename or correlate its identifier across restarts.
+// Oracle reads show only their connection kind and timing.
 export function sharedWorker(worker) {
-  if (!worker.checklist?.items && !worker.edits) return worker;
+  if (!worker.checklist?.items && !worker.edits && !worker.oracle) return worker;
   const safe = { ...worker };
   if (worker.checklist?.items) {
     const { at, total, done, items } = worker.checklist;
     safe.checklist = { at, total, done, items: items.map(({ status }) => ({ status })) };
   }
-  if (worker.edits) safe.edits = worker.edits.map(({ at, key }) => ({
-    at, key: createHmac('sha256', salt).update(key).digest('hex').slice(0, 16),
-  }));
+  if (worker.edits) safe.edits = worker.edits.map(({ at, key }) => ({ at, key: mask(key) }));
+  if (worker.oracle) safe.oracle = worker.oracle.map((read) => ({ ...read, id: mask(read.id) }));
   return safe;
 }

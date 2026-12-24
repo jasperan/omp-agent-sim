@@ -1,4 +1,5 @@
 import { wardrobe } from './wardrobe.js';
+import { providerIcon } from './badges.js';
 import { createDispatch } from './dispatch.js';
 import { resultLabel } from './activity.js';
 
@@ -204,8 +205,22 @@ export function createInspector(container, { select, close, customize }) {
     node.onclick = () => go(w.id);
     return node;
   }
+  function paintName(node, w) {
+    const icon = providerIcon(w.provider);
+    const name = label(w);
+    if (node.textContent === name && node.firstElementChild?.title === icon?.name) return;
+    node.textContent = name;
+    if (!icon) return;
+    const image = h('canvas', 'ah-provider');
+    image.width = image.height = 48;
+    image.title = icon.name;
+    image.setAttribute('role', 'img');
+    image.setAttribute('aria-label', icon.name);
+    image.getContext('2d').drawImage(icon.canvas, 0, 0, 48, 48);
+    node.prepend(image);
+  }
   function paintLink(node, w) {
-    setText(node.firstChild, label(w));
+    paintName(node.firstChild, w);
     setText(node.lastChild, `${states[w.state] ?? w.state}${dispatch.canSend(w.id) ? ' · linked' : ''}`);
     node.dataset.state = w.state;
     if (w.id === view.selected) node.setAttribute('aria-current', 'true');
@@ -359,15 +374,19 @@ export function createInspector(container, { select, close, customize }) {
   }
   function paintWorker() {
     const stale = !view.demo && !view.online;
-    setText(title, label(worker));
+    paintName(title, worker);
     personal.update(view, worker.role);
     setText(
       status,
-      stale || worker.state === 'offline' ? 'Offline, last seen' : (states[worker.state] ?? worker.state),
+      stale || worker.state === 'offline' ? 'Offline, last seen' : worker.approval ? 'Waiting for your approval' :
+        worker.absent ? `Last seen · ${states[worker.state]}` : (states[worker.state] ?? worker.state),
     );
     status.dataset.state = stale ? 'offline' : worker.state;
     setTime(statusTime, worker.at, view.now);
-    setText(place, `${worker.role} in ${worker.project}`);
+    const reads = stale || worker.absent ? [] : worker.oracle ?? [];
+    const read = reads.findLast((op) => op.phase === 'running') ?? reads.at(-1);
+    const database = read && `Oracle · ${read.path === 'dsn' ? 'DSN' : read.path === 'mcp' ? 'MCP' : 'container'} read · ${read.phase}`;
+    setText(place, [`${worker.role} in ${worker.project}`, database].filter(Boolean).join(' · '));
     checklist.hidden = !worker.checklist;
     if (worker.checklist) {
       const { at, done, total } = worker.checklist;
@@ -428,7 +447,7 @@ export function createInspector(container, { select, close, customize }) {
     }
     detail.hidden = !worker;
     if (worker) paintWorker();
-    else setText(title, view.team ? 'Team map' : 'Crew');
+    else title.textContent = view.team ? 'Team map' : 'Crew';
     if (focused && !worker) title.focus({ preventScroll: true });
     paintCrew();
   }

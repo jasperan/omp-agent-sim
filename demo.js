@@ -253,10 +253,6 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
   if (['TypeCheck', 'StampBook'].includes(who.name))
     worker.edits = events.filter((e) => e.tool === 'edit' && e.outcome === 'ok')
       .map(({ at }) => ({ at, name: 'stamps.ts', key: 'demo-stamps' }));
-  if (who.name === 'night-mail')
-    worker.mail = [[27, 'MapRoutes'], [40, 'TypeCheck'], [58, 'StampBook'], [77, 'Review']]
-      .filter(([s]) => time >= s)
-      .map(([s, recipient]) => ({ at: stamp(night * loop + s), from: who.id, to: `${who.id}-${recipient}` }));
   return worker;
 }
 

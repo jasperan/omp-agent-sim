@@ -156,6 +156,14 @@
   font-size: 13px;
   text-align: left;
 }
+.ah-provider {
+  display: inline-block;
+  image-rendering: auto;
+  width: 1.25em;
+  height: 1.25em;
+  margin-right: 0.35em;
+  vertical-align: -0.25em;
+}
 .ah-link span {
   text-decoration: underline;
   text-decoration-color: #527583;

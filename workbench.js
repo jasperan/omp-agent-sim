@@ -1,4 +1,8 @@
-import { sprite, colors } from './workers.js';
+import { colors } from './workers.js';
+import { project, desks } from './campus.js';
+const anchors = desks.map(project);
+import { habit, portrait, tail, paperwork, furnitureBits } from './life.js';
+import { clothes } from './clothes.js';
 
 // A world step projects to one pixel across and half a pixel down. Stepped
 // columns keep the same stair pattern on the front, back and sides of a prop.
@@ -39,26 +43,6 @@ export function slab(g, x, y, u, v, h, top, front, side) {
 export function stripe(g, x, y, w, h, color, dir = 1) {
   g.fillStyle = color;
   for (let i = 0; i < w; i++) g.fillRect(x + i, y + Math.floor((dir * i) / 2), 1, h);
-}
-export function pot(g, x, y, leaves = 5, base = '#c6c1ee') {
-  disc(g, x, y, 7, 3, '#20193455');
-  box(g, x - 4, y - 8, 9, 9, ink);
-  box(g, x - 3, y - 5, 7, 5, base);
-  box(g, x - 2, y - 5, 2, 5, paper);
-  disc(g, x, y - 7, 6, 3, ink);
-  disc(g, x, y - 7, 5, 2, paper);
-  disc(g, x, y - 7, 4, 1, '#655273');
-  for (let i = 0; i < leaves; i++) {
-    const k = [0, -1, 1, -1, 1][i],
-      dx = k * (i > 2 ? 7 : 4),
-      dy = [-23, -20, -19, -15, -14][i];
-    const mx = x + round(dx * 0.64),
-      my = y + round((dy - 7) * 0.5);
-    line(g, x, y - 8, mx, my, 4, '#214357');
-    line(g, mx, my, x + dx, y + dy, 4, '#214357');
-    line(g, x, y - 9, mx, my, 3, i % 2 ? '#299b87' : '#45c5a6');
-    line(g, mx, my, x + dx, y + dy, 2, i % 2 ? '#62d9ab' : '#81eed4');
-  }
 }
 
 function worktop(g) {
@@ -106,6 +90,7 @@ function furniture() {
   const g = c.getContext('2d');
   g.translate(51, 66);
   worktop(g);
+  furnitureBits(g);
   return c;
 }
 function mug(g, x, y, t, color) {
@@ -118,8 +103,10 @@ function mug(g, x, y, t, color) {
   box(g, x - 2, y - 5, 2, 5, paper);
   disc(g, x, y - 6, 4, 2, ink);
   disc(g, x, y - 6, 3, 1, '#7c444e');
-  for (let i = 0; i < 3; i++) {
+  const heat = Math.max(0, 1 - (t % 110) / 75);
+  for (let i = 0; i < 3 * heat; i++) {
     const k = Math.floor(t * 9 + i * 4) % 12;
+    if (k > heat * 12) continue;
     box(g, x + round(sin(t * 4 + i) * 1.5), y - 9 - k, 2, 2, k < 8 ? '#fff9ec99' : '#fff9ec45');
   }
 }
@@ -140,7 +127,6 @@ function screen(g, state, t, index) {
       const dy = round(2.5 * sin((k + i) * 0.4) + sin((k + i) * 0.9));
       row(i + 1, 7 + dy, 1, 2, i > 20 ? paper : mint);
     }
-    row(1, 12, 8 + (k % 16), 1, '#838af5');
   } else if (wait || error || state === 'delegating') {
     const pulse = Math.floor(t * 4) % 3;
     for (let i = 0; i < 3; i++) row(6 + i * 6, pulse === i ? 5 : 7, 3, 3, light);
@@ -154,9 +140,6 @@ function screen(g, state, t, index) {
       row(indent, 4 + k * 2, 3 + (i % 5), 1, k % 2 ? mint : '#aba7ff');
       row(indent + 8, 4 + k * 2, 3 + ((i * 7) % 8), 1, k % 2 ? honey : '#f386af');
     }
-    const width = 2 + (Math.floor(t * 13) % 17);
-    row(2, 12, width, 1, mint);
-    row(3 + width, 11, 2, 2, paper);
   }
   box(g, 32, -14, 2, 1, light);
   const glow = g.createRadialGradient(18, -30, 0, 18, -30, 29);
@@ -229,12 +212,13 @@ function crown(g, x, y) {
 function operator(g, a, state, t) {
   const [s, z] = colors[a.look];
   const [, , , , , l, m, d] = colors[a.outfit ?? a.look];
+  const odd = habit(a, t);
   const phone = state === 'delegating',
     wave = state === 'blocked',
-    drink = state === 'waiting';
+    drink = state === 'waiting' || odd === 'sip';
   const study = state === 'reading' || state === 'planning',
     search = state === 'searching';
-  const stretch = state === 'stretch',
+  const stretch = state === 'stretch' || (odd === 'yawn' && t % 2.8 < 1.1),
     rest = resting.has(state),
     think = state === 'thinking';
   const type = a.keyframe !== undefined;
@@ -242,16 +226,17 @@ function operator(g, a, state, t) {
     beat = k % 4;
   // Head and shoulders rise together, even between events. Key contact is
   // separate: breathing never moves a resting paw onto the keyboard.
-  const breath = sin(t * (rest ? 2.2 : 3.2)),
-    slide = round(sin(t * 1.8) * (type ? 1 : 2)),
+  const breath = sin(t * ((rest ? 2.1 : 2.8) + (a.seed % 9) * 0.09)),
+    slide = round(sin(t * 1.8) * (type ? 1 : odd === 'swivel' ? 5 : 2)),
     breathe = round(breath);
   const nod = round(2 * breath) + (type && beat === 1 ? 2 : study ? round(sin(t * 5)) : 0);
-  const tilt = rest || stretch ? -3 : study || search ? 2 : type ? beat % 2 : 0;
+  const tilt = a.cue === 'test-failed' ? -6 : rest || stretch ? -3 : study || search || odd === 'adjust' ? 3 : type ? beat % 2 : 0;
   const dx = slide + tilt,
     dy = breathe + nod + (stretch ? -4 : rest ? 3 : 0);
   chair(g, slide);
+  tail(g, a, t, -7);
   // Bent knees and white sneakers. One foot taps independently of the hands.
-  const toe = round(Math.max(0, sin(t * (type ? 10 : 4))) * 3);
+  const toe = round(Math.max(0, sin(t * (a.personality === 1 ? 12 : type ? 10 : 4))) * (a.personality === 1 ? 5 : 3));
   line(g, 2, -9, 12, -7, 9, ink);
   line(g, 12, -8, 13, 4 - toe, 8, ink);
   line(g, 1, -9, 11, -7, 6, '#4d476f');
@@ -282,14 +267,23 @@ function operator(g, a, state, t) {
   disc(g, dx, -18 + breathe, 8, 3, l);
   box(g, dx + 2, -19 + breathe, 4, 5, d);
   box(g, dx + 4, -17 + breathe, 1, 5, l);
-  const head = rest || t % 3.8 < 0.16 ? 7 : wave || phone || (!type && t % 5 > 3.9) ? 8 : 6;
+  clothes(g, a, dx, -13 + breathe);
+  const head = (rest && a.personality === 2) || t % 3.8 < 0.16 ? 7 : wave || phone || (!type && t % 5 > 3.9) ? 8 : 6;
   const hx = dx - 2,
     hy = -29 + dy;
-  g.drawImage(sprite(a), head * 40, 7, 40, 28, hx - 19, hy - 14, 40, 28);
+  portrait(g, a, t, hx, hy, head, !rest);
   if (a.role === 'lead') crown(g, hx, hy - 11);
   const reach = (x, y, elbow = 0) => arm(g, dx + 1, -16 + breathe, 6 + dx, -9 + elbow, x, y, m, l, s, z);
   if (stretch) {
     arm(g, dx + 3, -18, 11, -31, 12 + round(sin(t * 6) * 4), -48, m, l, s, z);
+  } else if (a.accept != null) {
+    reach(-17 + round(a.accept * 10), -17);
+  } else if (odd === 'listen' || odd === 'adjust' || odd === 'yawn') {
+    const lift = round(sin(t * 5) * 2);
+    if (odd === 'adjust' && lift < 0) {
+      sheetStack(g, 14 + lift, -21);
+      reach(19 + lift, -13);
+    } else reach(hx + (odd === 'listen' ? -10 : 6), hy + (odd === 'yawn' ? 6 : 1) + lift);
   } else if (phone) {
     const x = hx - 4,
       y = hy + 4;
@@ -331,6 +325,14 @@ function operator(g, a, state, t) {
   else if (type) reach(18 + (k % 3) * 2, -16 - near, -(near >> 1));
   else reach(26, -12);
   back(g, slide);
+  paperwork(g, a, t);
+}
+
+function sheetStack(g, x, y) {
+  for (let i = 2; i >= 0; i--) {
+    slab(g, x + i, y + i * 2, 14, 10, 1, paper, '#9394ba', ink);
+    stripe(g, x, y + i * 2 + 3, 8, 1, '#9394ba');
+  }
 }
 
 // Off-desk workers face each other across low cushions. Their laptops show
@@ -339,7 +341,7 @@ export function drawCircleSeat(g, a, clock, still) {
   const [s, z] = colors[a.look];
   const [, , , , , l, m, d] = colors[a.outfit ?? a.look];
   const state = a.keyframe !== undefined ? 'generating' : a.beat || a.state;
-  const t = still ? 0 : clock + a.seat * 0.63;
+  const t = still ? 0 : clock + (a.seed % 401) * 0.13;
   const k = a.keyframe,
     tap = k !== undefined,
     idle = resting.has(state);
@@ -352,11 +354,13 @@ export function drawCircleSeat(g, a, clock, still) {
     disc(g, -1, -1, 15, 5, a.seat % 2 ? '#eb8b98' : '#59c5bb');
     box(g, -10, 2, 4, 1, paper);
   }
+  tail(g, a, t, -4);
   disc(g, 0, -8, 9, 10, ink);
   disc(g, 0, -8, 8, 9, d);
   disc(g, 0, -11, 8, 6, m);
+  clothes(g, a, 0, -8);
   const head = idle || t % 4 < 0.18 ? 7 : state === 'delegating' || t % 4 > 3 ? 8 : 6;
-  g.drawImage(sprite(a), head * 40, 7, 40, 28, rock - 21, nod - 37, 40, 28);
+  portrait(g, a, t, rock - 2, nod - 23, head, !idle);
   if (a.role === 'lead') crown(g, rock - 2, nod - 34);
   for (const side of [-1, 1]) {
     line(g, 0, -4, side * 9, -4, 8, ink);
@@ -365,7 +369,7 @@ export function drawCircleSeat(g, a, clock, still) {
     line(g, side * 9, -4, side * 3, 0, 5, '#625986');
     box(g, side * 3 - 2, -1, 5, 3, paper);
   }
-  const phone = state === 'delegating' || a.action === 'phone';
+  const phone = state === 'delegating';
   const ask = state === 'blocked';
   const page = state === 'reading' || state === 'planning';
   if (ask || phone) {
@@ -397,10 +401,20 @@ export function drawCircleSeat(g, a, clock, still) {
     stripe(g, 9, -6, 12, 1, '#adb5e5', -1);
     disc(g, 15, -5, 2, 2, state === 'error' || a.action === 'smoke' ? coral : mint);
   }
+  paperwork(g, a, t, true);
 }
 // Shared by the desk and the little wardrobe preview.
 export function keepsake(g, kind, t = 0) {
-  if (kind === 0) return pot(g, 0, 0, 4, '#ff996a');
+  if (kind === 0) {
+    // Wind-up radio with a brass tuning dial.
+    line(g, 3, -9, 8, -20, 2, ink);
+    box(g, -8, -13, 17, 13, ink);
+    box(g, -7, -12, 15, 10, '#df704a');
+    box(g, -6, -11, 13, 2, honey);
+    for (let x = -6; x < 2; x += 2) box(g, x, -8, 1, 5, ink);
+    disc(g, 5, -6, 2, 2, paper);
+    return;
+  }
   if (kind === 1) return mug(g, 0, 0, t, '#a1eeec');
   if (kind === 2) {
     for (let i = 0; i < 2; i++) {
@@ -448,15 +462,15 @@ export function keepsake(g, kind, t = 0) {
 export function drawStation(g, index, a, owner, clock, still) {
   desk ??= furniture();
   g.drawImage(desk, -51, -66);
-  const t = still ? 0 : clock + index * 0.93 + (a?.look ?? 0) * 0.37;
+  const t = still ? 0 : clock + ((owner?.seed ?? index) % 401) * 0.13;
   let state = a?.beat || a?.state;
   if (a?.state !== 'blocked' && a?.action)
-    state = { smoke: 'error', phone: 'delegating', stretch: 'stretch' }[a.action] ?? state;
+    state = { smoke: 'error', stretch: 'stretch' }[a.action] ?? state;
   if (a?.keyframe !== undefined) state = 'generating';
   screen(g, state, t, index);
   if (owner && !(owner.decor === 1 && state === 'waiting')) {
     g.save();
-    g.translate(47, -10);
+    g.translate(44, -21);
     keepsake(g, owner.decor, t);
     g.restore();
   }
@@ -472,7 +486,12 @@ export function drawStation(g, index, a, owner, clock, still) {
   }
   if (a) operator(g, a, state, t);
   else {
-    chair(g, 0);
-    back(g, 0);
+    const [x, y] = anchors[index];
+    const away = owner?.walk ? Math.min(1, Math.hypot(owner.walk.x - x, owner.walk.y - y) / 32) : 0;
+    g.save();
+    g.translate(-round(away * 9), round(away * 4));
+    chair(g, -round(away * 3));
+    back(g, -round(away * 4));
+    g.restore();
   }
 }

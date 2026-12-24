@@ -11,6 +11,8 @@ const socketName = /^([0-9a-f]{16})\.(\d+)\.[0-9a-f]{8}\.sock$/;
 const maxLine = 65_536;
 const validFor = 5000;
 const unknown = 'The session did not confirm. The message may or may not have arrived.';
+const unconfirmed = 'The session did not confirm. A new session may or may not have started.';
+const outdated = 'This session runs an older After Hours extension. Restart it first. Nothing was started.';
 
 // Must match the worker IDs in watcher.mjs.
 export const sessionId = (file) => createHash('sha256').update(resolve(file)).digest('hex').slice(0, 16);
@@ -111,44 +113,53 @@ export function createRelay(onChange) {
   }
   scan();
   setInterval(scan, 1000);
+  // Resolves to { status, reply } or { status, error }.
+  function ask(id, message, unknown, nothing) {
+    const names = [...doors].filter(([, door]) => door.open && door.id === id).map(([name]) => name);
+    if (!names.length) return Promise.resolve({ status: 404, error: 'This session is not connected.' });
+    if (names.length > 1)
+      return Promise.resolve({
+        status: 409,
+        error: `This session is open in more than one OMP process. ${nothing}`,
+      });
+    return new Promise((done) => {
+      const link = createConnection(join(folder, names[0]));
+      let sent = false;
+      const finish = (answer) => {
+        done(answer);
+        link.destroy();
+      };
+      const lost = { status: 504, error: unknown };
+      // Outlasts validFor: a session that wakes up later discards the message.
+      link.setTimeout(validFor + 1000, () => finish(lost));
+      link.on('connect', () => {
+        sent = true;
+        link.write(JSON.stringify({ ...message, until: Date.now() + validFor }) + '\n');
+      });
+      readLine(link, (line) => {
+        try {
+          const reply = JSON.parse(line);
+          finish({ status: reply.ok === true ? 200 : 502, error: reply.error, reply });
+        } catch {
+          finish(lost);
+        }
+      });
+      link.on('error', () => {});
+      link.on('close', () => finish(sent ? lost : { status: 404, error: `This session just left. ${nothing}` }));
+    });
+  }
   return {
     ids: () => [...new Set([...doors.values()].filter((door) => door.open).map((door) => door.id))].sort(),
-    send({ id, text, mode }) {
-      const names = [...doors].filter(([, door]) => door.open && door.id === id).map(([name]) => name);
-      if (!names.length) return Promise.resolve({ status: 404, error: 'This session is not connected.' });
-      if (names.length > 1)
-        return Promise.resolve({
-          status: 409,
-          error: 'This session is open in more than one OMP process. Nothing was sent.',
-        });
-      return new Promise((done) => {
-        const link = createConnection(join(folder, names[0]));
-        let sent = false;
-        const finish = (status, error, pending) => {
-          done({ status, error, pending });
-          link.destroy();
-        };
-        // Outlasts validFor: a session that wakes up later discards the message.
-        link.setTimeout(validFor + 1000, () => finish(504, unknown));
-        link.on('connect', () => {
-          sent = true;
-          link.write(JSON.stringify({ id, text, mode, until: Date.now() + validFor }) + '\n');
-        });
-        readLine(link, (line) => {
-          let reply;
-          try {
-            reply = JSON.parse(line);
-          } catch {
-            return finish(504, unknown);
-          }
-          if (reply.ok === true) finish(200, undefined, reply.pending === true);
-          else finish(502, reply.error);
-        });
-        link.on('error', () => {});
-        link.on('close', () =>
-          sent ? finish(504, unknown) : finish(404, 'This session just left. Nothing was sent.'),
-        );
-      });
+    async send({ id, text, mode }) {
+      const { status, error, reply } = await ask(id, { id, text, mode }, unknown, 'Nothing was sent.');
+      return { status, error, pending: reply?.pending === true };
+    },
+    // Without an id field, a session with an older extension refuses this
+    // instead of taking it for a message. Its answer lacks the launch marker.
+    async launch(id) {
+      const { status, error, reply } = await ask(id, { launch: id }, unconfirmed, 'Nothing was started.');
+      if (reply && reply.launch !== true) return { status: 502, error: outdated };
+      return { status, error, session: reply?.session };
     },
   };
 }

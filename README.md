@@ -2,13 +2,13 @@
 
 # After Hours
 
-**A rooftop garden office for your OMP agents.**
+**A little rooftop studio for your OMP agents.**
 
-Six oak desks, a train beyond the orange trees, and a raccoon asleep under a quilt.
+Six oak desks, a late train, the soft hum of servers. Someone’s already claimed the window futon.
 
 </div>
 
-https://github.com/user-attachments/assets/6d25206e-99f8-4bd9-b926-932e9666b7ec
+https://github.com/user-attachments/assets/64cbc411-79c1-4984-99de-038ce1b871a9
 
 <p align="center"><a href="assets/office.mp4">The evening shift · 26 seconds</a> · <a href="assets/desk.mp4">From the arcade to the desks · 14 seconds</a> · <a href="assets/evening.png">Full-size still</a></p>
 
@@ -41,20 +41,23 @@ No build step or npm dependencies. Leave the terminal running, or use `omp plugi
 
 ## Reading the room
 
-A gold crown marks each seated session lead. Workers go by their animal in the office, not their OMP session name. Change their character under **Personalize** to change the name too.
+A gold crown marks each seated session lead. Each animal gets a first name across the floor, Crew and inspector, independent of the session title. Try **Personalize** for 18 animals, 18 fabric colors, six outfits, eight accessory choices, a desk keepsake and a favorite break. A compact icon beside each name follows the recorded model family: OpenAI, Anthropic or DeepSeek. Unknown models leave the name unmarked.
 
-<p align="center"><img src="assets/after-hours.gif" width="800" alt="A hare plays the arcade while a raccoon naps. Checkmarks rise over workers on the rug as their tools finish."></p>
+<p align="center"><img src="assets/after-hours.gif" width="800" alt="An evening shift in the rooftop office, from the warm futons to the blue server room."></p>
 
 - **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
 - **Typing means output is arriving.** The plugin listens for live assistant deltas. When OMP supplies live token counts or a measured rate, faster output moves the paws faster. Otherwise, each arriving burst triggers a keystroke. A running command, saved session log or demo alone never triggers typing.
 - **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
-- **A quiet spell.** After two minutes without activity, eligible workers can play the arcade, curl up on the sofa, get espresso, water the plants or watch the train. Pending tools, teammate waits and requests for input keep them on duty.
+- **The live counter** sums fresh measured token rates, not estimates from text length or tool activity. **Partial** means some possible generators lack a current rate. **— tok/s** means no measurement, not zero. Hover for coverage.
+- **A quiet spell.** Off-duty workers walk to the lounge for espresso, games and company, or tuck into a quilt on a tatami futon. Real work or a lead’s message brings them back. Pending tools, teammate waits and requests for input keep them on duty.
 - **Arrivals.** Watch workers come through the brass doors and walk to their seats. When all six desks are taken, arrivals bring laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk.
-- **A handoff.** When a subagent finishes, watch it carry a folder back to its lead before heading out.
+- **A handoff.** An observed delegation brings the lead to the lobby to greet new hires. Finished subagents can bring a folder back to their lead. Nobody leaves the office. The briefing, folder and social gestures are staging, not proof of a conversation.
 
 Select a worker to see their latest tool, result, recent actions and teammates. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. The arrow keys and `Enter` work too.
 
-The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, pick a different light, try snow or a thunderstorm, hide names, or pause the animation without stopping the feed.
+The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, choose the season, try snow or a thunderstorm, hide names or pause the animation without stopping the feed. Try **Cinema** for slow camera moves between events, or **Aquarium** to keep the whole office in frame. Open the **Guestbook** to see visits, milestones and days the office was active.
+
+The browser remembers live residents across reloads using local storage, including session identifiers, names, project, role, last-seen time and parent. It doesn’t save their prompts or message bodies in that roster. Clearing site data clears your residents and wardrobe.
 
 If your browser requests reduced motion, the office starts paused. Click **Resume** (the play triangle on small screens) to animate it. The browser remembers your choice. **Office settings → Pause motion** stops movement without stopping live updates.
 
@@ -71,13 +74,13 @@ If your browser requests reduced motion, the office starts paused. Click **Resum
 
 ### At the whiteboard
 
-<p align="center"><a href="assets/board.mp4"><img src="assets/board.png" width="900" alt="An envelope flies between two desks. On the right, the demo crew’s four sticky notes show what’s done, in progress and still open."></a><br><a href="assets/board.mp4">Watch the mail arrive · 12-second demo</a></p>
+<p align="center"><a href="assets/board.mp4"><img src="assets/board.png" width="900" alt="The office whiteboard with the demo crew’s checklist beside the floor."></a><br><a href="assets/board.mp4">Watch the whiteboard · 12 seconds</a></p>
 
-Click the board above the planters or open **Board** in the toolbar.
+Click the sticky notes on the wall or open **Board** in the toolbar.
 
 - **Notes** pins the latest OMP checklists. Mint means done, peach means in progress and yellow means open. The wall fits ten notes; open it for the list. If OMP provided only counts, there’s no invented list.
 - **Tests** opens the little monitor on the bookshelf. It shows the latest confirmed test run among the crew, not the state of a whole branch. A dash means no result. Counts appear only when the runner reports them.
-- **Mail** shows recorded sends with identifiable endpoints. Watch for a wax-sealed envelope between the two workers. No message bodies, guessed replies or read receipts.
+- **Mail** draws a sealed envelope from the brass outbox toward a blue pennant. Follow the arrows and the two names. A send alone fades short of the destination. Only an entry in the receiving session’s log can land the letter in its inbox. The seal stays closed: OMP hasn’t told us whether anyone read it. No scripted mail in the demo.
 - **Files** connects workers who successfully edited the same file. Choose a file to see each worker’s latest recorded edit. The map uses recent retained edits, not terminal commands or proposed changes. It doesn’t diagnose a merge conflict.
 - **Replay** lets you step, scrub or play through a saved local session and its team. Partial recordings are marked. **Replay this visit** uses up to 240 snapshots observed since connecting, kept only in the tab. The timecode is the last snapshot shown. Live updates continue in the background. **Go live** returns to the current crew. Replay never reissues commands or simulates typing.
 
@@ -85,7 +88,21 @@ An **amber desk beacon** stays on while a recorded question is open. It goes dar
 
 Saved recordings, scrubbed note text and file basenames are for the direct local page only. A shared viewer gets anonymous file labels, note statuses and visit replay. Keep the viewer access-controlled: names, activity and tool descriptions may still identify your work.
 
+### The server room
+
+Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. Follow a gold request from its worker to the cloud. The cylinder glows turquoise only while the watcher sees an open read. A blue **RESULT** travels back only after a confirmed success. A quick read can make both trips without ever lighting the cylinder. A failure, lost connection or missing result never generates a return packet.
+
+https://github.com/user-attachments/assets/7c5318e9-afe8-4cc8-8783-58ae0bab49b7
+
+<p align="center"><a href="assets/oracle.mp4">Container and network reads · 14-second probe replay</a> · <a href="assets/oracle.png">Server room still</a></p>
+
+The replay slows down four real SQL*Plus calls from the integration check: a successful read and a rejected read on each path. **LOCAL** is a direct container connection. **DSN** uses the TCP listener on that same database. The cloud is a visual destination, not a claim about where the database is hosted. No SQL, rows or credentials are displayed.
+
+The watcher looks for an executed read, not an installed client, an environment variable or an open connection. It can recognize inline SELECTs run through SQL*Plus or SQLcl. SQL hidden inside a script file or driver application isn't visible. The plugin never connects to your database. To run the optional read-only integration check against a local `oracle-agent-db` container with SQL*Plus, `FREEPDB1` and a valid internal `ORACLE_PWD`, use `node --test integration/oracle.mjs`.
+
 ### Giving someone a task
+
+The office guide points out clickable furniture. Use the board to plan assignments, review changes and follow dependencies. On a control-enabled local page, **New session** lets you choose a linked worker’s directory and confirm before opening a separate OMP terminal (requires tmux 3.2+ and omp on PATH). Shared viewers cannot launch sessions or send tasks.
 
 Assignments are local and off by default. With the plugin installed on macOS or Linux, start the receiving OMP sessions on a separate control-enabled port:
 
@@ -98,7 +115,7 @@ Open [the local task desk](http://127.0.0.1:4320/), select a **linked** worker a
 <details>
 <summary>Pull up a chair · watch the close-up</summary>
 
-https://github.com/user-attachments/assets/0cc5c207-6862-4be7-aede-7231e935bd52
+https://github.com/user-attachments/assets/4a959a2a-ead4-4a6f-a655-b40b18b7e49f
 
 </details>
 

@@ -30,7 +30,7 @@ function open(...workers) {
   return world;
 }
 const actor = (world, id, ms = 0) => world.floors(now + ms, ms / 1000, false)[0].actors.find((a) => a.id === id);
-const chosen = { look: 4, outfit: 1, decor: 5, pastime: 'train', seat: 3 };
+const chosen = { look: 17, outfit: 16, garment: 5, accessory: 7, decor: 5, pastime: 'train', seat: 3 };
 
 test('a regular is the same in a new session, a new role and after a reload', () => {
   storage();
@@ -42,8 +42,8 @@ test('a regular is the same in a new session, a new role and after a reload', ()
 
   const later = open(worker('n', 'Newcomer'), worker('b', 'Ada', { role: 'reviewer', state: 'quiet' }));
   assert.deepEqual(later.profile('b'), chosen);
-  const { look, outfit, decor, pastime, seat } = actor(later, 'b');
-  assert.deepEqual({ look, outfit, decor, pastime, seat }, chosen);
+  const { look, outfit, garment, accessory, decor, pastime, seat } = actor(later, 'b');
+  assert.deepEqual({ look, outfit, garment, accessory, decor, pastime, seat }, chosen);
 });
 
 test('namesakes stay apart and each gets their own profile back', () => {
@@ -58,7 +58,7 @@ test('namesakes stay apart and each gets their own profile back', () => {
   for (const id of ['a', 'b']) assert.deepEqual(later.profile(id), world.profile(id));
 });
 
-test('a chosen desk is taken once its owner has left, without pushing them out', () => {
+test('a chosen desk is taken once its user rests, without pushing them out of their work', () => {
   storage();
   const a = worker('a', 'Ada'),
     b = worker('b', 'Bo');
@@ -68,16 +68,16 @@ test('a chosen desk is taken once its owner has left, without pushing them out',
   assert.equal(actor(world, 'a').seat, seat);
   assert.notEqual(actor(world, 'b').seat, seat);
   world.sync([b], {}, now);
-  assert.notEqual(actor(world, 'b', 10_000).seat, seat);
-  actor(world, 'b', 15_000);
-  assert.equal(actor(world, 'b', 15_050).seat, seat);
+  assert.notEqual(actor(world, 'b', 4_900).seat, seat);
+  assert.equal(actor(world, 'b', 5_000).seat, seat);
+  assert.notEqual(actor(world, 'a', 5_000).seat, seat);
 });
 
 test('invalid traits are ignored and strangers have no profile', () => {
   storage();
   const world = open(worker('a', 'Ada'));
   const before = world.profile('a');
-  assert.deepEqual(world.customize('a', { look: 6, outfit: '1', decor: -1, pastime: 'golf', seat: 6 }, now), before);
+  assert.deepEqual(world.customize('a', { look: 18, outfit: '1', garment: 6, accessory: 8, decor: -1, pastime: 'golf', seat: 6 }, now), before);
   assert.equal(world.profile('x'), null);
   assert.equal(world.customize('x', { look: 1 }, now), null);
 });
@@ -106,7 +106,7 @@ test('damaged storage keeps what is readable', () => {
   for (const text of ['{', 'null', '{}', JSON.stringify(rows)]) {
     storage({ 'after-hours:regulars': text });
     const { look, outfit, seat } = open(worker('a', 'Ada')).profile('a');
-    assert.ok(look >= 0 && look < 6);
+    assert.ok(look >= 0 && look < 18);
     assert.equal(outfit, text.startsWith('[') ? 3 : look);
     assert.equal(seat, -1);
   }
@@ -121,7 +121,7 @@ test('a customized regular is not forgotten among hundreds of visitors', () => {
 
 test('a favorite gets half of the breaks and the others still get a turn', () => {
   const { choose } = createBreaks();
-  for (const pastime of ['arcade', 'nap', 'coffee', 'water']) {
+  for (const pastime of ['arcade', 'nap', 'coffee', 'book']) {
     const p = { actor: { state: 'quiet', pastime }, hash: 0, outings: 0, outing: { at: 0, by: 0 } };
     // No train is due.
     const kinds = Array.from({ length: 12 }, () => choose(p, 0, 30, [], () => 4).kind);

@@ -150,6 +150,7 @@ class Tape {
 class Actor {
   team = 0; // Latest activity among its unfinished descendants
   parent;
+  expires = Infinity; // When a running Oracle read exceeds its time limit
   #face;
   constructor(who, { file, size }, from, until) {
     this.who = who;
@@ -186,19 +187,24 @@ class Actor {
   get known() {
     return !this.partial || this.signals.anchored;
   }
-  get face() {
-    if (this.#face) return this.#face;
-    const { state, at, role, tool, intent, events, done, pending, openTools, checklist, report } = this.signals;
+  face(now) {
+    if (this.#face && now < this.expires) return this.#face;
+    this.expires = this.signals.oracleExpiry(now);
+    const { state, at, role, provider, tool, intent, events, done, pending, approval, openTools, checklist, report } =
+      this.signals;
     const { edits, mail } = this.marks;
     return (this.#face = JSON.stringify({
       ...this.who,
       state,
       at,
       role,
+      provider,
       tool,
       intent,
       events,
+      approval: !done && approval,
       openTools: !done && pending ? openTools : undefined,
+      oracle: this.signals.oracleReads(now, !done && pending),
       checklist,
       report,
       edits: edits.length ? edits : undefined,
@@ -226,8 +232,8 @@ function look(actors, now) {
     if (now > leaves) continue;
     const rests = !done && !pending && !team && state !== 'waiting' && state !== 'blocked',
       quiet = rests && now > since + quietAfter;
-    due = Math.min(due, 1 + (rests && !quiet ? since + quietAfter : leaves));
-    const { face } = actor;
+    const face = actor.face(now);
+    due = Math.min(due, 1 + (rests && !quiet ? since + quietAfter : leaves), actor.expires);
     cast.push({ face, quiet });
     bytes += face.length;
   }

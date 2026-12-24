@@ -29,16 +29,43 @@ export function bulletins(workers) {
   return { pins, plans, shared, runs, letters };
 }
 
+export const flightTime = 3200;
 export function postOffice() {
-  let previous, flying = [];
+  const seen = new Map();
+  let flying = [], previous;
   return function deliveries(letters, now, reset) {
-    if (reset) flying = [];
-    else {
-      flying = flying.filter((item) => now - item.start < 1800);
-      for (const [id, letter] of letters) {
-        if (previous?.has(id) || now < letter.at || now - letter.at > 5000) continue;
-        flying.push({ ...letter, start: now });
+    if (reset) {
+      flying = [];
+      seen.clear();
+    }
+    for (const [id, at] of seen) if (now - at > 5000) seen.delete(id);
+    flying = flying.filter((item) => now - item.start < flightTime);
+    for (const [id, letter] of letters) {
+      if (now - letter.at > 5000) continue;
+      if (seen.has(id)) {
+        // A later inbound record upgrades the same flight, not a second send.
+        if (letter.received) {
+          const item = flying.find((f) => f.from === letter.from && f.to === letter.to && f.at === letter.at);
+          if (item) item.received = true;
+        }
+        continue;
       }
+      if (!reset && now < letter.at) continue;
+      seen.set(id, letter.at);
+      if (reset) continue;
+      // Sometimes the inbound side is visible first. The matched pair replaces
+      // that row with the sender's timestamp; don't mistake it for another send.
+      if (letter.received && previous) {
+        let replaced = false;
+        for (const [key, old] of previous) {
+          if (old.received && !letters.has(key) && old.from === letter.from && old.to === letter.to && Math.abs(old.at - letter.at) <= 500) {
+            replaced = true;
+            break;
+          }
+        }
+        if (replaced) continue;
+      }
+      flying.push({ ...letter, start: now });
     }
     previous = letters;
     return flying;

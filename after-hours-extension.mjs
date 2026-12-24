@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { listenAs, sessionId } from './relay.mjs';
+import { launchSession } from './launch.mjs';
 import { registerGeneration } from './generation.mjs';
 
 // Main sessions share one listener. The OS arbitrates simultaneous launches;
@@ -75,10 +76,29 @@ export default function afterHours(pi) {
 
 // Each opted-in agent has its own delivery socket.
 function registerRelay(pi) {
-  let context, file, door, timer;
+  let context, file, door, timer, launching;
   const sessionFile = () => context.sessionManager.getSessionFile();
 
-  async function deliver({ id, text, mode, until }) {
+  // The office names a session; the folder and the command are decided here.
+  async function launch(id, until) {
+    const refuse = (error) => ({ ok: false, error });
+    const now = sessionFile();
+    if (!now || sessionId(now) !== id) return refuse('That session is no longer open here. Nothing was started.');
+    if (context.agent.kind !== 'main') return refuse('Only a main session can open another one.');
+    if (!(Date.now() <= until)) return refuse('The request expired. Nothing was started.');
+    if (launching) return refuse('A new session is already starting.');
+    launching = true;
+    try {
+      return await launchSession(context.cwd);
+    } catch (error) {
+      pi.logger.warn(`After Hours: ${error.message}`);
+      return refuse('The new session could not be started.');
+    } finally {
+      launching = false;
+    }
+  }
+  async function deliver({ id, text, mode, until, launch: from }) {
+    if (from !== undefined) return { ...(await launch(from, until)), launch: true };
     const now = sessionFile();
     if (!now || sessionId(now) !== id)
       return { ok: false, error: 'That session is no longer open here. Nothing was sent.' };

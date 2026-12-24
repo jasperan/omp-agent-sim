@@ -17,15 +17,22 @@ function desk(who, cwd = '/srv/grove') {
     marks,
     push,
     result: (at, toolName, details, isError = false) => result(at, toolName, details, isError, `c${++calls}`),
-    write(at, path, details, isError = false) {
+    write(at, path, details, isError = false, body = 'private words') {
       const id = `c${++calls}`;
-      const content = [{ type: 'toolCall', id, name: 'write', arguments: { path, content: 'private words' } }];
+      const content = [{ type: 'toolCall', id, name: 'write', arguments: { path, content: body } }];
       push(at, { type: 'message', message: { role: 'assistant', stopReason: 'toolUse', content } });
       result(at, 'write', details, isError, id);
     },
-    send(at, to, receipts = [{ to, outcome: 'injected' }], from = who.parent ? who.name : 'Main') {
-      this.write(at, `agent://${to}`, { message: { op: 'send', from, to, receipts }, touchesNoFiles: true });
+    send(at, to, receipts = [{ to, outcome: 'injected' }], from = who.parent ? who.name : 'Main', body) {
+      const details = { message: { op: 'send', from, to, receipts }, touchesNoFiles: true };
+      this.write(at, `agent://${to}`, details, false, body);
     },
+    say(at, to, body) {
+      this.send(at, to, undefined, undefined, body);
+    },
+    // How OMP hands a parent's message to an agent in the middle of a turn.
+    steer: (at, from, body = 'private words') =>
+      push(at, { type: 'message', message: { role: 'user', content: 'private words', parentIrc: { from, body } } }),
     receive: (at, from, extra) =>
       push(at, {
         type: 'custom_message',
@@ -44,6 +51,7 @@ const snapshot = (...pairs) => {
   return Object.fromEntries(workers.map((w) => [w.name, w]));
 };
 const route = (at, from, to) => ({ at: start + at, from: from.id, to: to.id });
+const arrived = (...args) => ({ ...route(...args), received: true });
 
 test('confirmed writes and edits become postmarks without directories or content', () => {
   const d = desk(agent('Fern'));
@@ -123,7 +131,7 @@ test('only the latest edits and messages are kept', () => {
   assert.equal(d.marks.mail[0].at, start + 34_000);
 });
 
-test('a message logged by both ends appears once, on its sender', () => {
+test('a message logged by both ends appears once, on its sender and at its time', () => {
   const fern = agent('Fern'),
     a = desk(main),
     b = desk(fern);
@@ -134,7 +142,7 @@ test('a message logged by both ends appears once, on its sender', () => {
   b.send(9000, 'Main');
   const raw = structuredClone(a.marks.mail);
   const office = snapshot([main, a], [fern, b]);
-  assert.deepEqual(office.grove.mail, [route(997, main, fern), route(5998, main, fern)]);
+  assert.deepEqual(office.grove.mail, [arrived(1000, main, fern), arrived(6000, main, fern)]);
   assert.deepEqual(office.Fern.mail, [route(9000, fern, main)]);
   assert.deepEqual(a.marks.mail, raw);
   assert.doesNotMatch(JSON.stringify([office, a.marks, b.marks]), /private/);
@@ -148,8 +156,61 @@ test('either end alone is evidence, including replies OMP relays itself', () => 
   a.send(1000, 'Moss');
   b.receive(8000, 'Fern', { replyTo: 'a0', wakeRelay: true });
   const office = snapshot([fern, a], [moss, b]);
-  assert.deepEqual(office.Fern.mail, [route(1000, fern, moss), route(8000, fern, moss)]);
+  assert.deepEqual(office.Fern.mail, [route(1000, fern, moss), arrived(8000, fern, moss)]);
   assert.equal('mail' in office.Moss, false);
+});
+
+test('a late inbound log marks the send as received without adding or moving a row', () => {
+  const fern = agent('Fern'),
+    a = desk(main),
+    b = desk(fern);
+  const mail = () => snapshot([main, a], [fern, b]).grove.mail;
+  a.say(1000, 'Fern', 'private one');
+  a.say(2000, 'Fern', 'private two');
+  assert.deepEqual(mail(), [route(1000, main, fern), route(2000, main, fern)]);
+  // A busy agent logs its mail between turns, not always in the order sent.
+  b.receive(60_000, 'Main', { message: 'private two' });
+  assert.deepEqual(mail(), [route(1000, main, fern), arrived(2000, main, fern)]);
+  b.steer(61_000, 'Main', 'private one');
+  assert.deepEqual(mail(), [arrived(1000, main, fern), arrived(2000, main, fern)]);
+  assert.doesNotMatch(JSON.stringify([mail(), a.marks, b.marks]), /private/);
+});
+
+test('an inbound log older than the send belongs to another message', () => {
+  const fern = agent('Fern'),
+    a = desk(main),
+    b = desk(fern);
+  b.receive(1000, 'Main');
+  a.send(30_000, 'Fern');
+  assert.deepEqual(snapshot([main, a], [fern, b]).grove.mail, [arrived(1000, main, fern), route(30_000, main, fern)]);
+});
+
+test('nearby logs with different texts are one message whose arrival is unproven', () => {
+  const fern = agent('Fern'),
+    a = desk(main),
+    b = desk(fern);
+  a.say(1000, 'Fern', 'private placeholder');
+  b.receive(1002, 'Main', { message: 'private value' });
+  assert.deepEqual(snapshot([main, a], [fern, b]).grove.mail, [route(1000, main, fern)]);
+});
+
+test('a steering message confirms a send but is not one by itself', () => {
+  const fern = agent('Fern'),
+    b = desk(fern);
+  b.steer(1000, 'Main');
+  const office = snapshot([main, desk(main)], [fern, b]);
+  assert.equal('mail' in office.grove, false);
+});
+
+test('a send from a shell command matches mail logged long before the command ended', () => {
+  const fern = agent('Fern'),
+    a = desk(main),
+    b = desk(fern);
+  b.receive(1000, 'Main');
+  const inner = { message: { op: 'send', from: 'Main', to: 'Fern', receipts: [{ to: 'Fern', outcome: 'woken' }] } };
+  const command = { tool: 'write', mode: 'execute', exitCode: 0, args: { content: 'private words' }, inner };
+  a.result(90_000, 'bash', { toolCommands: [command] });
+  assert.deepEqual(snapshot([main, a], [fern, b]).grove.mail, [arrived(90_000, main, fern)]);
 });
 
 test('a broadcast counts only the recipients it reached', () => {

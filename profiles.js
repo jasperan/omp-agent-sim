@@ -2,8 +2,9 @@
 // A regular is known by project and name. Role and session may change.
 import { breaks, desks } from './campus.js';
 
-export const variants = 6;
-export const pastimes = [...breaks.map((b) => b.kind), 'any'];
+import { animals } from './names.js';
+export const variants = animals.length;
+export const pastimes = [...breaks.map((b) => b.kind), 'sofa', 'any'];
 
 const liveStore = 'after-hours:regulars',
   demoStore = 'after-hours:demo-regulars',
@@ -49,7 +50,9 @@ const within = (n, from, to) => Number.isInteger(n) && n >= from && n < to;
 const valid = {
   look: (n) => within(n, 0, variants),
   outfit: (n) => within(n, 0, variants),
-  decor: (n) => within(n, 0, variants),
+  garment: (n) => within(n, 0, 6),
+  accessory: (n) => within(n, 0, 8),
+  decor: (n) => within(n, 0, 6),
   pastime: (kind) => pastimes.includes(kind),
   seat: (n) => within(n, -1, desks.length),
 };
@@ -65,7 +68,9 @@ function restore(row, demo) {
     id: typeof row.id === 'string' ? row.id : '',
     look,
     outfit: look,
-    decor: Math.floor(n / variants) % variants,
+    garment: Math.floor(n / 113) % 6,
+    accessory: Math.floor(n / 61) % 8,
+    decor: Math.floor(n / variants) % 6,
     pastime: demo ? 'any' : pastimes[Math.floor(n / variants ** 2) % pastimes.length],
     seat: -1,
     desk: valid.seat(row.desk) ? row.desk : -1,
@@ -141,10 +146,6 @@ export function createProfiles() {
     touch(profile);
     return profile;
   }
-  // Someone else may already have taken over the profile.
-  function release(profile, id) {
-    if (profile.id === id) held.delete(profile);
-  }
 
   function settleAt(profile, desk) {
     if (profile.desk >= 0) return;
@@ -182,5 +183,5 @@ export function createProfiles() {
       write(book.demo ? demoStore : liveStore, JSON.stringify([...rows.values()]));
     }
   }
-  return { familiarity, claim, release, settleAt, customize, save };
+  return { familiarity, claim, settleAt, customize, save };
 }

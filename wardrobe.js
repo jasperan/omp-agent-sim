@@ -1,15 +1,19 @@
 import { sprite, colors } from './workers.js';
 import { keepsake, box } from './workbench.js';
 
-const animals = ['Fox', 'Tree frog', 'Raccoon', 'Hare', 'Kingfisher', 'Honey bear'];
-const jackets = ['Lagoon', 'Honey', 'Poppy', 'Iris', 'Tangerine', 'Fern'];
-const objects = ['Succulent', 'Coffee mug', 'Sketchbooks', 'Goldfish', 'Saturn', 'Mushroom lamp'];
+import { animals } from './names.js';
+import { garments, accessories, accessory, clothes } from './clothes.js';
+
+const jackets = ['Lagoon', 'Honey', 'Poppy', 'Iris', 'Tangerine', 'Fern',
+  'Rose', 'Chai', 'Lake', 'Lacquer', 'Lilac', 'Jade', 'Brick', 'Denim', 'Toast', 'Slate', 'Orchid', 'Matcha'];
+const objects = ['Pocket radio', 'Coffee mug', 'Sketchbooks', 'Goldfish', 'Saturn', 'Mushroom lamp'];
 const breaks = {
   any: 'Surprise me',
   arcade: 'Arcade',
   nap: 'Nap',
+  sofa: 'Chat on the sofa',
   coffee: 'Coffee',
-  water: 'Water plants',
+  book: 'Read by the library',
   train: 'Train spotting',
 };
 const desks = [
@@ -59,7 +63,7 @@ export function wardrobe(h, customize) {
     });
   }
   palette('look', 'Character', animals, (g, look) => g.drawImage(sprite({ look }), 244, 4, 32, 32, 0, 0, 32, 32));
-  palette('outfit', 'Jacket', jackets, jacket);
+  palette('outfit', 'Fabric color', jackets, jacket);
   palette('decor', 'On the desk', objects, (g, kind) => {
     g.translate(16, 28);
     keepsake(g, kind);
@@ -67,10 +71,13 @@ export function wardrobe(h, customize) {
   function choice(key, label, entries) {
     const menu = h('select');
     for (const [value, name] of entries) menu.add(new Option(name, value));
-    menu.onchange = () => customize({ [key]: key === 'seat' ? Number(menu.value) : menu.value });
+    menu.onchange = () => customize({ [key]: key === 'pastime' ? menu.value : Number(menu.value) });
     root.append(h('label', '', label, menu));
     return menu;
   }
+  const entries = (labels) => labels.map((label, i) => [i, label]);
+  const clothing = choice('garment', 'Clothing', entries(garments));
+  const hat = choice('accessory', 'Accessory', entries(accessories));
   const desk = choice(
     'seat',
     'Favorite seat',
@@ -84,13 +91,17 @@ export function wardrobe(h, customize) {
     root.hidden = !profile;
     if (!profile) return;
     const { look, outfit, decor } = profile;
-    const next = [look, outfit, decor, profile.seat, profile.pastime, seat, role].join(':');
+    const next = [look, outfit, decor, profile.garment, profile.accessory, profile.seat, profile.pastime, seat, role].join(':');
     if (previous === next) return;
     previous = next;
     caption.textContent = `${animals[look]} · ${jackets[outfit]}`;
     const g = preview.getContext('2d');
     g.clearRect(0, 0, 40, 64);
     g.drawImage(sprite({ look, outfit, role }), 80, 0, 40, 64, 0, 0, 40, 64);
+    clothes(g, profile, 19, 40);
+    accessory(g, profile.accessory, 19, 21);
+    clothing.value = profile.garment;
+    hat.value = profile.accessory;
     for (const { key, i, button } of options) button.setAttribute('aria-pressed', profile[key] === i);
     desk.value = profile.seat;
     pastime.value = profile.pastime;

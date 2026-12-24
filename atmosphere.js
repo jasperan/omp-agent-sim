@@ -1,6 +1,6 @@
 // Weather behind the window frames, and the things that live in the room.
-import { r, oval, glow, roofs } from './studio.js';
-import { stripe, slab, pot } from './workbench.js';
+import { r, oval, glow, roofs, seats } from './studio.js';
+import { stripe, slab } from './workbench.js';
 
 const ink = '#201c37',
   plum = '#382641',
@@ -33,7 +33,7 @@ export function strength(kind, t, weather) {
 
 let chosen,
   since = 0;
-function snowDepth(t, weather) {
+export function snowDepth(t, weather) {
   if (weather !== chosen) {
     chosen = weather;
     since = t;
@@ -142,7 +142,7 @@ function sunlight(ctx, p, light, weather) {
   }
   ctx.globalAlpha = 1;
 }
-function keepsakes(ctx, { completed = 0, passed = 0, peak = 0 } = {}) {
+function keepsakes(ctx, { completed = 0, passed = 0, peak = 0, tasks = 0 } = {}) {
   const marks = [1, 10, 25, 50, 100, 250];
   for (let i = 0; i < marks.length && passed >= marks[i]; i++) {
     const x = 428 + 12 * i,
@@ -152,14 +152,19 @@ function keepsakes(ctx, { completed = 0, passed = 0, peak = 0 } = {}) {
     oval(x + 4, y + 5, 2, 2, gold);
     r(x + 3, y + 4, 2, 1, cream);
   }
-  for (let i = 0; i < Math.min(6, Math.floor(completed / 5)); i++) {
-    const x = 600 + i * 4,
-      y = 183 + i * 2;
+  for (let i = 0; i < Math.min(20, completed); i++) {
+    const x = 557 + i * 4,
+      y = 185 + i * 2;
     r(x, y, 4, 8, ['#fc9365', '#4eaeb5', '#ffe795'][i % 3]);
     r(x, y, 1, 8, ink);
     r(x + 1, y + 2, 3, 1, cream);
   }
-  if (completed) pot(ctx, 588, 190, Math.min(5, Math.ceil(completed / 4)));
+  for (let i = 0; i < Math.min(6, Math.ceil(tasks / 4)); i++) {
+    const y = 188 - 3 * i;
+    r(581, y, 15, 4, ink);
+    r(582, y + 1, 13, 2, i % 2 ? '#f69a59' : cream);
+    r(585, y + 1, 2, 2, '#c8584f');
+  }
   if (peak >= 30) {
     ctx.save();
     ctx.translate(198, 45);
@@ -298,44 +303,69 @@ function paintCats() {
   return sheet;
 }
 
-// The cat hops off the library and patrols the central aisle.
-const round = 68,
-  trail = [
-    [10, 610, 201],
-    [11, 584, 220],
-    [18, 474, 275],
-    [26, 320, 198],
-    [32, 320, 198],
-    [44, 474, 275],
-    [51, 474, 275],
-    [60, 584, 220],
-    [61, 610, 201],
-  ];
-function cat(ctx, p) {
+// Keep a separate, purely decorative patrol per renderer. Short steps prevent
+// snapping across the office if a warm desk becomes occupied mid-nap.
+const patrols = new WeakMap();
+function cat(ctx, p, actors, rain) {
   cats ??= paintCats();
-  const now = p % round;
-  let pose = 0,
-    x = 610,
-    y = 201,
-    flip = false;
-  if (now >= trail[0][0] && now < trail[trail.length - 1][0]) {
-    let i = 0;
-    while (now >= trail[i + 1][0]) i++;
-    const [from, x0, y0] = trail[i],
-      [to, x1, y1] = trail[i + 1],
-      k = (now - from) / (to - from);
-    x = Math.round(x0 + (x1 - x0) * k);
-    y = Math.round(y0 + (y1 - y0) * k);
-    flip = x1 < x0;
-    if (x0 === x1) pose = 3;
-    else if (i === 0 || i === trail.length - 2) {
-      pose = 1;
-      y -= Math.round(Math.sin(k * Math.PI) * 9);
-    } else pose = 1 + (Math.floor(p * 5) % 2);
+  let m = patrols.get(ctx);
+  if (!m || p < m.at) {
+    m = { x: 610, y: 201, at: p, until: p + 8, turn: 0, gx: 610, gy: 201, nap: true };
+    patrols.set(ctx, m);
   }
+  const elapsed = Math.min(0.1, p - m.at);
+  m.at = p;
+  const visitor = actors.find(a => a.walk?.moving && a.walk.u < 83 && Math.abs(a.walk.v - 100) < 25);
+  if (visitor) m.follow = visitor;
+  if (m.follow && (!m.follow.walk?.moving || !actors.includes(m.follow))) {
+    m.follow = null;
+    m.until = p;
+  }
+  if (m.follow) {
+    m.gx = m.follow.walk.x - m.follow.walk.dir * 18;
+    m.gy = m.follow.walk.y + 4;
+    m.nap = false;
+  } else if (p >= m.until || (m.chair != null && actors.some(a => a.seat === m.chair && !a.walk))) {
+    m.turn++;
+    m.chair = null;
+    m.nap = false;
+    m.pencil = false;
+    const vacant = seats.findIndex((_, i) => !actors.some(a => a.seat === i && !a.walk));
+    const warm = actors.find(a => !a.walk && a.seat < seats.length && a.keyframe !== undefined);
+    if (rain && m.turn % 2) {
+      m.gx = 374; m.gy = 94;
+    } else if (vacant >= 0 && m.turn % 4 === 2) {
+      const [x, y] = seats[vacant];
+      m.gx = x; m.gy = y - 10;
+      m.chair = vacant;
+      m.nap = true;
+    } else if (warm || m.turn % 4 === 3) {
+      const [x, y, d] = seats[warm?.seat ?? m.turn % seats.length];
+      m.gx = x + d * 42; m.gy = y + 3;
+      m.pencil = m.turn % 3 === 0;
+    } else {
+      m.nap = m.turn % 4 === 0;
+      m.gx = m.nap ? 610 : 320;
+      m.gy = m.nap ? 201 : 198;
+    }
+    m.until = p + Math.hypot(m.gx - m.x, m.gy - m.y) / 37 + (m.nap ? 26 : 11);
+  }
+  const dx = m.gx - m.x, dy = m.gy - m.y, dist = Math.hypot(dx, dy);
+  const step = dist ? Math.min(1, elapsed * 37 / dist) : 0;
+  m.x += dx * step;
+  m.y += dy * step;
+  if (dx) m.flip = dx < 0;
+  const x = Math.round(m.x), y = Math.round(m.y), flip = m.flip;
+  const pose = dist > 1 ? 1 + (Math.floor(p * 5) % 2) : m.nap ? 0 : 3;
   return {
-    walk: { x, y },
+    walk: { x, y: y + (m.chair != null ? 8 : 0) },
     draw() {
+      if (m.pencil && dist < 1) {
+        const k = Math.min(1, Math.max(0, p - m.until + 8));
+        const u = x + Math.round(14 * k), v = y - 9 + Math.round(20 * k * k);
+        r(u, v, 10, 2, gold);
+        r(u + 9, v, 2, 2, ink);
+      }
       oval(x, y, 10, 2, '#37172c55');
       // Asleep, only the back rises.
       const breath = pose === 0 && Math.floor(p / 2) % 2;
@@ -352,10 +382,10 @@ function cat(ctx, p) {
   };
 }
 
-export function drawLife(ctx, t, { stats, weather = 'auto', still = false, phase = 0, light } = {}, actors = []) {
+export function drawLife(ctx, t, { stats, book, weather = 'auto', still = false, phase = 0, light } = {}, actors = []) {
   const p = still ? 0 : t + phase;
   sunlight(ctx, t, light, weather);
-  keepsakes(ctx, stats);
+  keepsakes(ctx, book ?? stats);
   slab(ctx, 302, 34, 17, 26, 55, ink, '#8a3956', ink);
   ctx.save();
   ctx.translate(306, 106);
@@ -363,5 +393,5 @@ export function drawLife(ctx, t, { stats, weather = 'auto', still = false, phase
   ctx.translate(-459, -189);
   arcade(p, !still && actors.some((a) => a.action === 'arcade'));
   ctx.restore();
-  return cat(ctx, p);
+  return cat(ctx, p, actors, strength('rain', t, weather) || strength('storm', t, weather));
 }

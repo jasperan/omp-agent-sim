@@ -1,4 +1,5 @@
-// Plans walks across the campus floor. Every step follows u or v.
+// Plans walks across the campus floor and lets walkers pass each other. Every
+// planned step follows u or v.
 import { desks, door, floorWidth, floorDepth } from './campus.js';
 
 // Aisles run along u: behind, between and in front of the two desk rows. Columns
@@ -11,8 +12,8 @@ const aisles = [24, 118, 234],
 const rowStep = 60;
 const doorway = 16;
 
-// Closed rectangles nobody walks through. Desks and the nap corner have one open
-// side; `exit` is the first clear point beyond it.
+// Closed rectangles nobody walks through. Desks, the sofa and the futons have one
+// open side; `exit` is the first clear point beyond it.
 const step = 10;
 const block = (u0, u1, v0, v1, exit) => ({ u0, u1, v0, v1, exit });
 const east = (u0, u1, v0, v1) => block(u0, u1, v0, v1, ([, v]) => [u1 + step, v]);
@@ -20,7 +21,16 @@ const front = (u0, u1, v0, v1) => block(u0, u1, v0, v1, ([u]) => [u, v1 + step])
 const blocks = [
   ...desks.map(([u, v], i) => (i < 3 ? front(u - 34, u + 34, v - 35, v + 10) : east(u - 35, u + 10, v - 34, v + 34))),
   east(16, 65, 215, 276),
-  block(395, floorWidth, 0, 60),
+  east(34, 68, 293, 319),
+  east(34, 68, 323, 349),
+  // Glass between the office and the recreation room, with an opening for each aisle.
+  block(90, 94, 0, 10),
+  block(90, 94, 36, 80),
+  block(90, 94, 148, 220),
+  block(90, 94, 256, 280),
+  // The wall of the sleeping room, with a door by the column.
+  block(0, 65, 278, 282),
+  block(344, 363, 2, 15), // filing cabinet beside the library
   block(0, 34, 0, door[1] - doorway),
   block(0, 34, door[1] + doorway, Infinity),
 ];
@@ -29,6 +39,8 @@ const blockAt = ([u, v]) => blocks.find((b) => u >= b.u0 && u <= b.u1 && v >= b.
 // Whether someone can stand here. How far the floor reaches forward depends on
 // how many people are in, so the caller limits v.
 export const openFloor = (spot) => spot[0] > 4 && spot[0] < floorWidth - 4 && spot[1] > 4 && !blockAt(spot);
+// The office side of the glass, clear of it.
+export const inOffice = ([u]) => u > 96;
 
 // Costs in floor units. Leaving the lanes is dear, so walkers join one early.
 const offLane = 4,
@@ -36,7 +48,47 @@ const offLane = 4,
   bump = 200,
   clearance = 10;
 
-// Waypoints from a to b. Both are on open floor, at a desk or in the nap corner.
+// How far ahead walkers notice each other, how far apart they pass, and how far
+// one of them steps aside at most.
+const sight = 40,
+  passing = 14,
+  farthest = 5;
+const limit = (n) => Math.max(-farthest, Math.min(farthest, n));
+
+// Sets out.u and out.v to the step aside `walk` should take for the others. A walk
+// has a position u, v and a heading hu, hv along one of the axes.
+export function sidestep(out, walk, walks) {
+  out.u = out.v = 0;
+  const { u, v, hu, hv } = walk;
+  if (!walk.moving || !openFloor([u, v])) return;
+  for (const other of walks) {
+    if (other === walk || !other.moving) continue;
+    const du = other.u - u,
+      dv = other.v - v,
+      ahead = du * hu + dv * hv;
+    if (ahead < -8 || Math.abs(du) + Math.abs(dv) > sight) continue;
+    const facing = hu * other.hu + hv * other.hv;
+    if (facing > 0) continue;
+    if (!facing) {
+      // Someone crosses: let them pass by slipping behind them.
+      out.u -= other.hu * farthest;
+      out.v -= other.hv * farthest;
+      continue;
+    }
+    // Someone comes the other way. Both see the other on the same side, so both
+    // turn away to the opposite one, or to their right when they would collide.
+    const side = dv * hu - du * hv,
+      away = side > 1 ? -1 : 1,
+      far = Math.max(0, passing - Math.abs(side)) / 2;
+    out.u -= hv * away * far;
+    out.v += hu * away * far;
+  }
+  out.u = limit(out.u);
+  out.v = limit(out.v);
+  if (!openFloor([u + out.u, v + out.v])) out.u = out.v = 0;
+}
+
+// Waypoints from a to b. Both are on open floor, at a desk or at a break.
 // Lanes from -8 to 8 stay clear of the furniture. Crowd holds the spots to avoid.
 export function route(a, b, lane, crowd) {
   const inA = blockAt(a),

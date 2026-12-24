@@ -13,6 +13,7 @@
       <canvas id="wordmark" width="90" height="12" role="img" aria-label="After Hours"></canvas>
       <output id="source" data-mode="offline">CONNECTING</output>
       <time id="clock" title="Local time"></time>
+      <span id="rate" hidden title="No live token telemetry">— tok/s</span>
       <nav class="tuck" aria-label="Office controls">
         <button id="resume" hidden aria-label="Resume motion" title="Motion paused · Resume motion">
           <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2v14l12-7z" /></svg>
@@ -79,6 +80,24 @@
                 <option value="snow">Snow</option>
               </select>
             </label>
+            <label>Season
+              <select id="season">
+                <option value="auto">Calendar</option>
+                <option value="spring">Spring</option>
+                <option value="summer">Summer</option>
+                <option value="autumn">Autumn</option>
+                <option value="winter">Winter</option>
+              </select>
+            </label>
+            <label>View
+              <select id="screen">
+                <option value="off">Manual</option>
+                <option value="cinema">Cinema</option>
+                <option value="aquarium">Aquarium</option>
+              </select>
+            </label>
+            <button id="guide">Office guide</button>
+            <button id="memory">Guestbook &amp; milestones</button>
             <button id="labels">Show names</button>
             <button id="motion">Pause motion</button>
             <button id="mode">Play demo</button>
@@ -109,6 +128,13 @@
       </div>
       <div id="inspector" hidden>
         <div id="people"></div>
+        <div id="console" hidden></div>
+        <aside class="ah-inspector" id="station" hidden aria-labelledby="station-title">
+          <header><h2 id="station-title" tabindex="-1"></h2>
+            <button id="close-station" class="ah-close" aria-label="Close panel">×</button>
+          </header>
+          <div class="ah-body" id="station-body"></div>
+        </aside>
         <aside class="ah-inspector" id="bulletin" hidden aria-labelledby="board-title">
           <header><h2 id="board-title" tabindex="-1">Whiteboard</h2>
             <button id="shut" class="ah-close" aria-label="Close board">×</button>
@@ -119,6 +145,10 @@
             <button data-page="mail">Mail</button>
             <button data-page="files">Files</button>
             <button data-page="replay">Replay</button>
+          </div>
+          <div class="station-links">
+            <button id="assign">Assign work</button>
+            <button id="show-guide">Office guide</button>
           </div>
           <div class="ah-body" id="board-body"></div>
         </aside>
