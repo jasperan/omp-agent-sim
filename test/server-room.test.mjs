@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callName, createTraffic, databaseSigns, drawTrails, isRead, neonPulse, trails } from '../server-room.js';
+import { callName, createTraffic, drawTrails, isRead, neonPulse, trails } from '../server-room.js';
 
 const worker = (id, path, phase, at) => ({ id, oracle: [{ id: 'one', phase, path, at }] });
 const op = (id, path, action, phase = 'running', at = 100) => ({ id, path, phase, at, ...(action && { action }) });
@@ -10,14 +10,6 @@ const actors = [{ id: 'A', seat: 0 }, { id: 'B', seat: 1 }];
 const seen = (db, now, still) => trails(db, actors, i => seats[i], now, still)
   .map(({ returning, at, head }) => [returning ? 'reply' : 'request', ...at(head).map(Math.round)]);
 const ways = (db, now) => seen(db, now).map(([way]) => way);
-
-function signs(db) {
-  const shown = [];
-  const g = { fillRect() {}, save() {}, restore() {}, measureText: text => ({ width: text.length * 9 }),
-    fillText: text => shown.push(text) };
-  databaseSigns(g, db, { X: x => x, Y: y => y, W: 976, H: 450, px: 1 }, []);
-  return shown;
-}
 
 test('the neon keeps one steady rhythm around its resting glow, and rests with motion paused', () => {
   const beat = Array.from({ length: 48 }, (_, i) => neonPulse(i / 10));
@@ -158,15 +150,6 @@ test('a call is named from fixed lists, and nothing from a record is ever shown'
     ['PRIVATE', undefined, 'unknown connection', true],
     [undefined, undefined, 'unknown connection', true],
   ]) assert.deepEqual([callName(op('one', path, action)), isRead(op('one', path, action))], [name, read]);
-});
-
-test('the neon says reads only while every running operation is one', () => {
-  const neon = ops => signs(createTraffic()([{ id: 'A', oracle: ops }], 100));
-  assert.deepEqual(neon([]), ['IDLE']);
-  assert.deepEqual(neon([op('a', 'dsn')]), ['1 READ']);
-  assert.deepEqual(neon([op('a', 'dsn'), op('b', 'driver')]), ['2 READS']);
-  assert.deepEqual(neon([op('a', 'dsn'), op('b', 'driver', 'store')]), ['2 CALLS']);
-  assert.deepEqual(neon([op('a', 'dsn'), op('b', 'driver', 'store', 'success')]), ['1 READ']);
 });
 
 test('a burst of calls from one worker shares one light each way', () => {

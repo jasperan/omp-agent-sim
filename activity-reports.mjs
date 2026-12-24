@@ -52,7 +52,7 @@ export function createReports(store, stored) {
     if (ok) {
       if (flight.op === 'append') {
         rows.splice(0, flight.rows.length);
-        if (result.stored === flight.rows.length) stored?.(flight.rows);
+        if (result.agents.length) stored?.(result.agents);
         if (result.rejected) console.warn(`After Hours: Oracle rejected ${result.rejected} invalid or expired actions.`);
       }
       else if (flight.op !== 'purge') reads.shift().resolve(result);

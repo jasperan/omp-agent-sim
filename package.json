@@ -1,6 +1,6 @@
 {
   "name": "omp-agent-sim",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "After Hours — a shared pixel-art office for live OMP agents and subagents",
   "author": "jasperan",
   "repository": "github:jasperan/omp-agent-sim",

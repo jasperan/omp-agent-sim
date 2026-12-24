@@ -110,7 +110,7 @@ Saved recordings, scrubbed note text and file basenames are for the direct local
 
 ### The server room
 
-Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. The turquoise neon pulses slowly and steadily, even when the sign reads **IDLE**. The sign counts open operations. Everything a worker is seen to exchange with Oracle becomes a trail of light: gold from the worker up to the cloud, cyan on a lower path back. That covers recognized reads and driver calls, Oracle Vector Agent’s work on a tool output, and saves of activity when reports are on. A reply appears only after a confirmed success. A failure, lost connection or missing result sends none, and opening or reloading the page never replays old traffic. With motion paused, a steady gold line marks each worker still waiting for Oracle.
+Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. The turquoise neon pulses slowly and steadily, busy or not. Everything a worker is seen to exchange with Oracle becomes a trail of light: gold from the worker up to the cloud, cyan on a lower path back. That covers recognized reads and driver calls, Oracle Vector Agent’s work on a tool output, and saves of activity when reports are on. A reply appears only after a confirmed success. A failure, lost connection or missing result sends none, and opening or reloading the page never replays old traffic. With motion paused, a steady gold line marks each worker still waiting for Oracle.
 
 [![Oracle room at midnight](assets/oracle.png)](https://github.com/jasperan/omp-agent-sim/releases/download/media/oracle.mp4)
 
@@ -118,7 +118,7 @@ Through the amber doorway on the right, a red O marks **Oracle AI Database** in 
 
 The demo shows container reads, driver calls and Oracle Vector Agent at work, all illustrative. Calls that one worker makes at the same moment share a trail. Select a worker to see which connection a call used. The cloud is a visual destination, not a claim about where the database is hosted. No SQL, rows or credentials are displayed.
 
-**Oracle detection is on by default.** The watcher recognizes visible inline reads through Python `oracledb`, SQL*Plus and SQLcl. It doesn’t poll your database, inspect other processes or infer traffic just because a client is installed or a container is running. SQL hidden in an external script isn’t visible without instrumentation. `node --test integration/oracle.mjs` checks the installed Python driver and both SQL*Plus paths with a local `oracle-agent-db` container, `FREEPDB1` and a valid internal `ORACLE_PWD`.
+**Oracle detection is on by default.** The watcher recognizes visible inline reads through Python `oracledb`, SQL*Plus and SQLcl. It doesn’t poll your database, inspect other processes or infer traffic just because a client is installed or a container is running. SQL hidden in an external script isn’t visible without instrumentation. `node --test integration/oracle.mjs` checks the installed Python driver and both SQL*Plus paths with a local `oracle-agent-db` container, `FREEPDB1` and a valid internal `ORACLE_PWD`. `node --test integration/save-trails.mjs` saves activity to a temporary store in that database and watches the trails in Chrome.
 
 ### Optional Oracle Vector Agent plugin
 

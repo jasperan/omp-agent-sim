@@ -10,15 +10,15 @@ import { once } from 'node:events';
 
 export const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export async function openOffice({ limit = 60_000 } = {}) {
+export async function openOffice({ limit = 60_000, settings } = {}) {
   const temp = mkdtempSync(join(tmpdir(), 'after-hours-scenes-'));
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const { port } = probe.address();
   probe.close();
   const env = { ...process.env, OMP_AGENT_SIM_PORT: port, OMP_SESSIONS_DIR: join(temp, 'empty'),
-    AFTER_HOURS_CONTROL: '0', AFTER_HOURS_REPORTS: '0', AFTER_HOURS_RUNTIMES: '', AFTER_HOURS_DATA: join(temp, 'data') };
-  mkdirSync(env.OMP_SESSIONS_DIR);
+    AFTER_HOURS_CONTROL: '0', AFTER_HOURS_REPORTS: '0', AFTER_HOURS_RUNTIMES: '', AFTER_HOURS_DATA: join(temp, 'data'), ...settings };
+  mkdirSync(env.OMP_SESSIONS_DIR, { recursive: true });
   const app = spawn(process.execPath, [new URL('../server.mjs', import.meta.url).pathname], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   const chrome = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--disable-gpu', '--no-first-run',
     '--no-default-browser-check', `--user-data-dir=${temp}/chrome`, '--remote-debugging-pipe', 'about:blank'],
@@ -83,6 +83,8 @@ export async function openOffice({ limit = 60_000 } = {}) {
   }
   return {
     call, evaluate, errors, close,
+    server: app.pid,
+    origin: `http://127.0.0.1:${port}/`,
     size: (width, height, deviceScaleFactor = 1) =>
       call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false }),
     visit: query => call('Page.navigate', { url: `http://127.0.0.1:${port}/?demo&${query}` }),

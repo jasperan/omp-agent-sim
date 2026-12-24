@@ -116,7 +116,7 @@ test('only local opt-in keeps metadata across restarts, including actions record
   assert.equal(page.rows.length, 50);
   assert.equal((await report(idFor(lead))).status, 404);
   const before = (await snapshot(false)).workers.find(w => w.id === idFor(agent));
-  assert.equal(before.savedAt, page.lastAt);
+  assert.ok(before.savedAt >= page.lastAt && before.savedAt <= Date.now(), 'the time Oracle confirmed it');
   assert.equal(before.oracle, undefined);
   appendFileSync(agent, log({ role: 'assistant', stopReason: 'stop', content: [] }));
   let shared;
@@ -128,7 +128,7 @@ test('only local opt-in keeps metadata across restarts, including actions record
   const done = shared.workers.find(w => w.id === idFor(agent));
   assert.equal(done.state, 'finished');
   assert.equal(done.oracle, undefined);
-  assert.equal(done.savedAt, page.lastAt);
+  assert.equal(done.savedAt, before.savedAt);
   assert.equal(shared.workers.find(w => w.id === idFor(lead)).savedAt, undefined);
   await launch(true);
   assert.equal(JSON.parse(execFileSync(python, ['-I', reportWorker, '--store', store], {

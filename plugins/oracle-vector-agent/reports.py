@@ -1,6 +1,6 @@
 """Per-agent activity reports in Oracle Agent Memory, over JSON lines on stdin and stdout.
 
-{seq, op: 'append', rows}       -> {seq, ok: true, result: {stored, duplicates, rejected}}
+{seq, op: 'append', rows}       -> {seq, ok: true, result: {stored, duplicates, rejected, agents}}
 {seq, op: 'report', id, offset} -> {seq, ok: true, result: one page and the agent's totals}
 {seq, op: 'savings', session}   -> {seq, ok: true, result: {saved, toolInput, originals} or null}
 {seq, op: 'purge'}              -> {seq, ok: true, result: {purged}}
@@ -167,7 +167,9 @@ class Reports:
             group = list(group)
             for start in range(0, len(group), BATCH):
                 stored += self.add(agent, group[start:start + BATCH])
-        return {'stored': stored, 'duplicates': len(valid) - stored, 'rejected': len(rows) - len(valid)}
+        # Oracle holds every valid row now, whether this call or an earlier one stored it.
+        return {'stored': stored, 'duplicates': len(valid) - stored, 'rejected': len(rows) - len(valid),
+                'agents': sorted({row['id'] for row in valid})}
 
     def add(self, agent, rows):
         from oracleagentmemory.apis import Message, TimeToLiveAnchor

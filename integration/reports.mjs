@@ -57,14 +57,14 @@ test('reports survive a restart, ignore repeats, page newest first and expire', 
     outputSource: secret, command: secret };
 
   assert.deepEqual(await worker.ask('append', { rows: [...rows, rows[0], odd, { ...rows[0], key: secret },
-    { ...rows[0], key: key(), at: now - 91 * day }] }), { stored: 61, duplicates: 1, rejected: 2 });
+    { ...rows[0], key: key(), at: now - 91 * day }] }), { stored: 61, duplicates: 1, rejected: 2, agents: [id, other].sort() });
   for (const line of ['nonsense', '[]', '{"seq":1}', `{"seq":1,"op":"report","id":"' or 1=1 --"}`,
     `{"seq":1,"op":"report","id":"${id}","offset":-1}`])
     assert.equal((await worker.send(line)).ok, false, line);
 
   await worker.stop();
   worker = start();
-  assert.deepEqual(await worker.ask('append', { rows }), { stored: 0, duplicates: 60, rejected: 0 });
+  assert.deepEqual(await worker.ask('append', { rows }), { stored: 0, duplicates: 60, rejected: 0, agents: [id] });
   const totals = { id, total: 60, failed: 6, input: 59_000, output: 0, elapsedMs: 1180,
     firstAt: now - 59_000, lastAt: now, retentionDays: 90 };
   assert.deepEqual(await worker.ask('report', { id, offset: 0 }), { ...totals, rows: rows.slice(0, 50) });

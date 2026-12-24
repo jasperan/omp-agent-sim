@@ -80,9 +80,9 @@ const countResult = createCounter(receipt => {
 
 // When Oracle last confirmed a save of each worker's activity. A page sends a light for
 // every later time it sees, and none for the one it opened with.
-function stored(rows) {
+function stored(ids) {
   const at = Date.now();
-  for (const { id } of rows) writes.set(id, at);
+  for (const id of ids) writes.set(id, at);
   publish();
 }
 function publish() {

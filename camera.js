@@ -5,7 +5,7 @@ import { fixtureAt } from './fixtures.js';
 import { drawCity } from './city.js';
 import { lighting } from './atmosphere.js';
 import { createSignage, createTrails } from './signage.js';
-import { databaseSigns, drawTrails, neonPulse, trails as oracleTrails } from './server-room.js';
+import { drawTrails, trails as oracleTrails } from './server-room.js';
 import { desks } from './campus.js';
 
 const closest = 205;
@@ -482,7 +482,6 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     // Test against this frame, not the agent that was under the last mousemove.
     const hover = pointer && !drag && characterAt(pointer)?.id;
     const placed = signs.draw(room.actors, { W, H, s, px, X, Y, body, options, hover, focus, reserved: words?.box });
-    if (options.database) databaseSigns(ctx, options.database, { X, Y, W, H, px, pulse: neonPulse(time, still) }, placed);
     options.clouds?.(ctx, room.actors, body, X, Y, px, time, placed);
     words?.paint();
     dirty = false;

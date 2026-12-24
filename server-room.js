@@ -1,5 +1,4 @@
 import { box, slab, stripe, disc } from './workbench.js';
-import { displayFont } from './typeface.js';
 
 import { floorWidth, project } from './campus.js';
 
@@ -198,7 +197,7 @@ export function createTraffic() {
   }
   return (workers, now, reset = false) => {
     const next = new Map(), stored = new Map(), waiting = new Set();
-    let active = 0, calls = 0;
+    let active = 0;
     flights = reset ? [] : flights.filter((f) => now - f.start < flightTime);
     for (const worker of workers) {
       if (worker.state === 'offline' || worker.absent) continue;
@@ -209,7 +208,6 @@ export function createTraffic() {
         if (op.phase === 'running') {
           active++;
           waiting.add(id);
-          if (!isRead(op)) calls++;
         }
         if (reset || previous.get(key) === op.phase || op.at > now || now - op.at > fresh) continue;
         // A call can start and end between two looks, whatever came of it.
@@ -230,7 +228,7 @@ export function createTraffic() {
     previous = next;
     saves = stored;
     looked = now;
-    return { active, calls, flights, waiting };
+    return { active, flights, waiting };
   };
 }
 
@@ -349,36 +347,6 @@ export function drawTrails(g, found, { x, y, s, px }, seconds = 0) {
     if (still) continue;
     bloom(at(0), (12 + 30 * t) * unit, color, 0.5 * ease(1 - t / 0.35));
     if (t > 0.6) bloom(at(1), (14 + 50 * (t - 0.6)) * unit, color, 0.7 * Math.sin(Math.PI * (t - 0.6) / 0.4));
-  }
-  g.restore();
-}
-
-// The sign's lettering belongs to the display, so even the wide view gets full-resolution type.
-export function databaseSigns(g, { active, calls }, { X, Y, W, H, px, pulse = 1 }, placed) {
-  const unit = Math.max(1, Math.round(px)), pad = Math.round(4 * px);
-  g.save();
-  g.textAlign = 'center';
-  g.textBaseline = 'alphabetic';
-  function plate(x, y, w, h, color) {
-    box(g, x + unit, y, w - 2 * unit, h, ink);
-    box(g, x, y + unit, w, h - 2 * unit, ink);
-    box(g, x + pad, y + h - unit, w - 2 * pad, unit, color);
-    placed.push({ x, y, w, h });
-  }
-  const x = X(cx), y = Y(base + 14);
-  if (x >= 0 && x < W && y >= 0 && y < H) {
-    const status = active ? `${active} ${calls ? 'CALL' : 'READ'}${active > 1 ? 'S' : ''}` : 'IDLE';
-    g.save();
-    g.font = displayFont(15 * px);
-    const w = Math.ceil(g.measureText(status).width) + 4 * pad, h = Math.round(23 * px);
-    const left = Math.max(0, Math.min(W - w, x - (w >> 1)));
-    const top = Math.min(H - h, y);
-    plate(left, top, w, h, neon);
-    g.fillStyle = neon;
-    g.shadowColor = '#41faff80';
-    g.shadowBlur = (3 + 12 * (pulse - 1)) * px;
-    g.fillText(status, left + (w >> 1), top + Math.round(16 * px));
-    g.restore();
   }
   g.restore();
 }
