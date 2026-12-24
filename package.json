@@ -1,0 +1,16 @@
+{
+  "name": "omp-agent-sim",
+  "version": "1.0.0",
+  "description": "After Hours — a shared pixel-art office for live OMP agents and subagents",
+  "author": "jasperan",
+  "repository": "github:jasperan/omp-agent-sim",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "keywords": ["omp-package", "omp-extension", "pixel-art", "agents"],
+  "omp": { "extensions": ["./after-hours-extension.mjs"] },
+  "files": ["/*.mjs", "/*.js", "/*.css", "/index.html"],
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

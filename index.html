@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#161324" />
+  <title>After Hours · OMP</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="office.css" />
+  <link rel="stylesheet" href="inspector.css" />
+  <main id="office">
+    <header>
+      <canvas id="wordmark" width="90" height="12" role="img" aria-label="After Hours"></canvas>
+      <output id="source" data-mode="offline">CONNECTING</output>
+      <nav class="tuck" aria-label="Office controls">
+        <button id="overview" aria-label="Fit the office" title="Fit the office">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path fill-rule="evenodd" d="m1 8 8-5 8 5v2l-8 5-8-5zm3 1 5 3 5-3-5-3z" />
+          </svg>
+        </button>
+        <button id="out" aria-label="Zoom out" title="Zoom out">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 8h12v2H3z" /></svg>
+        </button>
+        <button id="in" aria-label="Zoom in" title="Zoom in">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M8 3h2v5h5v2h-5v5H8v-5H3V8h5z" /></svg>
+        </button>
+        <button id="crew" aria-label="Crew" title="Crew" aria-expanded="false" aria-controls="inspector">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M4 3h4v4H4zM2 9h8v6H2zM11 5h3v3h-3zM12 10h4v5h-4z" />
+          </svg>
+        </button>
+        <details id="more">
+          <summary aria-label="Office settings" title="Office settings">
+            <svg viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M2 4h7v2H2zM11 2h2v6h-2zM13 4h3v2h-3zM2 12h2v2H2zM5 10h2v6H5zM7 12h9v2H7z" />
+            </svg>
+          </summary>
+          <div id="menu">
+            <label
+              >Weather
+              <select id="weather">
+                <option value="auto">Changes on its own</option>
+                <option value="clear">Clear</option>
+                <option value="morning">Morning sun</option>
+                <option value="rain">Rain</option>
+                <option value="storm">Storm</option>
+                <option value="snow">Snow</option>
+              </select>
+            </label>
+            <button id="labels">Show names</button>
+            <button id="motion">Pause motion</button>
+            <button id="mode">Play demo</button>
+          </div>
+        </details>
+        <button id="full" aria-label="Full screen" title="Full screen">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M1 1h6v2H3v4H1zM11 1h6v6h-2V3h-4zM1 11h2v4h4v2H1zM15 11h2v6h-6v-2h4z" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <section id="stage" aria-label="Office">
+      <div id="startup" role="status">
+        <strong>Opening After Hours…</strong>
+        <p>If the office doesn’t appear, allow JavaScript and reload the full private link.</p>
+      </div>
+      <div id="frame">
+        <canvas
+          id="room"
+          width="512"
+          height="288"
+          tabindex="0"
+          role="application"
+          aria-label="Shared pixel art office"
+          aria-describedby="keys"
+        ></canvas>
+      </div>
+      <div id="inspector" hidden></div>
+    </section>
+    <footer>
+      <div id="detail"></div>
+      <span id="fresh"></span>
+      <span id="stats"></span>
+    </footer>
+    <p id="keys" class="unseen">
+      Left and right arrows choose an agent, Enter opens their details. Plus and minus zoom, zero fits the office.
+    </p>
+    <p id="announce" class="unseen" aria-live="polite"></p>
+  </main>
+  <script type="module" src="office.js"></script>
+</html>

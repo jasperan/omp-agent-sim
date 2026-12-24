@@ -1,0 +1,8 @@
+node_modules/
+*.zip
+*.tgz
+.env
+.env.*
+*.log
+.omp/
+.DS_Store

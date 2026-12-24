@@ -1,0 +1,254 @@
+// A scripted evening in the same shape as the live feed. It repeats every
+// `loop` seconds and opens at `opening`, when the desks are busy.
+const loop = 160,
+  opening = 24,
+  departure = 14;
+const states = {
+  read: 'reading',
+  grep: 'searching',
+  find: 'searching',
+  web_search: 'searching',
+  edit: 'editing',
+  write: 'editing',
+  bash: 'running',
+  test: 'checking',
+  lsp: 'checking',
+  todo: 'planning',
+  task: 'delegating',
+  wait: 'waiting',
+  ask: 'blocked',
+};
+// `test` is a bash call that the watcher would recognize as a test run.
+const step = (at, seconds, tool, intent, outcome = tool === 'test' ? 'tests-passed' : 'ok') => ({
+  at,
+  end: at + seconds,
+  tool: tool === 'test' ? 'bash' : tool,
+  intent,
+  outcome,
+  state: states[tool],
+});
+
+const lead = (project, steps, extra) => ({
+  id: `demo-${project}`,
+  name: project,
+  parent: null,
+  project,
+  role: 'lead',
+  steps,
+  ...extra,
+});
+const child = (project, name, role, arrives, leaves, steps) => ({
+  id: `demo-${project}-${name}`,
+  name,
+  parent: `demo-${project}`,
+  project,
+  role,
+  arrives,
+  leaves,
+  steps,
+});
+
+const cast = [
+  lead('night-mail', [
+    step(2, 4, 'todo', 'Planning the delivery routes'),
+    step(8, 5, 'read', 'Reading the route table'),
+    step(15, 3, 'task', 'Handing out the first routes'),
+    step(27, 3, 'task', 'Bringing in more help'),
+    step(42, 3, 'task', 'Opening a second desk'),
+    step(48, 62, 'wait', 'Waiting for the crew'),
+    step(113, 6, 'read', 'Reading the returned work'),
+    step(121, 9, 'edit', 'Joining the routes'),
+    step(132, 8, 'test', 'Running the full test suite'),
+    step(143, 6, 'write', 'Writing the handover'),
+  ]),
+  child('night-mail', 'MapRoutes', 'scout', 17, 38, [
+    step(19, 5, 'find', 'Finding route handlers'),
+    step(25, 4, 'grep', 'Tracing the callers'),
+    step(30, 6, 'read', 'Reading the dispatcher'),
+  ]),
+  child('night-mail', 'TypeCheck', 'coder', 18, 70, [
+    step(20, 6, 'read', 'Reading shared types'),
+    step(28, 7, 'lsp', 'Checking references'),
+    step(37, 10, 'edit', 'Tightening the types'),
+    step(49, 6, 'bash', 'Building the package', 'failed'),
+    step(58, 5, 'edit', 'Fixing the import'),
+    step(64, 4, 'bash', 'Building the package'),
+  ]),
+  child('night-mail', 'PaperTrail', 'agent', 29, 84, [
+    step(31, 8, 'web_search', 'Looking up postal codes'),
+    step(41, 9, 'read', 'Reading the old notes'),
+    step(53, 14, 'write', 'Drafting the guide'),
+    step(70, 10, 'edit', 'Trimming the guide'),
+  ]),
+  child('night-mail', 'Review', 'reviewer', 30, 112, [
+    step(33, 9, 'read', 'Reviewing the dispatcher'),
+    step(45, 8, 'grep', 'Looking for missed cases'),
+    step(56, 12, 'read', 'Reviewing the type changes'),
+    step(72, 9, 'lsp', 'Checking diagnostics'),
+    step(86, 20, 'read', 'Reviewing the guide'),
+  ]),
+  child('night-mail', 'RunTests', 'coder', 31, 96, [
+    step(34, 8, 'edit', 'Adding route tests'),
+    step(44, 7, 'test', 'Running route tests', 'failed'),
+    step(55, 9, 'edit', 'Fixing the time zone'),
+    step(67, 8, 'test', 'Running route tests'),
+    step(80, 11, 'edit', 'Covering empty mailbags'),
+  ]),
+  // These two join the group on the floor.
+  child('night-mail', 'StampBook', 'coder', 44, 78, [
+    step(46, 6, 'read', 'Reading the stamp schema'),
+    step(54, 10, 'edit', 'Adding stamp validation'),
+    step(67, 7, 'test', 'Running stamp tests'),
+  ]),
+  child('night-mail', 'LastPost', 'agent', 45, 104, [
+    step(48, 7, 'find', 'Finding the slow query'),
+    step(58, 12, 'bash', 'Timing the night run'),
+    step(73, 10, 'edit', 'Caching the lookup'),
+    step(86, 12, 'bash', 'Timing the night run again'),
+  ]),
+
+  lead('field-notes', [
+    step(4, 6, 'read', 'Reading the field journal'),
+    step(12, 3, 'task', 'Splitting up the journal'),
+    step(22, 36, 'ask', 'Choosing a date format'),
+    step(60, 8, 'edit', 'Applying the chosen format'),
+    step(70, 30, 'wait', 'Waiting for the importer'),
+    step(102, 6, 'read', 'Reading the importer'),
+    step(110, 3, 'task', 'Asking for a proofread'),
+    step(115, 31, 'wait', 'Waiting for the proofread'),
+    step(149, 6, 'todo', 'Planning the next chapter'),
+  ]),
+  child('field-notes', 'MapReader', 'scout', 14, 44, [
+    step(16, 7, 'find', 'Finding map references'),
+    step(25, 6, 'grep', 'Matching place names'),
+    step(33, 8, 'read', 'Reading the map index'),
+  ]),
+  child('field-notes', 'InkWell', 'coder', 15, 98, [
+    step(17, 8, 'read', 'Reading the importer'),
+    step(27, 9, 'edit', 'Parsing the entries'),
+    step(38, 5, 'bash', 'Importing a sample', 'failed'),
+    step(47, 14, 'edit', 'Handling torn pages'),
+    step(64, 6, 'bash', 'Importing a sample'),
+    step(74, 8, 'edit', 'Adding importer tests'),
+    step(85, 8, 'test', 'Running importer tests'),
+  ]),
+  child('field-notes', 'Proofread', 'reviewer', 112, 144, [
+    step(114, 10, 'read', 'Reviewing the importer'),
+    step(127, 6, 'lsp', 'Checking diagnostics'),
+    step(135, 6, 'grep', 'Looking for stray dates'),
+  ]),
+
+  lead('tide-tables', [
+    step(3, 7, 'read', 'Reading the tide model'),
+    step(13, 9, 'edit', 'Smoothing the curve'),
+    step(25, 8, 'bash', 'Plotting a week', 'failed'),
+    step(37, 8, 'read', 'Reading the plot code'),
+    step(48, 12, 'edit', 'Fixing the axis'),
+    step(63, 7, 'bash', 'Plotting a week'),
+    step(74, 9, 'web_search', 'Looking up harbor records'),
+    step(87, 13, 'edit', 'Adding the harbor offsets'),
+    step(103, 9, 'test', 'Running the tide tests'),
+    step(117, 8, 'todo', 'Planning the moon phases'),
+    step(129, 8, 'grep', 'Finding phase helpers'),
+    step(141, 12, 'edit', 'Adding the moon phases'),
+  ]),
+
+  // Nothing new for several minutes, so this one wanders now and then.
+  lead(
+    'paper-lantern',
+    [
+      step(-460, 8, 'read', 'Reading the lantern sketches'),
+      step(-445, 12, 'edit', 'Folding the frame'),
+      step(-425, 9, 'test', 'Running the fold tests'),
+    ],
+    { quiet: true },
+  ),
+];
+
+// What the trophy shelves held before tonight.
+const history = {
+  'night-mail': {
+    completed: 46,
+    passed: 31,
+    peak: 7,
+    visits: {
+      'night-mail': 12,
+      MapRoutes: 9,
+      TypeCheck: 7,
+      PaperTrail: 4,
+      Review: 11,
+      RunTests: 8,
+      StampBook: 2,
+      LastPost: 1,
+    },
+  },
+  'field-notes': {
+    completed: 17,
+    passed: 9,
+    peak: 3,
+    visits: { 'field-notes': 6, MapReader: 4, InkWell: 5, Proofread: 3 },
+  },
+  'tide-tables': { completed: 5, passed: 6, peak: 0, visits: { 'tide-tables': 5 } },
+  'paper-lantern': { completed: 3, passed: 2, peak: 0, visits: { 'paper-lantern': 3 } },
+};
+
+function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
+  const night = Math.floor(clock / loop),
+    time = clock % loop;
+  if (arrives !== undefined && (time < arrives || time >= leaves + departure)) return;
+  const events = [],
+    stamp = (seconds) => origin + seconds * 1000;
+  let state = 'thinking',
+    at = stamp(night * loop + (arrives ?? 0)),
+    tool = '',
+    intent = '';
+  // Leads stay all night, so their recent history reaches into the last loop.
+  const first = quiet ? 0 : arrives === undefined ? night - 1 : night,
+    last = quiet ? 0 : night;
+  for (let n = first; n <= last; n++)
+    for (const s of steps) {
+      const start = n * loop + s.at,
+        end = n * loop + s.end;
+      if (start > clock) break;
+      const call = { state: s.state, tool: s.tool, intent: s.intent };
+      at = stamp(start);
+      ({ state, tool, intent } = call);
+      events.push({ at, ...call, outcome: s.state === 'blocked' ? 'input' : 'start' });
+      if (end > clock) break;
+      at = stamp(end);
+      events.push({ at, ...call, outcome: s.outcome });
+      if (s.outcome === 'failed') state = 'error';
+      else {
+        state = 'thinking';
+        tool = intent = '';
+      }
+    }
+  if (time >= leaves) {
+    state = 'finished';
+    at = stamp(night * loop + leaves);
+    tool = intent = '';
+    events.push({ at, state, tool, intent, outcome: 'finished' });
+  }
+  return { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
+}
+
+// Keep nowMs - seconds*1000 constant between calls, so events keep their times.
+export function showcase(seconds, nowMs = Date.now()) {
+  const clock = opening + seconds,
+    origin = Math.round(nowMs - seconds * 1000) - opening * 1000;
+  const times = (at) => Math.floor((clock - at) / loop) + 1;
+  const workers = [],
+    memory = structuredClone(history);
+  for (const member of cast) {
+    const worker = portray(member, clock, origin);
+    if (worker) workers.push(worker);
+    if (member.quiet) continue;
+    const stats = memory[member.project];
+    if (member.arrives !== undefined) {
+      stats.completed += times(member.leaves);
+      stats.visits[member.name] += times(member.arrives);
+    }
+    for (const s of member.steps) if (s.outcome === 'tests-passed') stats.passed += times(s.end);
+  }
+  return { workers, memory, connectedIds: [], available: true };
+}

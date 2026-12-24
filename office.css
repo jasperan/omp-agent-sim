@@ -1,0 +1,383 @@
+:root {
+  color-scheme: dark;
+  accent-color: #ffc071;
+  background: #161324;
+  color: #f8deb4;
+  font:
+    15px ui-monospace,
+    'Cascadia Mono',
+    monospace;
+  --ink: #161324;
+  --raised: #231b34;
+  --hover: #33293e;
+  --muted: #bca2a7;
+  --cream: #ffe0a6;
+  --gold: #ffc071;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-height: 100dvh;
+}
+main {
+  min-width: 0;
+  width: min(100%, calc((100dvh - 112px) * 16 / 9), 1920px);
+  background: var(--ink);
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+main > header,
+main > footer,
+nav,
+button,
+#more > summary,
+#source {
+  display: flex;
+  align-items: center;
+}
+main > header,
+main > footer {
+  min-height: 54px;
+  padding: 0 12px;
+  gap: 18px;
+  transition: opacity 0.6s;
+}
+nav {
+  gap: 4px;
+  margin-left: auto;
+}
+canvas {
+  image-rendering: pixelated;
+  display: block;
+}
+#wordmark {
+  width: 180px;
+  height: 24px;
+  flex: none;
+}
+
+button,
+#more > summary,
+select {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+  min-height: 36px;
+}
+button,
+#more > summary {
+  justify-content: center;
+  min-width: 36px;
+  padding: 6px;
+  list-style: none;
+}
+#more > summary::-webkit-details-marker {
+  display: none;
+}
+button:hover,
+#more > summary:hover,
+select:hover,
+[aria-pressed='true'],
+[aria-expanded='true'],
+#more[open] > summary {
+  background: var(--hover);
+  color: var(--cream);
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+button:disabled {
+  opacity: 0.33;
+  cursor: default;
+  background: none;
+}
+svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+option {
+  background: var(--raised);
+  color: #f8deb4;
+}
+
+#source {
+  gap: 8px;
+  font-weight: bold;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #8cdcb8;
+  white-space: nowrap;
+}
+#source::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+}
+#source:not([data-mode='live']) {
+  color: var(--gold);
+}
+
+#more {
+  position: relative;
+}
+#menu {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: calc(100% + 4px);
+  width: 264px;
+  padding: 6px;
+  background: var(--raised);
+  border-radius: 4px;
+  box-shadow: 0 10px 28px #0d0a1799;
+  font-size: 14px;
+}
+#menu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  color: var(--muted);
+}
+#menu select {
+  flex: 1;
+  min-width: 0;
+  color: #f8deb4;
+}
+#menu button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 6px 10px;
+}
+
+#startup {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 1rem;
+  background: var(--ink);
+  z-index: 1;
+}
+#stage {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: 100%;
+  aspect-ratio: 16/9;
+  min-height: 0;
+  overflow: hidden;
+}
+#stage:has(#inspector:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 26%, 380px);
+}
+#frame {
+  place-self: center;
+  width: 100%;
+  aspect-ratio: 16/9;
+}
+#room {
+  width: 100%;
+  height: 100%;
+}
+#room:focus-visible {
+  outline-offset: -3px;
+}
+#inspector {
+  min-width: 0;
+  min-height: 0;
+}
+
+main > footer {
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+strong {
+  color: var(--cream);
+  font-weight: 500;
+}
+#detail {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#fresh {
+  margin-left: -8px;
+  font-variant-numeric: tabular-nums;
+}
+#stats {
+  margin-left: auto;
+}
+
+/* Left alone, the controls tuck away and only the office and its status remain. */
+.tuck {
+  transition: opacity 0.6s;
+}
+.idle .tuck:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+.idle #room {
+  cursor: none !important;
+}
+
+main:fullscreen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+}
+main:fullscreen #stage {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+main:fullscreen #frame {
+  width: min(100%, 177.7778vh);
+}
+main:fullscreen > :is(header, footer) {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+}
+main:fullscreen > header {
+  top: 0;
+  background: linear-gradient(#161324e6, #16132400);
+}
+main:fullscreen > footer {
+  bottom: 0;
+  background: linear-gradient(#16132400, #161324e6);
+}
+main:fullscreen #inspector {
+  padding-block: 54px;
+}
+.idle main:fullscreen > :is(header, footer):not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* On phones and upright screens the office takes all the room the bars leave. */
+@media (max-width: 860px), (orientation: portrait) {
+  main {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+  }
+  main > :is(header, footer) {
+    flex: none;
+  }
+  #stage,
+  main:fullscreen #stage {
+    flex: 1 1 0;
+    height: auto;
+    aspect-ratio: auto;
+  }
+  /* 16:9 where it fits, otherwise the whole stage. */
+  #frame,
+  main:fullscreen #frame {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    height: 100%;
+  }
+  main:fullscreen:has(#inspector:not([hidden])) > :is(header, footer) {
+    position: static;
+    background: none;
+  }
+  main:fullscreen #inspector {
+    padding-block: 0;
+  }
+}
+@media (orientation: portrait) {
+  #stage:has(#inspector:not([hidden])) {
+    grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
+  }
+}
+@media (max-width: 860px) {
+  main > header,
+  main > footer {
+    padding: 0 8px;
+    gap: 10px;
+  }
+  #wordmark {
+    width: 120px;
+    height: 16px;
+  }
+  #source {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  nav {
+    gap: 0;
+  }
+  main > footer {
+    flex-wrap: wrap;
+    font-size: 12px;
+    padding-block: 6px;
+    row-gap: 0;
+  }
+  #detail {
+    flex: 1 1 60%;
+  }
+  #fresh {
+    margin: 0;
+  }
+  #stats {
+    margin: 0;
+  }
+}
+@media (max-width: 480px) {
+  main > header {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: 8px 0;
+  }
+  #source {
+    margin-left: auto;
+  }
+  nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  button,
+  #more > summary,
+  select {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  main > header,
+  main > footer,
+  .tuck {
+    transition: none;
+  }
+}

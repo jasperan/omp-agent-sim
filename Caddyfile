@@ -1,0 +1,38 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+# Tailscale Funnel terminates HTTPS. Keep both local listeners on loopback.
+:14320 {
+	bind 127.0.0.1
+	header {
+		Referrer-Policy no-referrer
+		Cache-Control no-store
+		X-Robots-Tag "noindex, nofollow"
+	}
+
+	@missing expression `!{env.OFFICE_KEY}.matches('^[a-f0-9]{48}$')`
+	@entry path /open/{$OFFICE_KEY}
+	@viewer {
+		method GET
+		path /open/{$OFFICE_KEY}/*
+		not path /open/{$OFFICE_KEY}/steer*
+	}
+	route {
+		respond @missing "Viewer not configured." 503
+		redir @entry /open/{$OFFICE_KEY}/ 302
+		handle @viewer {
+			uri strip_prefix /open/{$OFFICE_KEY}
+			reverse_proxy 127.0.0.1:4317 {
+				header_up Host 127.0.0.1:4317
+				header_up -Cookie
+				header_up -Referer
+				flush_interval -1
+			}
+		}
+		respond / "After Hours is private. Open the full link, including /open/ and the access key." 200
+		respond "This link does not grant access. Open the full private After Hours link." 403
+	}
+}

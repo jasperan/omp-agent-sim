@@ -1,0 +1,143 @@
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { resolve, extname } from 'node:path';
+import { watchOffice } from './watcher.mjs';
+import { createMemory } from './memory.mjs';
+import { createRelay } from './relay.mjs';
+
+const port = Number(process.env.OMP_AGENT_SIM_PORT || process.env.PORT || 4317);
+const managed = process.argv.includes('--managed');
+let lastContact = Date.now();
+const root = resolve(process.env.OMP_SESSIONS_DIR || `${homedir()}/.omp/agent/sessions`);
+const maxText = 4000,
+  maxBody = 32_768;
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const assets = new Map(
+  [
+    'index.html',
+    'office.js',
+    'workers.js',
+    'workbench.js',
+    'studio.js',
+    'camera.js',
+    'world.js',
+    'demo.js',
+    'atmosphere.js',
+    'inspector.js',
+    'office.css',
+    'inspector.css',
+  ].map((file) => ['/' + file, { type: types[extname(file)], data: readFileSync(new URL(file, import.meta.url)) }]),
+);
+assets.set('/', assets.get('/index.html'));
+
+const clients = new Set();
+let office = { available: false, workers: [] },
+  memory = {},
+  snapshot;
+// Steering is off unless asked for; without it no session is ever contacted.
+const relay =
+  process.env.AFTER_HOURS_CONTROL === '1' && process.platform !== 'win32' ? createRelay(publish) : undefined;
+
+function publish() {
+  const { available, workers } = office;
+  const next = `data: ${JSON.stringify({ available, workers, memory, connectedIds: relay?.ids() ?? [] })}\n\n`;
+  if (next === snapshot) return;
+  snapshot = next;
+  for (const client of clients) update(client);
+}
+// A slow client skips to the newest snapshot once it has caught up.
+function update(client) {
+  client.behind = client.writableNeedDrain;
+  if (!client.behind) client.write(snapshot);
+}
+function startWatcher() {
+  const remember = createMemory(root, (next) => {
+    memory = next;
+    publish();
+  });
+  watchOffice(root, (json) => {
+    office = JSON.parse(json);
+    memory = remember(office.workers);
+    publish();
+  });
+}
+// A named event, so the page can tell a quiet office from a dead connection.
+// It carries this machine's clock because the browser may run on another one.
+const tick = () => `event: tick\ndata: ${Date.now()}\n\n`;
+setInterval(() => {
+  for (const client of clients) if (!client.writableNeedDrain) client.write(tick());
+  if (managed && clients.size === 0 && Date.now() - lastContact > 90000) process.exit(0);
+}, 15000);
+
+async function steer(req, res) {
+  const reply = (status, error, pending) =>
+    res
+      .writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+      .end(JSON.stringify(status !== 200 ? { ok: false, error } : pending ? { ok: true, pending } : { ok: true }));
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return reply(405, 'Use POST.');
+  }
+  if (req.headers.origin !== `http://${req.headers.host}` || req.headers['x-after-hours'] !== '1')
+    return reply(403, 'Messages can only be sent from the office page.');
+  if (!relay) return reply(403, 'This office is read-only. Restart it with AFTER_HOURS_CONTROL=1 to send messages.');
+  if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'])) return reply(415, 'Send JSON.');
+  if (!(Number(req.headers['content-length']) <= maxBody)) return reply(413, 'The message is too long.');
+  let id, text, mode;
+  try {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    ({ id, text, mode } = JSON.parse(Buffer.concat(chunks).toString()));
+  } catch {
+    return reply(400, 'The message could not be read.');
+  }
+  if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) return reply(400, 'Unknown session.');
+  if (mode !== 'steer' && mode !== 'followUp') return reply(400, 'Unknown delivery mode.');
+  if (typeof text !== 'string' || !text.trim()) return reply(400, 'Write a message first.');
+  if (text.length > maxText) return reply(413, `Keep messages under ${maxText} characters.`);
+  const { status, error, pending } = await relay.send({ id, text, mode });
+  reply(status, error, pending);
+}
+
+createServer((req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
+  );
+  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host)) return res.writeHead(403).end();
+  const path = req.url.split('?')[0];
+  if (path === '/steer') return steer(req, res);
+  if (req.method !== 'GET') return res.writeHead(403).end();
+  if (path === '/health') {
+    lastContact = Date.now();
+    return res.writeHead(204, { 'X-OMP-Agent-Sim': '1' }).end();
+  }
+  if (path === '/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
+    res.on('drain', () => {
+      if (res.behind) update(res);
+    });
+    res.on('close', () => {
+      clients.delete(res);
+      lastContact = Date.now();
+    });
+    res.write(tick());
+    clients.add(res);
+    update(res);
+    return;
+  }
+  const asset = assets.get(path);
+  if (!asset) return res.writeHead(404).end();
+  res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' }).end(asset.data);
+}).listen(port, '127.0.0.1', () => {
+  if (managed) process.stdout.end('ready');
+  else {
+    console.log(`After Hours · http://127.0.0.1:${port}`);
+    if (relay) console.log('Steering enabled for opted-in sessions');
+  }
+  startWatcher();
+});
