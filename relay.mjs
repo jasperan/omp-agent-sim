@@ -8,11 +8,13 @@ import { join, resolve } from 'node:path';
 // can enter. HOME locates it because XDG paths can differ between terminals.
 const folder = join(homedir(), '.cache', 'after-hours');
 const socketName = /^([0-9a-f]{16})\.(\d+)\.[0-9a-f]{8}\.sock$/;
-const maxLine = 65_536;
+const maxLine = 65_536,
+  maxReply = 4 << 20; // Recorded diffs are far longer than any message.
 const validFor = 5000;
 const unknown = 'The session did not confirm. The message may or may not have arrived.';
 const unconfirmed = 'The session did not confirm. A new session may or may not have started.';
-const outdated = 'This session runs an older After Hours extension. Restart it first. Nothing was started.';
+const unswitched = 'The session did not confirm. The terminal may or may not have switched.';
+const unread = 'The session did not answer.';
 
 // Must match the worker IDs in watcher.mjs.
 export const sessionId = (file) => createHash('sha256').update(resolve(file)).digest('hex').slice(0, 16);
@@ -23,18 +25,19 @@ function privateFolder() {
   if (!stat.isDirectory() || stat.uid !== process.getuid()) throw new Error(`${folder} must be a folder you own`);
   if (stat.mode & 0o077) chmodSync(folder, 0o700);
 }
-function readLine(socket, handle) {
+function readLine(socket, handle, limit = maxLine) {
   let text = '',
     done = false;
   socket.setEncoding('utf8');
   socket.on('data', (chunk) => {
     if (done) return;
+    const seen = text.length;
     text += chunk;
-    const end = text.indexOf('\n');
+    const end = text.indexOf('\n', seen);
     if (end >= 0) {
       done = true;
       handle(text.slice(0, end));
-    } else if (text.length > maxLine) socket.destroy();
+    } else if (text.length > limit) socket.destroy();
   });
 }
 function running(pid) {
@@ -112,7 +115,7 @@ export function createRelay(onChange) {
     }
   }
   scan();
-  setInterval(scan, 1000);
+  setInterval(scan, 1000).unref();
   // Resolves to { status, reply } or { status, error }.
   function ask(id, message, unknown, nothing) {
     const names = [...doors].filter(([, door]) => door.open && door.id === id).map(([name]) => name);
@@ -136,17 +139,32 @@ export function createRelay(onChange) {
         sent = true;
         link.write(JSON.stringify({ ...message, until: Date.now() + validFor }) + '\n');
       });
-      readLine(link, (line) => {
-        try {
-          const reply = JSON.parse(line);
-          finish({ status: reply.ok === true ? 200 : 502, error: reply.error, reply });
-        } catch {
-          finish(lost);
-        }
-      });
+      readLine(
+        link,
+        (line) => {
+          try {
+            const reply = JSON.parse(line);
+            finish({ status: reply.ok === true ? 200 : 502, error: reply.error, reply });
+          } catch {
+            finish(lost);
+          }
+        },
+        maxReply,
+      );
       link.on('error', () => {});
       link.on('close', () => finish(sent ? lost : { status: 404, error: `This session just left. ${nothing}` }));
     });
+  }
+  // Without an id field, a session with an older extension refuses this
+  // instead of taking it for a message. Its answer lacks the action's marker.
+  async function act(name, id, unknown, nothing) {
+    const answer = await ask(id, { [name]: id }, unknown, nothing);
+    if (answer.reply && answer.reply[name] !== true)
+      return {
+        status: 502,
+        error: `This session runs an older After Hours extension. Restart it first. ${nothing}`,
+      };
+    return answer;
   }
   return {
     ids: () => [...new Set([...doors.values()].filter((door) => door.open).map((door) => door.id))].sort(),
@@ -154,12 +172,11 @@ export function createRelay(onChange) {
       const { status, error, reply } = await ask(id, { id, text, mode }, unknown, 'Nothing was sent.');
       return { status, error, pending: reply?.pending === true };
     },
-    // Without an id field, a session with an older extension refuses this
-    // instead of taking it for a message. Its answer lacks the launch marker.
     async launch(id) {
-      const { status, error, reply } = await ask(id, { launch: id }, unconfirmed, 'Nothing was started.');
-      if (reply && reply.launch !== true) return { status: 502, error: outdated };
+      const { status, error, reply } = await act('launch', id, unconfirmed, 'Nothing was started.');
       return { status, error, session: reply?.session };
     },
+    terminal: (id) => act('terminal', id, unswitched, 'Nothing was opened.'),
+    changes: (id) => act('changes', id, unread, 'Nothing was read.'),
   };
 }

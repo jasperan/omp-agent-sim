@@ -21,13 +21,14 @@ function context(canvas) {
   const paint = { addColorStop() {} };
   const own = {
     drawImage: (image, ...box) => (canvas.placed = box),
+    fillText: (text) => canvas.text.push(text),
     measureText: (text) => ({ width: text.length * 7 }),
     getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
   };
   return new Proxy(own, { get: (target, key) => (key in target ? target[key] : () => paint) });
 }
 function createCanvas() {
-  const canvas = { width: 0, height: 0, style: {} };
+  const canvas = { width: 0, height: 0, style: {}, text: [] };
   const ctx = context(canvas);
   canvas.getContext = () => ctx;
   return canvas;
@@ -81,6 +82,15 @@ function office(t, actors) {
       });
     },
     cue: (workers, initial) => camera.cue(workers, epoch, initial),
+    text(options = {}) {
+      canvas.text.length = 0;
+      this.play(options);
+      return canvas.text;
+    },
+    point(x, y, pointerType = 'mouse') {
+      if (x == null) return heard.pointerleave();
+      heard.pointermove({ pointerType, clientX: x - left, clientY: y });
+    },
     click(x, y) {
       const e = { button: 0, pointerId: 1, pointerType: 'mouse', clientX: x - left, clientY: y };
       heard.pointerdown({ ...e, type: 'pointerdown' });
@@ -88,10 +98,35 @@ function office(t, actors) {
     },
   };
 }
-const actor = (id, seat, walk = null) => ({ id, seat, walk, nickname: id, state: 'reading', action: '', events: [] });
+const actor = (id, seat, walk = null) => ({
+  id, seat, walk, nickname: id, look: 2, seed: 97, personality: 0, decor: 2, state: 'reading', action: '', events: [],
+});
 const worker = (events = []) => ({ id: 'a', parent: null, state: 'reading', at: epoch, events });
 const call = { at: epoch, state: 'reading', tool: 'read', intent: '', outcome: 'start' };
 const handout = { at: epoch, state: 'delegating', tool: 'task', intent: '', outcome: 'start' };
+
+test('nameplates follow only the frontmost body, not selection, a desk, a touch or an old pointer hit', t => {
+  const [x, y] = seatAt(1);
+  const a = actor('Willow', 1), b = actor('Spruce', 3);
+  b.approval = true;
+  const o = office(t, [a, b]);
+  const names = () => o.text({ selected: a.id }).filter(x => x === a.id || x === b.id);
+  assert.deepEqual(names(), []);
+  o.point(x, y - 10, 'touch');
+  assert.deepEqual(names(), []);
+  o.point(x, y - 10);
+  assert.deepEqual(names(), [a.id]);
+  b.walk = { x, y: y + 12, moving: true };
+  assert.deepEqual(names(), [b.id]);
+  b.walk.x += 120;
+  assert.deepEqual(names(), [a.id]);
+  o.point(x + 40, y - 20);
+  assert.deepEqual(names(), []);
+  o.point(b.walk.x, y - 10);
+  assert.deepEqual(names(), [b.id]);
+  o.point(null);
+  assert.deepEqual(names(), []);
+});
 
 test('the aquarium never moves, even with following on', (t) => {
   const o = office(t, [actor('a', 1)]);

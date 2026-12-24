@@ -3,6 +3,7 @@ import { confirmsStart, oracleOutcome, oracleRead } from './oracle.mjs';
 import { confirmsEdit } from './postmarks.mjs';
 import { modelProvider } from './provider.mjs';
 import { checklist, testReport } from './records.mjs';
+import { shellOutcome, shellWork } from './shell.mjs';
 
 // Turn OMP session records into visible activity without retaining raw calls.
 const kinds = {
@@ -35,6 +36,7 @@ const roles = {
 };
 // Injected messages that wake an idle agent. Other notices accompany a turn.
 const wakes = new Set(['async-result', 'async-notify', 'launch-completion', 'irc:incoming', 'collab-prompt']);
+const searches = new Set(['grep', 'glob', 'find', 'ast_grep']);
 const keep = 12;
 const keepFailures = 64;
 const keepReads = 4;
@@ -127,6 +129,14 @@ function isTest(name, args) {
     command.length < 2000 && !/[\n;&|<>`$()#\\]/.test(command) && testCommand.test(command) && !notARun.test(command)
   );
 }
+// A model's own ID: without the provider path, the effort it was asked for, or
+// anything that is not plainly a name.
+const effort = /:(?:off|none|auto|minimal|low|medium|med|high|xhigh|max)$/;
+function modelId(model) {
+  const id = model.slice(model.lastIndexOf('/') + 1).replace(effort, '');
+  return /^[A-Za-z\d][\w.:+-]{0,63}$/.test(id) ? id : null;
+}
+const measured = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
 const blocks = (content) => (Array.isArray(content) ? content.filter((c) => c && typeof c === 'object') : []);
 const texts = (content) =>
   blocks(content)
@@ -151,6 +161,18 @@ function commandKey(name, args) {
   const command = JSON.stringify([args.command.trim(), args.cwd, args.env]);
   return createHash('sha256').update(command).digest('base64');
 }
+// Agents that a result says were started as background jobs.
+function startedAgents({ async, progress } = {}) {
+  if (async?.type !== 'task') return [];
+  const ids = async.jobIds?.length ? async.jobIds : blocks(progress).map(({ id }) => id);
+  return ids.filter((id) => typeof id === 'string');
+}
+// Whether a confirmed change made only new files, by the record's own account.
+function createdOnly(tool, details) {
+  const results = tool === 'bash' ? blocks(details?.changes).map(({ inner }) => inner) : [details];
+  const files = results.flatMap((result) => (Array.isArray(result?.perFileResults) ? blocks(result.perFileResults) : [result]));
+  return files.length > 0 && files.every((file) => file?.op === 'create');
+}
 // OMP reports a task before its agents finish, or with their results.
 const spawned = (details) =>
   ['running', 'completed'].includes(details?.async?.state) ||
@@ -171,13 +193,17 @@ export class Signals {
   tool = '';
   intent = '';
   role = 'agent';
-  provider = null; // Whose model is in use; the model's name is never retained.
+  provider = null; // Whose model is in use
+  model = null; // Its ID, for this computer only
+  partial = false; // The records before a certain point were skipped.
   events = [];
   anchored = false; // An assistant turn fixes which calls are outstanding.
   #calls = new Map(); // toolCallId -> call awaiting its result
   #jobs = new Map(); // toolCallId -> call moved to the background
   #settled = new Set(); // Jobs that ended before their call reported the move
-  #approvals = new Map(); // toolCallId awaiting permission -> the call that contains it
+  #approvals = new Map(); // toolCallId awaiting permission -> { owner, at }, owner being the call that contains it
+  #usage; // Tokens reported so far
+  #metered; // The model that used them
   #failures = new Set(); // Keys of commands that failed and have not succeeded since
   #reads = []; // Oracle reads whose outcome was recorded
   #selected; // When the model was last switched, once any model is known
@@ -213,13 +239,19 @@ export class Signals {
     } else if (record.type === 'model_change') {
       this.#select(record.model, at);
     } else if (record.type === 'compaction') {
-      this.#log('ok', at, undefined, 'thinking', 'compact');
+      this.#log('ok', at, undefined, 'thinking', 'compact').artifact = 'compact';
+    } else if (record.type === 'usage') {
+      this.#spend(record);
+    } else if (record.type === 'review') {
+      // Another runtime recorded that a code review delivered its findings.
+      this.#log('ok', at, undefined, 'checking').artifact = 'review';
     } else if (record.type === 'custom_message') {
+      if (record.customType === 'async-result') this.#settle(record.details?.jobs);
       if (this.#idle && wakes.has(record.customType)) this.#wake(at);
     } else if (record.type !== 'custom') return;
     else if (record.customType === 'tool_execution_start') this.#start(record.data, at);
     else if (record.customType === 'job_result') this.#job(record.data, at);
-    else if (record.customType === 'tool_approval_requested') this.#request(record.data);
+    else if (record.customType === 'tool_approval_requested') this.#request(record.data, at);
     else if (record.customType === 'tool_approval_resolved') this.#resolve(record.data, at);
     else if (record.customType === 'session_exit') this.#exit(at);
   }
@@ -232,21 +264,71 @@ export class Signals {
     if (typeof model !== 'string' || !model) return;
     const slash = model.indexOf('/');
     this.provider = modelProvider(model.slice(0, Math.max(0, slash)), model.slice(slash + 1));
+    this.model = modelId(model);
     this.#selected = at;
   }
   // A reply shows which model answered, unless the model was switched meanwhile.
   // A router names the one it chose, though some report an internal alias.
   #answered({ provider, model, upstreamModel, timestamp }) {
     if (typeof model !== 'string' || !model || timestamp < this.#selected) return;
-    this.provider = modelProvider(provider, modelProvider('', upstreamModel) ? upstreamModel : model);
+    const chosen = modelProvider('', upstreamModel) ? upstreamModel : model;
+    this.provider = modelProvider(provider, chosen);
+    this.model = modelId(chosen);
     this.#selected ??= 0;
+  }
+  // Adds one reply's tokens, or takes a running total that the runtime keeps.
+  #spend({ usage, total }) {
+    const { input, output, cacheRead, cacheWrite } = total ?? usage ?? {};
+    const cached = measured(cacheRead),
+      all = measured(input) + cached + measured(cacheWrite),
+      made = measured(output);
+    if (!all && !made) return;
+    if (this.#metered !== undefined && this.#metered !== this.model) this.#usage.mixed = true;
+    this.#metered = this.model;
+    const sum = (this.#usage ??= { input: 0, output: 0, cached: 0 });
+    sum.input = all + (total ? 0 : sum.input);
+    sum.output = made + (total ? 0 : sum.output);
+    sum.cached = cached + (total ? 0 : sum.cached);
+    sum.whole = !!total;
+  }
+  // Tokens as the runtime reported them: `input` is everything sent, of which
+  // `cached` was read from a cache. `partial` means that earlier replies are
+  // missing, and `mixed` that several models share the total.
+  get usage() {
+    if (!this.#usage) return;
+    const { input, output, cached, whole, mixed } = this.#usage;
+    return { input, output, cached, ...(this.partial && !whole && { partial: true }), ...(mixed && { mixed }) };
+  }
+  // Names of the agents this one is waiting for, as its own records give them.
+  get waits() {
+    if (this.done) return;
+    const names = new Set();
+    for (const { targets } of this.#calls.values()) for (const name of targets ?? []) names.add(name);
+    if (!names.size && this.state === 'waiting')
+      for (const { agents } of this.#jobs.values()) for (const name of agents ?? []) names.add(name);
+    return names.size ? [...names] : undefined;
+  }
+  // Agents may end one by one before the call that started them all does.
+  #settle(jobs) {
+    for (const { type, status, jobId, agentId, id } of blocks(jobs))
+      if (type === 'task' && status !== 'running')
+        for (const { agents } of this.#jobs.values()) agents?.delete(agentId ?? jobId ?? id);
   }
   // Whether the user has yet to permit a call. A request whose call has ended
   // was abandoned, even if no answer was recorded. Questions are not approvals.
   get approval() {
+    return this.#asked !== undefined;
+  }
+  // When the oldest open request was made.
+  get approvalAt() {
+    return this.#asked;
+  }
+  get #asked() {
     const open = (id) => this.#jobs.has(id) || (this.#calls.has(id) && !this.#settled.has(id));
-    for (const [id, owner] of this.#approvals) if (open(id) || open(owner)) return true;
-    return false;
+    let first;
+    for (const [id, { owner, at }] of this.#approvals)
+      if ((open(id) || open(owner)) && !(first <= at)) first = at;
+    return first;
   }
   // Only execution records count. A proposed call may never start. Neither
   // arguments nor raw call IDs belong in the client snapshot.
@@ -344,8 +426,29 @@ export class Signals {
       return 'large-read';
     if (confirmsEdit(call.tool, details, call.target)) return 'edit';
   }
-  #request(data) {
-    if (data?.toolCallId) this.#approvals.set(data.toolCallId, data.parentToolCallId ?? data.toolCallId);
+  // What a finished call accomplished, if its result establishes it. A verified
+  // test run counts whether it passed or not; anything else only if it worked.
+  #artifact(call, { content, details, isError } = {}, outcome, report, cue) {
+    if (report) return 'test';
+    const exit = details?.exitCode ?? details?.trace?.status;
+    if (outcome !== 'ok' || isError || details?.service || (Number.isInteger(exit) && exit !== 0)) return;
+    // Another runtime may itself report what Git did.
+    const { gitOperation: git } = details ?? {};
+    if (git?.pr?.action === 'created') return 'pr';
+    if (git?.push) return 'push';
+    const shell = call.work && shellOutcome(call.work, texts(content).join('\n'), cue === 'commit');
+    if (shell && !['read', 'search', 'network'].includes(shell)) return shell;
+    if (cue === 'commit' && call.tool !== 'bash') return 'commit';
+    if (confirmsEdit(call.tool, details, call.target)) return createdOnly(call.tool, details) ? 'create' : 'edit';
+    if (shell) return shell;
+    if (call.tool === 'web_search' || call.web) return 'research';
+    if (call.tool === 'read') return 'read';
+    if (searches.has(call.tool)) return 'search';
+    // A review agent hands in its findings by yielding.
+    if (call.tool === 'yield' && this.role === 'reviewer' && details?.status === 'success' && !details.type) return 'review';
+  }
+  #request(data, at) {
+    if (data?.toolCallId) this.#approvals.set(data.toolCallId, { owner: data.parentToolCallId ?? data.toolCallId, at });
   }
   // A permitted command starts only now; a refused one never does.
   #resolve(data, at) {
@@ -358,7 +461,7 @@ export class Signals {
   }
   #clear() {
     this.#calls.clear();
-    for (const [id, owner] of this.#approvals)
+    for (const [id, { owner }] of this.#approvals)
       if (!this.#jobs.has(id) && !this.#jobs.has(owner)) this.#approvals.delete(id);
   }
   #end(state, at) {
@@ -386,7 +489,8 @@ export class Signals {
     if (shown) this.#show(shown.state, at, shown);
     return !!shown;
   }
-  #call(name, intent, args) {
+  // `targets` names the agents a call waits for, where a runtime records them.
+  #call(name, intent, args, targets) {
     const test = isTest(name, args);
     // Writing to an internal address sends a message or controls a job.
     const edits = name !== 'write' || !/^(?:agent|proc|mcp):/.test(args?.path);
@@ -400,6 +504,10 @@ export class Signals {
       key: commandKey(name, args),
       proof: commitProof(name, args),
       target: name === 'write' ? args?.path : undefined,
+      work: name === 'bash' && !args?.name ? shellWork(args?.command) : undefined,
+      web: name === 'read' && /^https?:\/\//i.test(args?.path),
+      targets,
+      agents: undefined, // Those a background task has not finished with
       started: 0,
       state: test ? 'checking' : edits && Object.hasOwn(kinds, name) ? kinds[name] : 'working',
     };
@@ -409,7 +517,10 @@ export class Signals {
     const { stopReason, content } = message;
     this.anchored = true;
     this.#answered(message);
-    this.#calls.clear();
+    this.#spend(message);
+    // Another runtime may log one reply in parts, which repeat its open calls.
+    const open = this.#calls;
+    this.#calls = new Map();
     this.#closed = this.#yielded = false;
     if (stopReason === 'aborted') {
       this.#closed = true;
@@ -422,7 +533,8 @@ export class Signals {
       return this.#log('failed', at);
     }
     for (const c of blocks(content))
-      if (c.type === 'toolCall' && c.id) this.#calls.set(c.id, this.#call(c.name, c.intent, c.arguments));
+      if (c.type === 'toolCall' && c.id)
+        this.#calls.set(c.id, open.get(c.id) ?? this.#call(c.name, c.intent, c.arguments, c.targets));
     this.#idle = false;
     if (this.#busy(at)) return;
     if (stopReason === 'length') return this.#end('stopped', at);
@@ -458,8 +570,11 @@ export class Signals {
         call.read.seconds = details.timeoutSeconds;
         this.#timeRead(call.read, call.read.since);
       }
+      call.agents = new Set(startedAgents(details));
+      call.targets = undefined;
       if (!this.#settled.delete(toolCallId)) this.#jobs.set(toolCallId, call);
     } else {
+      if (call.tool === 'wait') this.#settle(details?.jobs);
       this.#endRead(toolCallId, call, message, at);
       const cancelled = ['aborted', 'cancelled'].includes(details?.status) || details?.async?.state === 'cancelled';
       if (call.tool === 'todo' && message.isError === false && !cancelled && !isError)
@@ -475,7 +590,10 @@ export class Signals {
             : message.isError === false || details?.exitCode === 0 || details?.status === 'success'
               ? 'ok'
               : 'unknown';
-      this.#log(outcome, at, call, call.state, cancelled ? undefined : this.#cue(call, message, outcome, report));
+      const cue = cancelled ? undefined : this.#cue(call, message, outcome, report);
+      const artifact = this.#artifact(call, message, outcome, report, cue);
+      const event = this.#log(outcome, at, call, call.state, cue);
+      if (artifact) event.artifact = artifact;
     }
     if (!isError && this.role === 'agent' && call.tool === 'edit') this.role = 'coder';
     if (this.#closed) return;
@@ -501,7 +619,10 @@ export class Signals {
     const state = data?.result?.details?.async?.state;
     const outcome =
       state === 'cancelled' ? 'unknown' : failed(data?.result) ? 'failed' : state === 'completed' ? 'ok' : 'unknown';
-    this.#log(outcome, at, call, call.state, state === 'cancelled' ? undefined : this.#cue(call, data?.result, outcome));
+    const cue = state === 'cancelled' ? undefined : this.#cue(call, data?.result, outcome);
+    const event = this.#log(outcome, at, call, call.state, cue);
+    // An independent job that is known to have ended well is itself a result.
+    if (outcome === 'ok') event.artifact = this.#artifact(call, data.result, outcome, undefined, cue) ?? 'job';
     if (!this.#idle || this.state !== 'waiting') return;
     if (this.#jobs.size) this.#show('waiting', at, [...this.#jobs.values()].at(-1));
     // Other outcomes are delivered to the agent, which wakes it.

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { listenAs, sessionId } from './relay.mjs';
 import { launchSession } from './launch.mjs';
+import { recordedChanges, showTerminal } from './controls.mjs';
 import { registerGeneration } from './generation.mjs';
 
 // Main sessions share one listener. The OS arbitrates simultaneous launches;
@@ -79,26 +80,44 @@ function registerRelay(pi) {
   let context, file, door, timer, launching;
   const sessionFile = () => context.sessionManager.getSessionFile();
 
-  // The office names a session; the folder and the command are decided here.
-  async function launch(id, until) {
-    const refuse = (error) => ({ ok: false, error });
-    const now = sessionFile();
-    if (!now || sessionId(now) !== id) return refuse('That session is no longer open here. Nothing was started.');
+  const refuse = (error) => ({ ok: false, error });
+  async function launch() {
     if (context.agent.kind !== 'main') return refuse('Only a main session can open another one.');
-    if (!(Date.now() <= until)) return refuse('The request expired. Nothing was started.');
     if (launching) return refuse('A new session is already starting.');
     launching = true;
     try {
       return await launchSession(context.cwd);
-    } catch (error) {
-      pi.logger.warn(`After Hours: ${error.message}`);
-      return refuse('The new session could not be started.');
     } finally {
       launching = false;
     }
   }
-  async function deliver({ id, text, mode, until, launch: from }) {
-    if (from !== undefined) return { ...(await launch(from, until)), launch: true };
+  // A subagent runs inside its lead's process, and so in its lead's terminal.
+  const terminal = async () => ({ ...(await showTerminal()), shared: context.agent.kind !== 'main' });
+  const changes = () => ({ ok: true, ...recordedChanges(context.sessionManager.getEntries(), context.cwd) });
+
+  // The office only names a session. Folders, files, panes and commands are
+  // decided here, by the session itself.
+  const actions = {
+    launch: { run: launch, nothing: 'Nothing was started.', failed: 'The new session could not be started.' },
+    terminal: { run: terminal, nothing: 'Nothing was opened.', failed: 'The terminal could not be opened.' },
+    changes: { run: changes, nothing: 'Nothing was read.', failed: 'The recorded changes could not be read.' },
+  };
+  async function act({ run, nothing, failed }, id, until) {
+    const now = sessionFile();
+    if (!now || sessionId(now) !== id) return refuse(`That session is no longer open here. ${nothing}`);
+    if (!(Date.now() <= until)) return refuse(`The request expired. ${nothing}`);
+    try {
+      return await run();
+    } catch (error) {
+      pi.logger.warn(`After Hours: ${error.message}`);
+      return refuse(failed);
+    }
+  }
+  async function deliver(message) {
+    const { id, text, mode, until } = message;
+    for (const name in actions)
+      if (message[name] !== undefined)
+        return { ...(await act(actions[name], message[name], until)), [name]: true };
     const now = sessionFile();
     if (!now || sessionId(now) !== id)
       return { ok: false, error: 'That session is no longer open here. Nothing was sent.' };

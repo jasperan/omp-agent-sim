@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../world.js';
-import { createBreaks } from '../breaks.js';
+import { chillSpot } from '../chill.js';
 
 const now = 1_800_000_000_000;
 const worker = (id, name, extra) => ({
@@ -68,6 +68,8 @@ test('a chosen desk is taken once its user rests, without pushing them out of th
   assert.equal(actor(world, 'a').seat, seat);
   assert.notEqual(actor(world, 'b').seat, seat);
   world.sync([b], {}, now);
+  // They get up before their desk is taken.
+  assert.equal(actor(world, 'a', 3_600).seat, seat);
   assert.notEqual(actor(world, 'b', 4_900).seat, seat);
   assert.equal(actor(world, 'b', 5_000).seat, seat);
   assert.notEqual(actor(world, 'a', 5_000).seat, seat);
@@ -119,15 +121,19 @@ test('a customized regular is not forgotten among hundreds of visitors', () => {
   assert.deepEqual(open(worker('b', 'Ada')).profile('b'), chosen);
 });
 
-test('a favorite gets half of the breaks and the others still get a turn', () => {
-  const { choose } = createBreaks();
-  for (const pastime of ['arcade', 'nap', 'coffee', 'book']) {
-    const p = { actor: { state: 'quiet', pastime }, hash: 0, outings: 0, outing: { at: 0, by: 0 } };
-    // No train is due.
-    const kinds = Array.from({ length: 12 }, () => choose(p, 0, 30, [], () => 4).kind);
-    assert.equal(kinds.filter((kind) => kind === pastime).length, 6, pastime);
-    assert.ok(kinds.includes('arcade') && kinds.includes('nap'), String(kinds));
-  }
+test('a new favorite is taken up at once, or not at all when none is free', () => {
+  storage();
+  const crew = Array.from({ length: 6 }, (_, i) => worker(`w${i}`, `Rest ${i}`, { state: 'quiet' })),
+    world = open(...crew);
+  // There are four beds.
+  for (const { id } of crew) world.customize(id, { pastime: 'nap' }, now);
+  const kinds = () => crew.map(({ id }) => chillSpot(actor(world, id, 20_000).chill).kind);
+  assert.equal(kinds().filter((kind) => kind === 'nap').length, 4);
+  assert.equal(new Set(crew.map(({ id }) => actor(world, id, 20_000).chill)).size, 6);
+  world.customize('w0', { pastime: 'book' }, now + 20_000);
+  assert.equal(actor(world, 'w0', 22_000).walk.moving, true);
+  const there = actor(world, 'w0', 40_000);
+  assert.deepEqual([there.action, there.walk.moving], ['book', false]);
 });
 
 // Runs last: what storage refuses is kept for as long as this module is loaded.

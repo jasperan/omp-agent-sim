@@ -216,12 +216,14 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
         end = n * loop + s.end;
       if (start > clock) break;
       const call = { state: s.state, tool: s.tool, intent: s.intent };
+      if (s.state === 'checking' && s.tool === 'bash') call.artifact = 'test';
+      if (s.tool === 'write') call.artifact = 'create';
       at = stamp(start);
       ({ state, tool, intent } = call);
       events.push({ at, ...call, outcome: s.state === 'blocked' ? 'input' : 'start' });
       if (end > clock) break;
       at = stamp(end);
-      events.push({ at, ...call, outcome: s.outcome });
+      events.push({ at, ...call, outcome: s.outcome, tokens: 4 + (s.end * 131 + s.intent.length) % 791 });
       if (s.outcome === 'failed') state = 'error';
       else {
         state = 'thinking';
@@ -236,7 +238,7 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
   }
   const worker = { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
   // Props in the scripted story use only steps already reached in this loop.
-  if (state === 'blocked') worker.openTools = [{ tool, at, intent }];
+  if (tool && state !== 'error') worker.openTools = [{ tool, at, intent }];
   const run = events.findLast((e) => e.state === 'checking' && e.tool === 'bash' && e.outcome !== 'start');
   if (run) worker.report = { at: run.at, outcome: run.outcome === 'tests-passed' ? 'passed' : 'failed' };
   const plan = events.findLast((e) => e.tool === 'todo' && e.outcome === 'ok');
@@ -257,7 +259,7 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
 }
 
 // Keep nowMs - seconds*1000 constant between calls, so events keep their times.
-export function showcase(seconds, nowMs = Date.now()) {
+export function showcase(seconds, nowMs = Date.now(), scenario) {
   const clock = opening + seconds,
     origin = Math.round(nowMs - seconds * 1000) - opening * 1000;
   const times = (at) => Math.floor((clock - at) / loop) + 1;
@@ -273,6 +275,67 @@ export function showcase(seconds, nowMs = Date.now()) {
       stats.visits[member.name] += times(member.arrives);
     }
     for (const s of member.steps) if (s.outcome === 'tests-passed') stats.passed += times(s.end);
+  }
+  if (scenario === 'crowd' || scenario === 'sleep' || scenario === 'changeover') {
+    workers.length = 0;
+    for (let i = 0; i < (scenario === 'sleep' ? 8 : 50); i++) {
+      const project = ['glasshouse', 'highline', 'port', 'park', 'north'][Math.floor(i / 10)];
+      const name = i % 10 === 0 ? project : `Station ${i}`;
+      const who = i % 10 === 0 ? lead(project, []) : child(project, name, 'coder', 0, loop, []);
+      const activity = ['read', 'edit', 'web_search', 'test', 'grep'][i % 5];
+      const off = opening + 5 + Math.floor(i / 2), resume = off + 48;
+      if (scenario === 'changeover') {
+        who.steps = [step(0, off, activity, 'Preparing the release'), step(resume, loop - resume, activity, 'Verifying the release')];
+      } else if (scenario === 'crowd') who.steps = [step(0, loop, activity, 'Working on the release')];
+      const worker = portray(who, clock, origin);
+      if (scenario === 'sleep') Object.assign(worker, { state: 'quiet', at: origin - 200000 });
+      if (scenario === 'changeover' && clock % loop >= off && clock % loop < resume) worker.state = 'quiet';
+      if (scenario === 'crowd' && i % 17 === 0) Object.assign(worker, { approval: true, approvalAt: worker.at });
+      workers.push(worker);
+    }
+  }
+  if (scenario === 'incident' || scenario === 'server') {
+    const tools = ['container', 'test', 'cloud', 'network', 'commit', 'push', 'pr', 'deploy', 'review', 'job'];
+    for (const [i, artifact] of tools.entries()) {
+      const who = child('night-mail', `Dispatch${i}`, 'coder', 0, loop, []);
+      const start = Math.floor(clock / 20) * 20 - i % 4;
+      const at = n => origin + (start + n) * 1000;
+      const events = [];
+      const record = (n, kind, outcome) => {
+        if (at(n) > nowMs) return;
+        const event = { at: at(n), artifact: kind, outcome, tool: 'bash', state: kind === 'test' ? 'checking' : 'running' };
+        if (outcome !== 'start') event.tokens = 24 + i * 17 + n;
+        events.push(event);
+      };
+      record(0, 'test', 'start');
+      record(2, 'test', 'failed');
+      record(7, 'test', 'start');
+      record(11, 'test', 'tests-passed');
+      record(13, artifact, 'start');
+      record(16, artifact, artifact === 'test' ? 'tests-passed' : 'ok');
+      const last = events.at(-1), running = last.outcome === 'start';
+      const w = { id: who.id, project: who.project, name: who.name, parent: who.parent, role: who.role,
+        at: last.at, state: running ? last.state : last.outcome === 'failed' ? 'error' : 'thinking', events };
+      if (running) {
+        w.tool = 'bash';
+        w.openTools = [{ tool: 'bash', at: last.at }];
+        if (i === 0) Object.assign(w, { approval: true, approvalAt: last.at });
+      }
+      const result = events.findLast(e => e.artifact === 'test' && e.outcome !== 'start');
+      if (result) w.report = { at: result.at, outcome: result.outcome === 'failed' ? 'failed' : 'passed' };
+      if (scenario === 'server') {
+        const since = Math.floor((clock + i) / 8) * 8 - i;
+        const done = clock - since >= 5;
+        w.oracle = [{ id: `${i}-${since}`, path: i % 2 ? 'network' : 'container', phase: done ? 'success' : 'running',
+          startedAt: origin + since * 1000, at: origin + (since + (done ? 5 : 0)) * 1000 }];
+      }
+      workers.push(w);
+    }
+  }
+  for (const [i, w] of workers.entries()) {
+    w.model = ['opus', 'gpt', 'gemini'][i % 3];
+    w.provider = ['anthropic', 'openai', 'google'][i % 3];
+    if (w.state === 'waiting') w.waitingFor = workers.filter(t => t.parent === w.id && t.state !== 'finished').map(t => t.id);
   }
   return { workers, memory, connectedIds: [], available: true };
 }

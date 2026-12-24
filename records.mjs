@@ -33,6 +33,13 @@ function items(phases, done, total) {
 // OMP's checklist is a count of items, not a time estimate. Labels come only
 // from the structured record, and only when it agrees with the printed count.
 export function checklist(content, at, details) {
+  // Another runtime's plan, as { content, status } rows without a printed count.
+  if (Array.isArray(details?.plan)) {
+    const total = details.plan.length,
+      done = details.plan.filter((task) => task?.status === 'completed').length;
+    const list = items([{ tasks: details.plan }], done, total);
+    return list && { done, total, at, items: list };
+  }
   for (const text of texts(content)) {
     const match = /^Overall: (\d{1,8})\/(\d{1,8}) done, (\d{1,8}) open\.?$/m.exec(text);
     if (!match) continue;

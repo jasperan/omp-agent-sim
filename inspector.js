@@ -2,6 +2,8 @@ import { wardrobe } from './wardrobe.js';
 import { providerIcon } from './badges.js';
 import { createDispatch } from './dispatch.js';
 import { resultLabel } from './activity.js';
+import { button, elapsed, h, isLong, kinds, mark, queue, reconcile, setText } from './attention.js';
+import { createPortrait, matches, recentFiles, timeline } from './crew-file.js';
 
 const states = {
   reading: 'Reading',
@@ -22,17 +24,9 @@ const states = {
   offline: 'Offline',
 };
 const inactive = new Set(['finished', 'stopped', 'quiet', 'offline']);
-const urgent = (w) => w.state === 'blocked' || w.state === 'error';
+const shortHistory = 5,
+  shownFiles = 6;
 
-function h(tag, className, ...children) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children);
-  return node;
-}
-function setText(node, value) {
-  if (node.textContent !== value) node.textContent = value;
-}
 function ago(at, now) {
   const seconds = Math.max(0, Math.floor((now - at) / 1000));
   if (seconds < 5) return 'now';
@@ -54,11 +48,17 @@ function setTime(node, at, now) {
 }
 const action = (e) => [e.tool, e.intent].filter(Boolean).join(' · ');
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export function createInspector(container, { select, close, customize }) {
+export function createInspector(
+  container,
+  { select, close, customize, follow, terminal, changes, scrapbook, focusProject, replayWorker },
+) {
   let view = { workers: [], memory: {}, connectedIds: [], selected: null, demo: false, online: false };
   let worker,
-    historyKey = '';
+    needs = new Map(), // Worker id -> their open requests.
+    historyKey = '',
+    wholeHistory = false;
   const drafts = new Map();
   const personal = wardrobe(h, customize);
   const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
@@ -73,34 +73,84 @@ export function createInspector(container, { select, close, customize }) {
 
   const title = h('h2');
   title.tabIndex = -1;
-  const closeButton = h('button', 'ah-close', '×');
-  closeButton.type = 'button';
+  const closeButton = button('×', 'ah-close', () => close());
   closeButton.setAttribute('aria-label', 'Close inspector');
-  closeButton.onclick = () => close();
 
-  const status = h('strong', 'ah-status'),
-    statusTime = h('time');
-  const place = h('p', 'ah-muted'),
-    now = h('p', 'ah-now');
-  const resultText = h('span'),
-    resultTime = h('time'),
-    result = h('p', 'ah-result', resultText, ' ', resultTime);
+  // Who this is.
+  const photo = h('canvas', 'ah-portrait'),
+    portrait = createPortrait(photo);
+  photo.setAttribute('role', 'img');
+  const place = h('p', 'ah-place'),
+    model = h('p', 'ah-muted'),
+    status = h('strong', 'ah-status'),
+    statusTime = h('time'),
+    linkState = h('p', 'ah-control');
+  const card = h(
+    'div',
+    'ah-card',
+    photo,
+    h('div', '', place, model, h('p', 'ah-state', status, ' ', statusTime), linkState),
+  );
+
+  // What can be done from here.
+  const act = (text, run) => button(text, '', () => run(worker.id));
+  const followButton = act('Follow', follow),
+    terminalButton = act('Terminal', terminal),
+    taskButton = button('Task', '', () => {
+      taskDesk.scrollIntoView({ block: 'nearest' });
+      (form.hidden ? setup.firstElementChild : message).focus();
+    }),
+    changesButton = act('Changes', changes),
+    replayButton = button('Replay', '', () => replayWorker(leadOf(worker).id)),
+    scrapbookButton = act('Scrapbook', scrapbook);
+  const actions = h(
+    'div',
+    'ah-tools',
+    followButton,
+    terminalButton,
+    taskButton,
+    changesButton,
+    replayButton,
+    scrapbookButton,
+  );
+  actions.setAttribute('role', 'group');
+  actions.setAttribute('aria-label', 'Agent actions');
+
+  // What they need and do.
+  const needRows = h('ol', 'ah-needs'),
+    needHelp = h('p', 'ah-muted'),
+    need = h('div', 'ah-need', needRows, needHelp);
+  const now = h('p', 'ah-now'),
+    tools = h('ol', 'ah-history ah-open'),
+    longHelp = h('p', 'ah-muted', 'Elapsed time only. A long call is not necessarily stuck.');
   const count = h('strong'),
     reported = h('time'),
     meter = h('meter');
   meter.setAttribute('aria-label', 'Completed checklist items');
-  const checklist = h('div', 'ah-checklist', h('span', '', 'Last checklist · ', count), reported, meter);
+  const checklist = h('div', 'ah-checklist', h('span', '', 'Checklist · ', count), reported, meter);
   checklist.title = 'Items OMP reported done, not an estimate of remaining work';
-  const tools = h('ol', 'ah-history ah-open');
-  const toolCount = h('h3');
-  const running = h('div', '', toolCount, tools);
-  let previousTools;
-  const parentLinks = h('span', 'ah-links'),
-    parentLine = h('p', 'ah-relation', 'Reports to ', parentLinks);
-  const childLinks = h('span', 'ah-links'),
-    childLine = h('p', 'ah-relation', 'Team ', childLinks);
-  const history = h('ol', 'ah-history'),
-    historyEmpty = h('p', 'ah-muted', 'No recorded actions yet.');
+
+  // Who and what they are connected to.
+  function relation(text) {
+    const links = h('span', 'ah-links');
+    return { links, line: h('p', 'ah-relation', h('span', '', text), links) };
+  }
+  const parent = relation('Reports to'),
+    team = relation('Team'),
+    awaited = relation('Waiting for'),
+    friends = relation('Often works with');
+  awaited.line.title = 'Recorded by the session, not assumed from who reports to whom';
+  const files = h('ol', 'ah-files'),
+    filesHelp = h('p', 'ah-muted'),
+    filesBox = h('div', '', h('h3', '', 'Recent files'), files, filesHelp);
+  const strip = h('ol', 'ah-strip');
+  strip.setAttribute('aria-hidden', 'true');
+  const history = h('ol', 'ah-history ah-timeline'),
+    historyEmpty = h('p', 'ah-muted', 'No recorded actions yet.'),
+    moreHistory = button('', 'ah-more', () => {
+      wholeHistory = !wholeHistory;
+      paintHistory();
+    });
 
   const message = h('textarea');
   message.rows = 3;
@@ -126,6 +176,7 @@ export function createInspector(container, { select, close, customize }) {
   const receipts = h('ol', 'ah-history');
   const access = h('p', 'ah-muted'),
     notice = h('p', 'ah-notice');
+  access.id = 'ah-access';
   notice.setAttribute('role', 'status');
   const setup = h(
     'details',
@@ -141,37 +192,66 @@ export function createInspector(container, { select, close, customize }) {
   );
   const memory = h('p', 'ah-muted');
   const taskDesk = h('div', '', h('h3', '', 'Task desk'), access, form, notice, receipts, setup);
+
+  const facts = h('dl', 'ah-facts'),
+    technical = h('details', 'ah-technical', h('summary', '', 'Technical details'), facts, memory);
+  const fact = new Map();
+  function setFact(name, value) {
+    let row = fact.get(name);
+    if (!row) {
+      row = h('div', '', h('dt', '', name), h('dd'));
+      fact.set(name, row);
+      facts.append(row);
+    }
+    row.hidden = !value;
+    if (value) setText(row.lastChild, value);
+  }
+
   const detail = h(
     'section',
     'ah-detail',
-    h('p', 'ah-state', status, ' ', statusTime),
-    place,
+    card,
+    actions,
+    need,
+    h('h3', '', 'Current activity'),
     now,
-    running,
-    result,
+    tools,
+    longHelp,
     checklist,
-    parentLine,
-    childLine,
-    personal.root,
-    taskDesk,
-    h('h3', '', 'Recent actions'),
+    parent.line,
+    team.line,
+    awaited.line,
+    friends.line,
+    filesBox,
+    h('h3', '', 'Recent activity'),
+    strip,
     history,
+    moreHistory,
     historyEmpty,
-    memory,
+    taskDesk,
+    personal.root,
+    technical,
   );
 
   const crewSummary = h('span', 'ah-muted'),
     crew = h('div', 'ah-crew');
   const crewEmpty = h('p', 'ah-muted');
+  const search = h('input', 'ah-search');
+  search.type = 'search';
+  search.placeholder = 'Name, project, role or model';
+  search.title = 'Search the crew (/)';
+  search.setAttribute('aria-label', 'Search the crew by name, project, role or model');
+  const focusText = h('span'),
+    focusNote = h('p', 'ah-focus', focusText, button('Show everyone', '', () => focusProject(null)));
   const legend = h('p', 'ah-muted ah-legend');
   const body = h(
     'div',
     'ah-body',
     legend,
     detail,
-    h('section', '', h('h3', '', 'Crew ', crewSummary), crew, crewEmpty),
+    h('section', '', h('h3', '', 'Crew ', crewSummary), search, focusNote, crew, crewEmpty),
   );
-  const root = h('aside', 'ah-inspector', h('header', '', title, closeButton), body);
+  const root = h('aside', 'ah-inspector ah-crew-file', h('header', '', title, closeButton), body);
   root.tabIndex = -1;
   root.setAttribute('aria-label', 'Agent inspector');
   container.replaceChildren(root);
@@ -181,28 +261,19 @@ export function createInspector(container, { select, close, customize }) {
     body.scrollTop = 0;
     title.focus({ preventScroll: true });
   }
-  // Reuse and reorder nodes so a snapshot never replaces the focused link.
-  function reconcile(parent, items, create, paint) {
-    const focused = parent.contains(document.activeElement) ? document.activeElement : null;
-    const existing = new Map([...parent.children].map((node) => [node.dataset.key, node]));
-    items.forEach((item, index) => {
-      let node = existing.get(item.id);
-      existing.delete(item.id);
-      if (!node) {
-        node = create(item);
-        node.dataset.key = item.id;
-      }
-      if (parent.children[index] !== node) parent.insertBefore(node, parent.children[index] ?? null);
-      paint(node, item);
-    });
-    for (const node of existing.values()) node.remove();
-    if (focused && document.activeElement !== focused)
-      (focused.isConnected ? focused : title).focus({ preventScroll: true });
+  // Only main sessions have recordings, which include their subagents.
+  function leadOf(w) {
+    const seen = new Set();
+    while (!seen.has(w.id)) {
+      seen.add(w.id);
+      w = view.workers.find((other) => other.id === w.parent) ?? w;
+    }
+    return w;
   }
+
   function link(w) {
-    const node = h('button', 'ah-link', h('span'), h('small'));
-    node.type = 'button';
-    node.onclick = () => go(w.id);
+    const node = button('', 'ah-link', () => go(w.id));
+    node.append(h('span'), h('canvas', 'ah-mark'), h('small'));
     return node;
   }
   function paintName(node, w) {
@@ -220,27 +291,53 @@ export function createInspector(container, { select, close, customize }) {
     node.prepend(image);
   }
   function paintLink(node, w) {
-    paintName(node.firstChild, w);
-    setText(node.lastChild, `${states[w.state] ?? w.state}${dispatch.canSend(w.id) ? ' · linked' : ''}`);
+    const [name, icon, state] = node.children,
+      open = needs.get(w.id) ?? [];
+    paintName(name, w);
+    mark(icon, open[0]?.kind);
+    const what = open.length
+      ? open.map((r) => kinds[r.kind].label).join(' and ') + (open[0].at ? ` · ${elapsed(view.now - open[0].at)}` : '')
+      : (states[w.state] ?? w.state);
+    setText(state, `${what}${dispatch.canSend(w.id) ? ' · linked' : ''}`);
     node.dataset.state = w.state;
+    node.dataset.need = open[0]?.kind ?? '';
     if (w.id === view.selected) node.setAttribute('aria-current', 'true');
     else node.removeAttribute('aria-current');
   }
-  function links(parent, workers) {
-    reconcile(parent, workers, link, paintLink);
+  function paintLinks({ links, line }, workers) {
+    reconcile(links, workers, link, paintLink, title);
+    line.hidden = !workers.length;
   }
 
   function paintCrew() {
+    const query = search.value.trim(),
+      shown = view.workers.filter((w) =>
+        matches(w, query, [states[w.state], ...(needs.get(w.id) ?? []).map((r) => kinds[r.kind].label)].join(' ')),
+      );
     const departments = new Map();
-    for (const w of view.workers) {
+    for (const w of shown) {
       if (!departments.has(w.project)) departments.set(w.project, []);
       departments.get(w.project).push(w);
     }
     reconcile(
       crew,
       [...departments].map(([id, workers]) => ({ id, workers })),
-      ({ id }) => h('div', 'ah-department', h('h4', '', id), h('div', 'ah-links')),
-      (node, { workers }) => {
+      ({ id }) =>
+        h(
+          'div',
+          'ah-department',
+          h(
+            'div',
+            'ah-project',
+            h('h4', '', id),
+            button('Focus', '', () => focusProject(view.project === id ? null : id)),
+          ),
+          h('div', 'ah-links'),
+        ),
+      (node, { id, workers }) => {
+        const toggle = node.firstChild.lastChild;
+        toggle.setAttribute('aria-pressed', view.project === id);
+        toggle.setAttribute('aria-label', `Focus on ${id}`);
         const children = new Map(workers.map((w) => [w.id, []]));
         for (const w of workers) children.get(w.parent)?.push(w);
         const ordered = [],
@@ -253,94 +350,208 @@ export function createInspector(container, { select, close, customize }) {
         }
         for (const w of workers) if (!children.has(w.parent)) add(w, 0);
         if (ordered.length < workers.length) for (const w of workers) add(w, 0);
-        reconcile(node.lastChild, ordered, link, (button, w) => {
-          paintLink(button, w);
-          button.style.setProperty('--level', Math.min(4, w.depth));
-          button.classList.toggle('ah-child', w.depth > 0);
-        });
+        reconcile(
+          node.lastChild,
+          ordered,
+          link,
+          (row, w) => {
+            paintLink(row, w);
+            row.style.setProperty('--level', Math.min(4, w.depth));
+            row.classList.toggle('ah-child', w.depth > 0);
+          },
+          title,
+        );
       },
+      title,
     );
-    const attention = view.workers.filter(urgent).length;
+    const waiting = new Set();
+    for (const [id, open] of needs) if (open.some((r) => !r.settling)) waiting.add(id);
+    // Search results are worth reading out; who is active changes all the time.
+    crewSummary.setAttribute('aria-live', query ? 'polite' : 'off');
     setText(
       crewSummary,
-      attention
-        ? `${attention} need${attention === 1 ? 's' : ''} attention`
-        : `${view.workers.filter((w) => !inactive.has(w.state)).length} active`,
+      query
+        ? `${shown.length} of ${view.workers.length}`
+        : waiting.size
+          ? `${waiting.size} need${waiting.size === 1 ? 's' : ''} you`
+          : `${view.workers.filter((w) => !inactive.has(w.state)).length} active`,
     );
-    crewEmpty.hidden = view.workers.length > 0;
+    focusNote.hidden = !view.project;
+    if (view.project) setText(focusText, `Only ${view.project}`);
+    search.hidden = !view.workers.length;
+    crewEmpty.hidden = shown.length > 0;
     setText(
       crewEmpty,
-      view.demo ? 'Between shifts.' : view.online ? 'No agents here right now.' : 'Waiting for the watcher.',
+      query && view.workers.length
+        ? `Nobody matches “${query}”.`
+        : view.project
+          ? 'Nobody from this project is here.'
+          : view.demo
+            ? 'Between shifts.'
+            : view.online
+              ? 'No agents here right now.'
+              : 'Waiting for the watcher.',
     );
   }
-  function paintOpen(calls) {
-    running.hidden = !calls?.length;
-    if (running.hidden) return;
-    if (calls !== previousTools) {
-      previousTools = calls;
-      setText(toolCount, `Open tools · ${calls.length}`);
-      tools.replaceChildren(
-        ...calls.map((call) => {
-          const time = h('time');
-          setTime(time, call.at, view.now);
-          const timing = h(
-            'small',
-            '',
-            call.background ? 'Background' : 'Foreground',
-            call.at ? ' · started ' : ' · start not recorded',
-            time,
-          );
-          return h('li', '', h('span', 'ah-action', action(call)), timing);
-        }),
-      );
-    }
-    for (const time of tools.querySelectorAll('time[datetime]'))
-      setText(time, ago(Date.parse(time.dateTime), view.now));
+
+  function paintNeeds(open) {
+    need.hidden = !open.length;
+    reconcile(
+      needRows,
+      open,
+      (r) => {
+        const icon = h('canvas', 'ah-mark');
+        mark(icon, r.kind);
+        const row = h('li', '', icon, h('strong', '', kinds[r.kind].text), h('time'), h('span'));
+        row.dataset.need = r.kind;
+        return row;
+      },
+      (row, r) => {
+        setText(row.children[2], r.at ? elapsed(view.now - r.at) : 'Start not recorded');
+        setText(row.lastChild, r.settling ? 'Just failed, may still react' : r.about);
+      },
+      title,
+    );
+    const answerable = open.some((r) => r.kind !== 'failure') && !view.replay && !view.demo;
+    needHelp.hidden = !answerable;
+    setText(
+      needHelp,
+      terminalButton.disabled ? 'Answer in its OMP session.' : 'Answer in its OMP session. Terminal takes you there.',
+    );
+  }
+  function paintOpen(calls = []) {
+    tools.hidden = !calls.length;
+    const seen = new Map();
+    let long = false;
+    const rows = calls.map((call) => {
+      // Two calls of a tool can start in the same millisecond.
+      const id = `${call.tool}:${call.at ?? ''}:${call.background}`,
+        n = seen.get(id) ?? 0;
+      seen.set(id, n + 1);
+      return { ...call, key: `${id}:${n}` };
+    });
+    reconcile(
+      tools,
+      rows,
+      () => h('li', '', h('span', 'ah-action'), h('small')),
+      (row, call) => {
+        setText(row.firstChild, action(call));
+        const slow = isLong(call, view.now) && !worker.approval;
+        long ||= slow;
+        row.classList.toggle('ah-long', slow);
+        const time = call.at ? `Open for ${elapsed(view.now - call.at)}` : 'Start not recorded';
+        setText(row.lastChild, call.background ? `${time} · in the background` : time);
+      },
+      title,
+    );
+    longHelp.hidden = !long;
+  }
+  function paintFiles() {
+    const all = recentFiles(worker.edits);
+    filesBox.hidden = !all.length;
+    if (filesBox.hidden) return;
+    reconcile(
+      files,
+      all.slice(0, shownFiles),
+      () => h('li', '', h('span', 'ah-action'), h('small', '', h('span'), h('time')), h('p', 'ah-relation', h('span', '', 'Also edited by'), h('span', 'ah-links'))),
+      (row, file) => {
+        const [name, info, shared] = row.children;
+        setText(name, file.name ?? `File ${file.key.slice(0, 5)}`);
+        setText(info.firstChild, file.times > 1 ? `${file.times} edits · ` : '');
+        setTime(info.lastChild, file.at, view.now);
+        const others = view.workers.filter((w) => w.id !== worker.id && w.edits?.some((e) => e.key === file.key));
+        paintLinks({ links: shared.lastChild, line: shared }, others);
+      },
+      title,
+    );
+    const nameless = all.some((file) => !file.name),
+      rest = all.length - shownFiles;
+    filesHelp.hidden = !nameless && rest <= 0;
+    setText(
+      filesHelp,
+      [rest > 0 && `${plural(rest, 'more file')}.`, nameless && 'File names are only shown on the local page.']
+        .filter(Boolean)
+        .join(' '),
+    );
   }
   function paintHistory() {
-    const key = JSON.stringify([worker.id, worker.events]);
+    const key = JSON.stringify([worker.id, wholeHistory, worker.events]);
     if (key !== historyKey) {
       historyKey = key;
+      const rows = timeline(worker.events);
+      strip.replaceChildren(
+        ...rows.toReversed().map((event) => {
+          const dot = h('li');
+          dot.dataset.outcome = event.outcome;
+          dot.title = [action(event), resultLabel(event)].filter(Boolean).join(' · ');
+          return dot;
+        }),
+      );
       history.replaceChildren(
-        ...[...worker.events].reverse().map((event) => {
+        ...rows.slice(0, wholeHistory ? rows.length : shortHistory).map((event) => {
           const time = h('time');
           setTime(time, event.at, view.now);
           const outcome = h('span', 'ah-outcome', resultLabel(event));
           outcome.dataset.outcome = event.outcome;
-          return h(
+          const row = h(
             'li',
             '',
             h('span', 'ah-action', action(event) || states[event.state] || 'Activity'),
             h('small', '', outcome, ' ', time),
           );
+          row.dataset.outcome = event.outcome;
+          return row;
         }),
       );
+      moreHistory.hidden = rows.length <= shortHistory;
+      moreHistory.setAttribute('aria-expanded', wholeHistory);
+      setText(moreHistory, wholeHistory ? 'Show less' : `Show all ${rows.length}`);
     }
     for (const time of history.querySelectorAll('time[datetime]'))
       setText(time, ago(Date.parse(time.dateTime), view.now));
-    history.hidden = !worker.events.length;
+    strip.hidden = history.hidden = !worker.events.length;
     historyEmpty.hidden = !history.hidden;
   }
+
+  // Why this page cannot reach the selected session, if it cannot.
+  function unreachable() {
+    if (view.demo) return 'Demo only. Assign tasks in a linked local session.';
+    if (view.replay) return 'This is a recording. Go live to reach the session.';
+    if (!local) return 'Shared view only. Assign tasks in the local office.';
+    if (!view.online) return 'Watcher offline. Your draft stays here.';
+    if (!view.connectedIds.includes(worker.id)) return 'Read-only. This worker is not linked for assignments.';
+  }
   function paintControl() {
-    const linked = dispatch.canSend(worker.id);
-    taskDesk.hidden = !!view.replay;
-    if (view.replay) return;
+    const reason = unreachable(),
+      linked = dispatch.canSend(worker.id);
+    setText(linkState, reason ? (view.replay ? 'Recording' : 'View only') : 'Linked on this computer');
+    linkState.classList.toggle('ah-linked', !reason);
+    for (const node of [terminalButton, changesButton]) {
+      node.disabled = !!reason;
+      node.title = reason ?? '';
+      if (reason) node.setAttribute('aria-describedby', access.id);
+      else node.removeAttribute('aria-describedby');
+    }
+    replayButton.hidden = !!view.replay;
+    replayButton.disabled = !local || !view.online || !!view.demo;
+    replayButton.title = view.demo
+      ? 'The demo has no recording'
+      : !local
+        ? 'Recordings are only available on the local page'
+        : worker.parent
+          ? 'Replay the main session this agent worked in'
+          : 'Replay this session';
+
     form.hidden = !linked && !message.value && !form.contains(document.activeElement);
     send.disabled = !linked || dispatch.pending(worker.id);
     message.setAttribute('aria-label', `Task for ${label(worker)}`);
     message.placeholder = `Brief for ${label(worker)}`;
     access.hidden = linked;
-    setText(
-      access,
-      view.demo
-        ? 'Demo only. Assign tasks in a linked local session.'
-        : !local
-          ? 'Shared view only. Assign tasks in the local office.'
-          : !view.online
-            ? 'Watcher offline. Your draft stays here.'
-            : 'Read-only. This worker is not linked for assignments.',
-    );
-    setup.hidden = linked || view.demo || !view.online || !local;
+    setText(access, reason ?? 'This agent has finished and takes no more tasks.');
+    setup.hidden = !reason || view.demo || !view.online || !local;
+    taskDesk.hidden = taskButton.hidden = !!view.replay;
+    taskButton.disabled = form.hidden && setup.hidden;
+    taskButton.title = taskButton.disabled ? access.textContent : '';
   }
   function paintReceipts() {
     const log = dispatch.history(worker.id);
@@ -372,21 +583,58 @@ export function createInspector(container, { select, close, customize }) {
         `${worker.name} has ${plural(worker.visits, 'recorded visit')}.`,
     );
   }
+  function paintFacts(stale) {
+    const reads = stale || worker.absent ? [] : (worker.oracle ?? []);
+    const read = reads.findLast((op) => op.phase === 'running') ?? reads.at(-1);
+    const { usage } = worker;
+    setFact('Session', worker.id);
+    setFact('Model', worker.model);
+    setFact('Provider', providerIcon(worker.provider)?.name);
+    setFact('State', worker.state);
+    setFact('Last event', new Date(worker.at).toLocaleString());
+    setFact(
+      'Reported tokens',
+      usage &&
+        `${usage.partial ? 'At least ' : ''}${usage.input.toLocaleString()} in, ${usage.cached.toLocaleString()} of them cached · ` +
+          `${usage.output.toLocaleString()} out${usage.mixed ? ' · several models' : ''}`,
+    );
+    setFact(
+      'Oracle read',
+      read && `${read.path === 'dsn' ? 'DSN' : read.path === 'mcp' ? 'MCP' : 'container'} · ${read.phase}`,
+    );
+  }
   function paintWorker() {
-    const stale = !view.demo && !view.online;
+    const stale = !view.demo && !view.online,
+      open = needs.get(worker.id) ?? [],
+      actor = view.actors?.find((a) => a.id === worker.id);
     paintName(title, worker);
+    portrait.update({
+      actor: actor ?? { ...view.profile, role: worker.role },
+      request: open[0]?.kind,
+      state: stale ? 'offline' : worker.state,
+      still: view.still,
+    });
+    photo.setAttribute('aria-label', `Portrait of ${worker.name}`);
     personal.update(view, worker.role);
+    setText(place, `${capital(worker.role)} · ${worker.project}`);
+    const maker = worker.model ?? providerIcon(worker.provider)?.name;
+    model.hidden = !maker;
+    if (maker) setText(model, maker);
     setText(
       status,
-      stale || worker.state === 'offline' ? 'Offline, last seen' : worker.approval ? 'Waiting for your approval' :
-        worker.absent ? `Last seen · ${states[worker.state]}` : (states[worker.state] ?? worker.state),
+      stale || worker.state === 'offline'
+        ? 'Offline, last seen'
+        : worker.approval
+          ? 'Waiting for your approval'
+          : worker.absent
+            ? `Last seen · ${states[worker.state]}`
+            : (states[worker.state] ?? worker.state),
     );
-    status.dataset.state = stale ? 'offline' : worker.state;
+    status.dataset.state = stale ? 'offline' : worker.approval ? 'approval' : worker.state;
     setTime(statusTime, worker.at, view.now);
-    const reads = stale || worker.absent ? [] : worker.oracle ?? [];
-    const read = reads.findLast((op) => op.phase === 'running') ?? reads.at(-1);
-    const database = read && `Oracle · ${read.path === 'dsn' ? 'DSN' : read.path === 'mcp' ? 'MCP' : 'container'} read · ${read.phase}`;
-    setText(place, [`${worker.role} in ${worker.project}`, database].filter(Boolean).join(' · '));
+
+    paintControl();
+    paintNeeds(open);
     checklist.hidden = !worker.checklist;
     if (worker.checklist) {
       const { at, done, total } = worker.checklist;
@@ -395,32 +643,33 @@ export function createInspector(container, { select, close, customize }) {
       meter.max = total;
       meter.value = done;
     }
-
-    const doing = action(worker);
-    paintOpen(stale ? undefined : worker.openTools);
-    now.hidden = !running.hidden || !doing || stale || inactive.has(worker.state) || worker.state === 'thinking';
-    setText(now, doing);
-    const evidence = worker.events.findLast((e) => e.outcome !== 'start' && e.outcome !== 'input');
-    result.hidden = !evidence;
-    if (evidence) {
-      const what = action(evidence);
-      setText(resultText, `Last result: ${resultLabel(evidence)}${what ? ` · ${what}` : ''}`);
-      result.dataset.outcome = evidence.outcome;
-      setTime(resultTime, evidence.at, view.now);
-    }
-
-    links(
-      parentLinks,
-      view.workers.filter((w) => w.id === worker.parent),
+    const calls = stale || worker.absent ? [] : worker.openTools,
+      doing = action(worker);
+    paintOpen(calls);
+    const quiet = stale || worker.absent || inactive.has(worker.state);
+    now.hidden = !!calls?.length;
+    setText(
+      now,
+      quiet
+        ? 'Nothing in progress.'
+        : worker.state === 'thinking'
+          ? 'Between recorded events.'
+          : worker.state === 'error'
+            ? 'Nothing recorded since the failure.'
+            : `${doing || states[worker.state]} · ${elapsed(view.now - worker.at)}`,
     );
-    links(
-      childLinks,
+
+    const known = (ids = []) => ids.map((id) => view.workers.find((w) => w.id === id)).filter(Boolean);
+    paintLinks(parent, known([worker.parent]));
+    paintLinks(
+      team,
       view.workers.filter((w) => w.parent === worker.id),
     );
-    parentLine.hidden = !parentLinks.children.length;
-    childLine.hidden = !childLinks.children.length;
+    paintLinks(awaited, quiet ? [] : known(worker.waitingFor));
+    paintLinks(friends, known(actor?.legacy?.friends));
+    paintFiles();
     paintHistory();
-    paintControl();
+    paintFacts(stale);
     paintMemory();
   }
   function update(next) {
@@ -430,6 +679,7 @@ export function createInspector(container, { select, close, customize }) {
     dispatch.sync(view);
     names.clear();
     for (const w of view.workers) names.set(w.name, (names.get(w.name) ?? 0) + 1);
+    needs = Map.groupBy(queue(view), (r) => r.id);
     worker = view.workers.find((w) => w.id === view.selected);
     legend.hidden = !view.team;
     setText(
@@ -442,12 +692,16 @@ export function createInspector(container, { select, close, customize }) {
       message.value = drafts.get(worker?.id) ?? '';
       delivery.value = 'assign';
       delivery.onchange();
+      wholeHistory = false;
       body.scrollTop = 0;
       if (worker) paintReceipts();
     }
     detail.hidden = !worker;
     if (worker) paintWorker();
-    else title.textContent = view.team ? 'Team map' : 'Crew';
+    else {
+      portrait.update();
+      title.textContent = view.team ? 'Team map' : 'Crew';
+    }
     if (focused && !worker) title.focus({ preventScroll: true });
     paintCrew();
   }
@@ -469,12 +723,39 @@ export function createInspector(container, { select, close, customize }) {
     }
     if (worker?.id === id && result.error) setText(notice, result.error);
   };
+  search.oninput = () => paintCrew();
+  search.onkeydown = (e) => {
+    if (e.isComposing) return;
+    const first = crew.querySelector('.ah-link');
+    if (e.key === 'Escape' && search.value) {
+      e.stopPropagation();
+      search.value = '';
+      paintCrew();
+    } else if (e.key === 'Enter') first?.click();
+    else if (e.key === 'ArrowDown') first?.focus();
+    else return;
+    e.preventDefault();
+  };
+  crew.onkeydown = (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key],
+      rows = [...crew.querySelectorAll('.ah-link')],
+      at = rows.indexOf(document.activeElement);
+    if (!step || at < 0) return;
+    e.preventDefault();
+    (rows[at + step] ?? (step < 0 ? search : rows[at])).focus();
+  };
   root.onkeydown = (e) => {
+    const typing = e.target.matches('input, textarea, select');
     if (e.key === 'Escape' && !e.isComposing) {
       e.preventDefault();
       e.stopPropagation();
       close();
-    } else if (e.target === message) e.stopPropagation();
+    } else if (typing) e.stopPropagation();
+    else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !search.hidden) {
+      e.preventDefault();
+      search.focus();
+      search.select();
+    }
   };
   // Double-clicking to select text should not reach the stage's fullscreen shortcut.
   root.ondblclick = (e) => e.stopPropagation();

@@ -1,0 +1,136 @@
+.controls {
+  width: min(880px, calc(100vw - 24px));
+  max-height: min(760px, calc(100dvh - 24px));
+  padding: 0;
+  overflow: hidden;
+  color: #f8deb4;
+  background: #201c37;
+  border: 2px solid #d9a05b;
+  border-radius: 0;
+  box-shadow: 0 6px #0c1929;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.controls[open] {
+  display: flex;
+  flex-direction: column;
+}
+.controls::backdrop {
+  background: #0c1929b8;
+}
+.controls header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 0 16px;
+}
+.controls h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  color: var(--cream);
+  outline: 0;
+}
+.controls header button:last-child {
+  font-size: 20px;
+}
+.controls header button:not(:last-child),
+.controls-command button {
+  padding-inline: 12px;
+  color: #a6ffdc;
+}
+.controls-status {
+  margin: 4px 16px 14px;
+}
+.controls-status[data-failed] {
+  color: #ff9986;
+}
+.controls-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #5a5480 transparent;
+}
+.controls-command {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 16px 18px;
+  padding: 6px 6px 6px 12px;
+  color: #362741;
+  background: #ffe9bd;
+}
+.controls-command code {
+  flex: 1;
+  font: inherit;
+  user-select: all;
+}
+.controls-command button {
+  color: #ffe9bd;
+  background: #245259;
+}
+.controls details {
+  border-top: 1px solid #413b63;
+}
+.controls summary {
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.controls summary:hover {
+  background: #2c274a;
+}
+.controls summary strong {
+  color: #99edd7;
+}
+.controls small {
+  display: block;
+  margin-left: 1.1em;
+  color: #b9b3d3;
+  font-size: 12px;
+}
+.controls details p {
+  margin: 0 16px 8px;
+  color: #b9b3d3;
+}
+.controls pre {
+  max-height: 50dvh;
+  margin: 0;
+  padding: 10px 0;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  background: #151129;
+  color: #d8d2e8;
+  font: inherit;
+  font-size: 12px;
+  tab-size: 4;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+/* As wide as the longest line, so a changed line stays tinted when scrolled. */
+.controls pre span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  min-height: 1lh;
+  padding: 0 16px;
+}
+.controls pre:not(:has(span)) {
+  padding-inline: 16px;
+}
+.controls pre .added {
+  background: #1d4a44;
+  color: #b6ffe0;
+}
+.controls pre .removed {
+  background: #56303f;
+  color: #ffc4b5;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .controls button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

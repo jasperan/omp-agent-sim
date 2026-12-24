@@ -3,22 +3,65 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, extname } from 'node:path';
 import { watchOffice } from './watcher.mjs';
+import { runtimeSources } from './runtimes.mjs';
 import { createMemory } from './memory.mjs';
 import { createRelay } from './relay.mjs';
 import { localPage, sharedWorker } from './visibility.mjs';
 import { recordings, replay } from './replay.mjs';
+import { createControls } from './controls.mjs';
+import { createCounter } from './result-tokens.mjs';
 
 const port = Number(process.env.OMP_AGENT_SIM_PORT || process.env.PORT || 4317);
 const managed = process.argv.includes('--managed');
 let lastContact = Date.now();
 const root = resolve(process.env.OMP_SESSIONS_DIR || `${homedir()}/.omp/agent/sessions`);
+const logs = { sources: runtimeSources() };
 const maxText = 4000,
   maxBody = 32_768;
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const assets = new Map(
   [
     'index.html',
+    'favicon.svg',
     'office.js',
+    'clouds.js',
+    'city.js',
+    'skyline.js',
+    'rooftop.js',
+    'scrapbook.js',
+    'tower-facade.js',
+    'tower-rooms.js',
+    'city-art.js',
+    'stories.js',
+    'signage.js',
+    'desks.js',
+    'crew-file.js',
+    'legacy-art.js',
+    'legacy-book.js',
+    'bonds.js',
+    'tower-model.js',
+    'whiteboard.js',
+    'bookmarks.js',
+    'icons.js',
+    'typeface.js',
+    'chrome.js',
+    'shift.js',
+    'layout.js',
+    'logbook.css',
+    'interior.js',
+    'lighting.js',
+    'gait.js',
+    'social.js',
+    'attention.js',
+    'controls.js',
+    'controls.css',
+    'legacy.js',
+    'legacy.css',
+    'building.js',
+    'building.css',
+    'infrastructure.js',
+    'work-log.js',
+    'outfits.js',
     'workers.js',
     'workbench.js',
     'studio.js',
@@ -50,6 +93,8 @@ const assets = new Map(
     'clothes.js',
     'badges.js',
     'server-room.js',
+    'chill.js',
+    'chill-room.js',
     'rates.js',
     'residence.js',
     'office.css',
@@ -72,6 +117,12 @@ const relay =
         publish();
       })
     : undefined;
+
+const controls = createControls(relay);
+const countResult = createCounter(receipt => {
+  const event = `event: tool-tokens\ndata: ${JSON.stringify(receipt)}\n\n`;
+  for (const client of clients) if (!client.writableNeedDrain) client.write(event);
+});
 
 function publish() {
   const { available, workers } = office;
@@ -99,6 +150,10 @@ function startWatcher() {
       publish();
     },
     () => relay?.ids() ?? [],
+    (id, record) => {
+      if (clients.size) countResult(id, record);
+    },
+    logs,
   );
 }
 // A named event, so the page can tell a quiet office from a dead connection.
@@ -157,7 +212,7 @@ async function archive(req, res) {
   if (projecting) return res.writeHead(429).end();
   projecting = true;
   try {
-    const data = id ? await replay(root, id) : await recordings(root);
+    const data = id ? await replay(root, id, logs) : await recordings(root, logs);
     if (!data) return res.writeHead(404).end();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(JSON.stringify(data));
@@ -206,6 +261,8 @@ createServer((req, res) => {
   }
   if (path === '/steer') return command(req, res, steer);
   if (path === '/launch') return command(req, res, launch);
+  if (path === '/terminal') return command(req, res, controls.terminal);
+  if (path === '/changes') return command(req, res, controls.changes);
   if (req.method !== 'GET') return res.writeHead(403).end();
   if (path === '/health') {
     lastContact = Date.now();

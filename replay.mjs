@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { identity } from './watcher.mjs';
+import { join } from 'node:path';
+import { attachWaits, identity } from './watcher.mjs';
 import { Signals } from './signals.mjs';
 import { Postmarks, attachPostmarks } from './postmarks.mjs';
 
@@ -52,6 +52,39 @@ async function team(lead) {
     }
   return { files: files.slice(0, maxFiles), complete: files.length <= maxFiles && !folders.length };
 }
+// Another runtime's session logs, wherever its directories hold them.
+async function logs({ root, holds, ignores }) {
+  const files = [],
+    folders = [root];
+  for (let dir; files.length < maxFiles && (dir = folders.pop()); )
+    for (const entry of (await entries(dir)).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!ignores.has(entry.name)) folders.push(path);
+      } else if (entry.isFile() && holds(path)) files.push(path);
+    }
+  return { files: files.slice(0, maxFiles), complete: files.length <= maxFiles && !folders.length };
+}
+// Says whose log a file is, or nothing if it is gone or doesn't say.
+function opened(source, file) {
+  try {
+    return source.open(file);
+  } catch {
+    return;
+  }
+}
+// The main session with this ID and its subagents' logs.
+async function locate(root, sources, id) {
+  const lead = (await leads(root)).find((file) => identity(root, file).id === id);
+  if (lead) return { lead, ...(await team(lead)), open: (file) => ({ who: identity(root, file) }) };
+  for (const source of sources) {
+    const { files, complete } = await logs(source),
+      lead = source.leads(files).find((file) => source.id(file) === id);
+    if (!lead) continue;
+    if (opened(source, lead)?.who.parent !== null) return;
+    return { lead, files: source.team(lead, files), complete, open: (file) => opened(source, file) };
+  }
+}
 async function measure(files) {
   const found = [];
   await Promise.all(
@@ -64,7 +97,8 @@ async function measure(files) {
 }
 
 // Reads one session a record at a time. `at` never runs backwards: a message
-// can carry the time it was sent, earlier than the records around it.
+// can carry the time it was sent, earlier than the records around it. With a
+// translator, one logged record can become any number of records.
 class Tape {
   record;
   at = 0;
@@ -73,8 +107,11 @@ class Tape {
   #bytes = Buffer.alloc(0);
   #start = 0;
   #skipping; // The next line break ends a line whose beginning is missing.
-  constructor(file, from, size, until) {
+  #translate;
+  #translated = [];
+  constructor(file, from, size, until, translate) {
     this.file = file;
+    this.#translate = translate;
     this.offset = from;
     this.size = size;
     this.until = until;
@@ -83,6 +120,7 @@ class Tape {
 
   async next() {
     for (;;) {
+      if (this.#translated.length) return this.#show(this.#translated.shift());
       const start = this.#start,
         end = this.#bytes.indexOf(10, start);
       if (end === -1) {
@@ -102,11 +140,14 @@ class Tape {
         continue; /* skip damaged lines */
       }
       if (!record || typeof record !== 'object') continue;
-      const at = Date.parse(record.timestamp);
-      if (at > this.at) this.at = Math.min(at, this.until);
-      this.record = record;
-      return;
+      if (!this.#translate) return this.#show(record);
+      this.#translated = this.#translate(record);
     }
+  }
+  #show(record) {
+    const at = Date.parse(record.timestamp);
+    if (at > this.at) this.at = Math.min(at, this.until);
+    this.record = record;
   }
   async #fill() {
     let rest = this.#bytes.subarray(this.#start);
@@ -152,15 +193,17 @@ class Actor {
   parent;
   expires = Infinity; // When a running Oracle read exceeds its time limit
   #face;
-  constructor(who, { file, size }, from, until) {
+  constructor({ who, translator }, { file, size }, from, until) {
     this.who = who;
     this.partial = from > 0;
+    this.headless = this.partial && !translator; // A translator states what the header holds.
     this.signals = new Signals(!who.parent);
+    this.signals.partial = this.partial;
     this.marks = new Postmarks(who);
-    this.tape = new Tape(file, from, size, until);
+    this.tape = new Tape(file, from, size, until, translator?.());
   }
   async start() {
-    if (this.partial) {
+    if (this.headless) {
       // The skipped part still holds the working directory and agent type.
       const { file, offset, until } = this.tape;
       const head = new Tape(file, 0, offset, until);
@@ -192,6 +235,7 @@ class Actor {
     this.expires = this.signals.oracleExpiry(now);
     const { state, at, role, provider, tool, intent, events, done, pending, approval, openTools, checklist, report } =
       this.signals;
+    const { model, usage, waits, approvalAt } = this.signals;
     const { edits, mail } = this.marks;
     return (this.#face = JSON.stringify({
       ...this.who,
@@ -203,6 +247,10 @@ class Actor {
       intent,
       events,
       approval: !done && approval,
+      approvalAt: done ? undefined : approvalAt,
+      model: model ?? undefined,
+      usage,
+      waits,
       openTools: !done && pending ? openTools : undefined,
       oracle: this.signals.oracleReads(now, !done && pending),
       checklist,
@@ -268,22 +316,32 @@ class Reel {
     return this.frames.map(({ at, cast }) => {
       const workers = cast.map(({ face, quiet }) => {
         const worker = JSON.parse(face);
-        if (quiet) worker.state = 'quiet';
+        if (quiet) {
+          worker.state = 'quiet';
+          delete worker.waits;
+        }
         return worker;
       });
       attachPostmarks(workers);
+      attachWaits(workers);
       return { at, workers };
     });
   }
 }
 
-// Recent main sessions that hold at least one message, newest first.
-export async function recordings(root) {
-  const files = (await measure(await leads(root))).sort((a, b) => b.mtimeMs - a.mtimeMs),
+// Recent main sessions that hold at least one message, newest first. `sources`
+// are the logs of other runtimes, as runtimeSources() returns them.
+export async function recordings(root, { sources = [] } = {}) {
+  const files = await measure(await leads(root)),
     found = [];
-  for (const { file, size, mtimeMs } of files) {
+  for (const source of sources)
+    for (const row of await measure(source.leads((await logs(source)).files))) files.push({ ...row, source });
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const { file, size, mtimeMs, source } of files) {
     if (found.length === listed) break;
-    const tape = new Tape(file, 0, size, Infinity);
+    const { who, translator } = (source ? opened(source, file) : { who: identity(root, file) }) ?? {};
+    if (!who || who.parent) continue;
+    const tape = new Tape(file, 0, size, Infinity, translator?.());
     try {
       do await tape.next();
       while (tape.record && tape.record.type !== 'message');
@@ -291,8 +349,8 @@ export async function recordings(root) {
     } finally {
       await tape.close();
     }
-    const { id, name, project } = identity(root, file);
-    found.push({ id, name, project, at: Math.round(mtimeMs) });
+    const { id, name, project, runtime } = who;
+    found.push({ id, name, project, at: Math.round(mtimeMs), ...(runtime && { runtime }) });
   }
   return found;
 }
@@ -300,18 +358,22 @@ export async function recordings(root) {
 // Replays a main session and its subagents through the live rules, merged by
 // recorded time. An ID only selects among the main sessions found under root.
 // When the tree exceeds the read budget, the frames cover its latest part.
-export async function replay(root, id, { budget = maxRead } = {}) {
-  const lead = (await leads(root)).find((file) => identity(root, file).id === id);
-  if (!lead) return null;
+export async function replay(root, id, { budget = maxRead, sources = [] } = {}) {
+  const place = await locate(root, sources, id);
+  if (!place) return null;
   const until = Date.now(),
-    { files, complete } = await team(lead),
-    found = await measure([lead, ...files]),
-    latest = new Map(found.map(({ file, mtimeMs }) => [file, mtimeMs]));
+    { lead, files, complete, open } = place,
+    found = (await measure([lead, ...files])).flatMap((row) => {
+      const known = open(row.file);
+      return known ? [{ ...row, known }] : [];
+    }),
+    latest = new Map(found.map(({ file, mtimeMs }) => [file, mtimeMs])),
+    owners = new Map(found.map(({ file, known }) => [known.who.id, { file, parent: known.who.parent }]));
   if (!latest.has(lead)) return null;
   // A parent counts as recent for as long as its subagents write.
-  for (const { file, mtimeMs } of found)
-    for (let up = dirname(file) + '.jsonl'; latest.has(up); up = dirname(up) + '.jsonl')
-      latest.set(up, Math.max(latest.get(up), mtimeMs));
+  for (const { known, mtimeMs } of found)
+    for (let up = owners.get(known.who.parent); up; up = owners.get(up.parent))
+      latest.set(up.file, Math.max(latest.get(up.file), mtimeMs));
   found.sort(
     (a, b) =>
       (b.file === lead) - (a.file === lead) ||
@@ -333,7 +395,7 @@ export async function replay(root, id, { budget = maxRead } = {}) {
     const from = Math.max(0, source.size - share);
     budget -= source.size - from;
     if (from) truncated = true;
-    actors.push(new Actor(identity(root, source.file), source, from, until));
+    actors.push(new Actor(source.known, source, from, until));
   }
   const byId = new Map(actors.map((actor) => [actor.who.id, actor]));
   for (const actor of actors) actor.parent = byId.get(actor.who.parent);

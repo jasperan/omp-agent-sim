@@ -23,21 +23,15 @@ function shift(...states) {
   return { world, workers, sync, frame };
 }
 
-test('only quiet workers take breaks; work interrupts play and sleep', () => {
+test('only those without work are in the annex; work gets them back to their desks', () => {
   const { workers, frame, sync } = shift('quiet', 'quiet', 'waiting', 'blocked', 'checking', 'offline');
-  for (let t = 0; t <= 21000; t += 100) assert.equal(frame(t).filter((a) => a.state !== 'quiet' && a.walk).length, 0);
-  assert.deepEqual(
-    frame(21000)
-      .filter((a) => a.walk)
-      .map((a) => a.action)
-      .sort(),
-    ['arcade', 'nap'],
-  );
+  const away = (ms) => frame(ms).filter((a) => a.walk).map((a) => a.state);
+  for (let t = 0; t <= 60_000; t += 100) assert.deepEqual(away(t).sort(), ['offline', 'quiet', 'quiet']);
   workers[0].state = 'editing';
   workers[1].state = 'reading';
-  sync(21001);
-  for (const a of frame(21001)) assert.equal(a.action, '');
-  for (const a of frame(33000)) assert.equal(a.walk, null);
+  sync(60_001);
+  for (const a of frame(60_001)) if (a.state !== 'offline') assert.equal(a.action, '');
+  assert.deepEqual(away(68_000), ['offline']);
 });
 
 test('completion check lasts 500 ms, does not replay a snapshot, and skips failures and starts', () => {

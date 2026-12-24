@@ -13,10 +13,11 @@ export function localPage({ headers }) {
 
 // A reader can see *that* two workers edited the same file without being able
 // to look up a predictable filename or correlate its identifier across restarts.
-// Oracle reads show only their connection kind and timing.
+// Oracle reads show only their connection kind and timing. Which model is in
+// use, beyond its provider, and what it consumed stay on this computer.
 export function sharedWorker(worker) {
-  if (!worker.checklist?.items && !worker.edits && !worker.oracle) return worker;
-  const safe = { ...worker };
+  if (!worker.checklist?.items && !worker.edits && !worker.oracle && !worker.model && !worker.usage) return worker;
+  const { model, usage, ...safe } = worker;
   if (worker.checklist?.items) {
     const { at, total, done, items } = worker.checklist;
     safe.checklist = { at, total, done, items: items.map(({ status }) => ({ status })) };

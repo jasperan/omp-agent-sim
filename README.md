@@ -4,15 +4,19 @@
 
 **A little rooftop studio for your OMP agents.**
 
-Six oak desks, a late train, the soft hum of servers. Someone’s already claimed the window futon.
+Six oak desks, a late train, the soft hum of servers. Across the bridge, someone’s claimed a futon.
 
 </div>
+
+<p align="center"><img src="assets/rooftop.png" width="1000" alt="The studio at dusk with its blue database wing and separate chill annex."></p>
 
 https://github.com/user-attachments/assets/64cbc411-79c1-4984-99de-038ce1b871a9
 
 <p align="center"><a href="assets/office.mp4">The evening shift · 26 seconds</a> · <a href="assets/desk.mp4">From the arcade to the desks · 14 seconds</a> · <a href="assets/evening.png">Full-size still</a></p>
 
 After Hours turns the activity in your [Oh My Pi](https://github.com/can1357/oh-my-pi) sessions into a shared, isometric office. Leave it on a second screen, or zoom in when someone raises a hand. Both recordings use the built-in demo, not anyone’s private work.
+
+**Filmed during implementation:** [Live office · 22s](assets/implementation-live.mp4) · [Accelerated view · 34s](assets/implementation-lapse.mp4) · [Tool results · 24s](assets/implementation-upgraded.mp4) · [Chill annex · 18s](assets/implementation-annex.mp4). These are real work sessions from this project, filtered to show activity without prompts, arguments, file contents or other projects.
 
 ## Come on in
 
@@ -41,32 +45,40 @@ No build step or npm dependencies. Leave the terminal running, or use `omp plugi
 
 ## Reading the room
 
-A gold crown marks each seated session lead. Each animal gets a first name across the floor, Crew and inspector, independent of the session title. Try **Personalize** for 18 animals, 18 fabric colors, six outfits, eight accessory choices, a desk keepsake and a favorite break. A compact icon beside each name follows the recorded model family: OpenAI, Anthropic or DeepSeek. Unknown models leave the name unmarked.
+Hover over a character to see their nameplate. It disappears when the pointer leaves, even when you’re following that worker. On touchscreens, tap a character or open **Crew** for names. A crown marks session leads. The icon beside a name shows the recorded model family: OpenAI, Anthropic or DeepSeek. Unknown models leave the name unmarked. Try **Personalize** for 18 animals, 18 fabric colors, six outfits, eight accessory choices, a desk keepsake and a favorite break.
 
 <p align="center"><img src="assets/after-hours.gif" width="800" alt="An evening shift in the rooftop office, from the warm futons to the blue server room."></p>
 
 - **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
+- **A mint `+1,234 tokens` cloud** is the size of one fresh tool result, including errors and background results. Multiple returns stack over the worker. After Hours uses a reported output count when available; otherwise it counts the returned text locally with the bundled `o200k_base` vocabulary. This excludes images, tool arguments and wrapper metadata. It isn’t a bill or a generation rate. The cloud feed carries only worker ID, time, count and counting method. It isn’t saved in replay or backfilled on connection.
 - **Typing means output is arriving.** The plugin listens for live assistant deltas. When OMP supplies live token counts or a measured rate, faster output moves the paws faster. Otherwise, each arriving burst triggers a keystroke. A running command, saved session log or demo alone never triggers typing.
 - **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
 - **The live counter** sums fresh measured token rates, not estimates from text length or tool activity. **Partial** means some possible generators lack a current rate. **— tok/s** means no measurement, not zero. Hover for coverage.
-- **A quiet spell.** Off-duty workers walk to the lounge for espresso, games and company, or tuck into a quilt on a tatami futon. Real work or a lead’s message brings them back. Pending tools, teammate waits and requests for input keep them on duty.
+- **A quiet spell.** Quiet, finished, stopped and offline residents cross the footbridge to the **Chill** annex for espresso, games, company or a nap. New work brings them back. Pending tools, teammate waits and requests for input keep them on duty. The annex adds rows as more workers arrive. Try `?demo&scene=sleep` to see the whole crew off duty.
 - **Arrivals.** Watch workers come through the brass doors and walk to their seats. When all six desks are taken, arrivals bring laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk.
 - **A handoff.** An observed delegation brings the lead to the lobby to greet new hires. Finished subagents can bring a folder back to their lead. Nobody leaves the office. The briefing, folder and social gestures are staging, not proof of a conversation.
 
 Select a worker to see their latest tool, result, recent actions and teammates. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. The arrow keys and `Enter` work too.
 
-The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, choose the season, try snow or a thunderstorm, hide names or pause the animation without stopping the feed. Try **Cinema** for slow camera moves between events, or **Aquarium** to keep the whole office in frame. Open the **Guestbook** to see visits, milestones and days the office was active.
+The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, choose the season, try fog or a thunderstorm, or pause animation without stopping the feed. **Operations** keeps the controls visible. **Cinema** frames activity. **Ambient** keeps the office in view, with the time and unresolved requests still visible when the controls recede.
 
 The browser remembers live residents across reloads using local storage, including session identifiers, names, project, role, last-seen time and parent. It doesn’t save their prompts or message bodies in that roster. Clearing site data clears your residents and wardrobe.
 
 If your browser requests reduced motion, the office starts paused. Click **Resume** (the play triangle on small screens) to animate it. The browser remembers your choice. **Office settings → Pause motion** stops movement without stopping live updates.
 
+### Getting back to work
+
+- **Needs you** groups outstanding approvals, questions and unresolved failures. A worker can be running **and** awaiting approval. Press `N` for the next request, or open **Crew** and press `/` to search by name, project, role or model. Failed results get a 30-second grace period for retries. Browser notifications are opt-in under settings and require an open page.
+- **Shift** (`S`) lists observed changes, passes after failures, shared edits, open requests, tools running for a minute or more, and measured model rates and usage. After 30 minutes away it opens on return. A coverage warning means some records may be missing. The last 14 active days of totals stay in this browser; demo and replay don’t contribute.
+- **Building** (`E`) opens the floor directory. Enter a project to isolate its residents, or visit the rooftop garden and infrastructure rooms. Work artifacts such as a package, stamp or packet illustrate observed activity, not the status of an entire deployment. Use the floor button at the bottom to return. **Office layout** exchanges workstation designs and changes rug colours without moving walkways.
+- **Scrapbook** (`K`) collects portraits and shared history. **Personalize** includes seasonal layers, desk accessories, presets and a project uniform. Appearance codes share the look, not the resident’s name or session. These choices and keepsakes live in your browser.
+
 ### Watching a team
 
 <p align="center"><img src="assets/team.png" width="900" alt="The team map at sunset. Dotted lines connect workers to their leads, with the crew grouped by project alongside."></p>
 
-- **Follow** brings the camera in when a lead delegates work or a teammate brings a folder back. Drag or zoom to take the camera back.
-- **Team map** draws lines between leads and their subagents. Pick someone to trace their reporting chain and direct team. A line shows who delegated, not who is waiting.
+- **Follow** frames handoffs, requests for input, deployments and test recoveries. Drag or zoom to take the camera back. With motion paused, **Cinema** cuts between views without panning.
+- **Team map** draws dotted lines between leads and their subagents. Pick someone to trace their reporting chain and direct team. Blue arrows indicate recorded wait targets only. A delegation by itself is not a wait.
 - **The pixel strip** beside the name reads left to right. A blue triangle marks a start, a green check a success, a star a verified test pass, a red cross a failure and a question mark a request for input. Hover for timestamps or select the strip for the worker’s log. Each stamp is one recorded event, not a step towards a predicted finish.
 - **Open tools** lists foreground calls and background jobs with no recorded end. The inspector shows a duration only when it can match the start and result of the same call. It can’t tell whether a silent process is still making progress.
 - **Last checklist** shows the completed and total items from OMP’s last readable `todo` summary, with its timestamp. A checked item might take seconds or hours. The count doesn’t predict remaining time.
@@ -77,6 +89,7 @@ If your browser requests reduced motion, the office starts paused. Click **Resum
 <p align="center"><a href="assets/board.mp4"><img src="assets/board.png" width="900" alt="The office whiteboard with the demo crew’s checklist beside the floor."></a><br><a href="assets/board.mp4">Watch the whiteboard · 12 seconds</a></p>
 
 Click the sticky notes on the wall or open **Board** in the toolbar.
+Use **Fold** to keep the room visible. In replay, use the coloured marks to jump between failures, handoffs, approvals, questions and test passes. **Skip quiet** compresses long gaps without issuing any commands.
 
 - **Notes** pins the latest OMP checklists. Mint means done, peach means in progress and yellow means open. The wall fits ten notes; open it for the list. If OMP provided only counts, there’s no invented list.
 - **Tests** opens the little monitor on the bookshelf. It shows the latest confirmed test run among the crew, not the state of a whole branch. A dash means no result. Counts appear only when the runner reports them.
@@ -101,6 +114,8 @@ The replay slows down four real SQL*Plus calls from the integration check: a suc
 The watcher looks for an executed read, not an installed client, an environment variable or an open connection. It can recognize inline SELECTs run through SQL*Plus or SQLcl. SQL hidden inside a script file or driver application isn't visible. The plugin never connects to your database. To run the optional read-only integration check against a local `oracle-agent-db` container with SQL*Plus, `FREEPDB1` and a valid internal `ORACLE_PWD`, use `node --test integration/oracle.mjs`.
 
 ### Giving someone a task
+
+**Terminal** switches to the linked tmux pane or gives you an attach command. Subagents can share their lead’s pane. **Changes** requests recent recorded edits from the linked session, not a working-tree diff. A write may only have its new contents. These controls are only available on the direct local page for linked OMP sessions with control enabled. Restart existing OMP sessions after updating the extension.
 
 The office guide points out clickable furniture. Use the board to plan assignments, review changes and follow dependencies. On a control-enabled local page, **New session** lets you choose a linked worker’s directory and confirm before opening a separate OMP terminal (requires tmux 3.2+ and omp on PATH). Shared viewers cannot launch sessions or send tasks.
 
@@ -139,7 +154,14 @@ Set these before launching OMP. Use a separate port for a second session store o
 | `OMP_AGENT_SIM_PORT=4320` | Choose another local port. |
 | `OMP_AGENT_SIM_AUTOSTART=0` | Start on demand with `/office` instead. |
 | `OMP_SESSIONS_DIR=/path/to/sessions` | Watch another session root instead of `~/.omp/agent/sessions`. |
+| `AFTER_HOURS_RUNTIMES=claude,codex` | Also watch Claude Code and Codex session logs, read-only. Uses `CLAUDE_CONFIG_DIR/projects` and `CODEX_HOME/sessions` (defaults: `~/.claude/projects` and `~/.codex/sessions`). Omit to watch OMP alone. |
 | `AFTER_HOURS_DATA=/path/to/data` | Choose where to keep local activity totals. |
 | `AFTER_HOURS_CONTROL=1` | Opt into local messaging on macOS or Linux. Off by default. |
 
 </details>
+
+## Reproducible scenes
+
+Run `npm start`, then open `http://127.0.0.1:4317/?demo&at=0&motion=off&scene=crowd&light=day`. `at` is seconds into the demo. Try `scene=sleep`, `incident` or `server`, or omit `scene` for the regular shift. To follow 50 workers across the bridge and back, open `?demo&scene=changeover&at=0` with motion on. At 45 seconds everyone is on break. Demo tool counts are illustrative, never measured usage.
+
+Run `npm test` for the Node checks. `node integration/visual.mjs` compares ten demo views against saved pixel samples in a temporary Chrome profile. Set `CHROME` to the browser executable or `SHOTS` to a directory for full screenshots. Use `--accept` only after reviewing intended art changes.

@@ -67,5 +67,13 @@ export function createMeter() {
     };
   }
 
-  return { pulse, clear: () => latest.clear(), read };
+  function samples(now) {
+    const rates = new Map();
+    for (const [id, sample] of latest) {
+      if (sample.active && sample.tps !== undefined && Math.abs(now - sample.seen) < fresh)
+        rates.set(id, sample.tps);
+    }
+    return rates;
+  }
+  return { pulse, clear: () => latest.clear(), read, samples };
 }

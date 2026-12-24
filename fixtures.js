@@ -1,5 +1,8 @@
 import { box, disc, line, slab, stripe } from './workbench.js';
 import { desks, project } from './campus.js';
+import { screens } from './desks.js';
+import { projectTape } from './bulletins.js';
+import { colors } from './workers.js';
 
 const anchors = desks.map(project);
 const [fileX, fileFloor] = project([344, 2]);
@@ -9,14 +12,18 @@ const ink = '#211e38', brass = '#ffc272', ivory = '#fff3cd', mint = '#85facd', c
 
 // A walnut-framed enamel board, and a little receipt printer on the library.
 // Coordinates here are in room pixels, including the hit regions.
-export function fixtureAt(x, y, actors = []) {
+export function fixtureAt(x, y, actors = [], styles) {
   for (const a of actors) {
     if (a.seat >= anchors.length) continue;
     const [sx, sy] = anchors[a.seat];
     const u = (x - sx) * (a.seat < 3 ? 1 : -1), v = y - sy;
     if (u >= 43 && u <= 64 && v >= -26 && v < -7) return { kind: 'phone', id: a.id };
     if (u >= 30 && u <= 54 && v >= -8 && v <= 9) return { kind: 'tray', id: a.id };
-    if (u >= 6 && u <= 40 && v - u / 2 >= -54 && v - u / 2 <= -28) return { kind: 'monitor', id: a.id };
+    for (const [left, top, width, height] of screens[styles?.[a.seat] ?? a.seat]) {
+      const row = v - top - (u - left) / 2;
+      if (u >= left - 3 && u <= left + width + 3 && row >= -3 && row <= height + 3)
+        return { kind: 'monitor', id: a.id };
+    }
   }
   if (x >= 212 && x <= 256 && y + (x - 212) / 2 >= 72 && y + (x - 212) / 2 <= 137) return { kind: 'launch' };
   if (Math.hypot(x - 175, y - 116) < 15) return 'replay';
@@ -30,7 +37,7 @@ export function fixtureAt(x, y, actors = []) {
   if (x >= 580 && x <= 633 && y - (x - 580) / 2 >= 137 && y - (x - 580) / 2 <= 194) return 'tests';
 }
 
-export function fixtures(g, board, book, time) {
+export function fixtures(g, board, book, time, actors = []) {
   // Wall clock, smoked-glass archive and a projector with twin reels.
   disc(g, 175, 116, 14, 15, ink);
   disc(g, 175, 116, 12, 13, brass);
@@ -86,21 +93,34 @@ export function fixtures(g, board, book, time) {
   face(58, 44, 13, 3, ink);
   face(59, 44, 9, 2, '#4bac94');
   face(43, 45, 10, 2, '#ca5252');
+  // Finished notes stand in the tray on the ledge.
+  for (let i = 0; i < Math.min(8, board.archived); i++) {
+    face(9 + i * 4, 41 + (i % 2), 3, 6, '#28615c');
+    face(9 + i * 4, 41 + (i % 2), 2, 6, '#7ddcb4');
+  }
+  const first = new Map();
   for (let i = 0; i < board.pins.length; i++) {
-    const status = board.pins[i], x = 8 + (i % 5) * 14, y = 10 + Math.floor(i / 5) * 16;
+    const owner = board.owners[i], x = 8 + (i % 5) * 14, y = 10 + Math.floor(i / 5) * 16;
+    if (!first.has(owner.id)) first.set(owner.id, [x + 5, y]);
     face(x + 1, y + 2, 11, 12, '#7b8b85');
-    face(x, y, 11, 12, status === 'done' ? '#7ddcb4' : status === 'active' ? '#ff9d79' : '#ffe08a');
-    face(x + 4, y - 1, 3, 3, '#784153');
-    face(x + 4, y - 1, 2, 1, ivory);
-    if (status === 'done') {
-      face(x + 2, y + 6, 2, 2, '#28615c');
-      face(x + 4, y + 8, 2, 2, '#28615c');
-      face(x + 6, y + 5, 2, 3, '#28615c');
-      face(x + 8, y + 3, 1, 2, '#28615c');
-    } else {
-      face(x + 2, y + 5, 7, 1, '#83534f');
-      face(x + 2, y + 8, 4, 1, '#996756');
-    }
+    face(x, y, 11, 12, board.pins[i] === 'active' ? '#ff9d79' : '#ffe08a');
+    face(x + 2, y + 4, 7, 1, '#83534f');
+    face(x + 2, y + 7, 3, 1, '#996756');
+    face(x + 3, y - 1, 6, 3, projectTape(owner.project));
+    const actor = actors.find((a) => a.id === owner.id);
+    if (!actor) continue;
+    const [, , , fur, dark] = colors[actor.look];
+    face(x + 6, y + 6, 5, 6, ink);
+    face(x + 6, y + 6, 1, 1, dark);
+    face(x + 9, y + 6, 1, 1, dark);
+    face(x + 6, y + 7, 4, 4, fur);
+    face(x + 7, y + 8, 1, 1, ink);
+    face(x + 9, y + 8, 1, 1, ink);
+  }
+  for (const { from, to, waiting } of board.cords) {
+    const a = first.get(from), b = first.get(to);
+    if (!a || !b) continue;
+    line(g, 398 + a[0], 52 + a[1] + (a[0] >> 1), 398 + b[0], 52 + b[1] + (b[0] >> 1), 1, waiting ? '#2b78b0' : '#a06a22');
   }
   // Cream plastic casing, raised vents and a smoked glass face.
   slab(g, 594, 139, 38, 13, 33, ink, ink, ink);

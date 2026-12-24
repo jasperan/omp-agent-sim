@@ -1,10 +1,11 @@
 import { watch, readdirSync, lstatSync, openSync, readSync, closeSync, fstatSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { relative, basename, dirname, join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Signals } from './signals.mjs';
 import { Postmarks, attachPostmarks } from './postmarks.mjs';
 
-const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
+export const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const quietAfter = 120_000;
 const expireAfter = 30 * 60_000;
 const departure = 14_000;
@@ -23,6 +24,21 @@ export function identity(root, file) {
     parent: child ? idFor(dirname(file) + '.jsonl') : null,
   };
 }
+
+// OMP names a project's folder after its path, so the same project gets the
+// same name whichever runtime works in it.
+export function projectOf(cwd) {
+  const inside = relative(homedir(), cwd),
+    path = inside.startsWith('..') ? cwd : inside;
+  return path.split(sep).filter(Boolean).join('-').replace(/^(personal|work)-/, '') || 'home';
+}
+// OMP's own logs. runtimes.mjs describes what every source provides.
+const ompLogs = (root) => ({
+  root,
+  ignores: new Set(['local', 'blobs']),
+  holds: (file) => file.endsWith('.jsonl') && basename(file) !== 'changes.jsonl',
+  open: (file) => ({ who: identity(root, file) }),
+});
 
 function slice(fd, start, end) {
   const bytes = Buffer.allocUnsafe(end - start);
@@ -50,6 +66,48 @@ function eachRecord(bytes, visit) {
   return start;
 }
 
+// Visits a log's first records until visit returns true.
+export function readHead(file, visit) {
+  const fd = openSync(file, 'r');
+  try {
+    const { size } = fstatSync(fd);
+    for (let span = headStep, done = false; !done; span *= 2) {
+      eachRecord(slice(fd, 0, Math.min(span, size)), (record) => (done = !!visit(record)));
+      if (span >= size || span >= headLimit) return;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Replaces the names of awaited agents with worker IDs. A name counts only
+// within its own team, so an agent who isn't in the office is left out.
+export function attachWaits(workers) {
+  if (!workers.some((worker) => worker.waits)) {
+    for (const worker of workers) delete worker.aliases;
+    return;
+  }
+  const byId = new Map(workers.map((worker) => [worker.id, worker])),
+    roster = new Map();
+  const homes = workers.map((worker) => {
+    while (byId.has(worker.parent)) worker = byId.get(worker.parent);
+    return worker.parent ?? worker.id;
+  });
+  workers.forEach((worker, i) => {
+    for (const name of new Set(worker.aliases ?? (worker.parent ? [worker.name] : []))) {
+      const seat = `${homes[i]}/${name}`;
+      roster.set(seat, roster.has(seat) ? null : worker.id);
+    }
+    delete worker.aliases;
+  });
+  workers.forEach((worker, i) => {
+    const ids = new Set(worker.waits?.map((name) => roster.get(`${homes[i]}/${name}`)));
+    delete worker.waits;
+    for (const id of [undefined, null, worker.id]) ids.delete(id);
+    if (ids.size) worker.waitingFor = [...ids];
+  });
+}
+
 // Follows one append-only session. The bytes before the offset reveal a file
 // that was replaced or rewritten in place.
 class Session {
@@ -60,13 +118,16 @@ class Session {
   mtimeMs;
   linked = false;
   leftAt = 0; // When an open main session closed its link.
-  constructor(root, file) {
+  constructor(file, { who, translator }) {
     this.file = file;
-    this.who = identity(root, file);
-    this.signals = new Signals(!this.who.parent);
+    this.who = who;
+    this.translator = translator;
+    this.signals = new Signals(!who.parent);
   }
 
-  read() {
+  // Returns the results that were added. A session read anew has only those
+  // logged after `since`, so that its history isn't kept.
+  read(since = Infinity) {
     const fd = openSync(this.file, 'r');
     try {
       const { ino, size, mtimeMs } = fstatSync(fd);
@@ -76,35 +137,45 @@ class Session {
         bytes = slice(fd, from, size);
         if (!bytes.subarray(0, this.mark.length).equals(this.mark)) bytes = undefined;
       }
-      if (bytes) this.advance(bytes, from, this.mark.length);
-      else this.open(fd, size);
+      const added = bytes ? this.advance(bytes, from, this.mark.length, 0) : this.open(fd, size, since);
       this.ino = ino;
       this.size = size;
       this.mtimeMs = mtimeMs;
+      return added;
     } finally {
       closeSync(fd);
     }
   }
-  advance(bytes, from, skip) {
+  advance(bytes, from, skip, since) {
+    const results = [];
+    const take = (record) => {
+      this.signals.push(record);
+      this.marks.push(record);
+      if (isResult(record) && Date.parse(record.timestamp) > since) results.push(record);
+    };
     const end =
       skip +
       eachRecord(bytes.subarray(skip), (record) => {
-        this.signals.push(record);
-        this.marks.push(record);
+        if (this.translate) this.translate(record).forEach(take);
+        else take(record);
       });
     this.offset = from + end;
     this.mark = Buffer.from(bytes.subarray(Math.max(0, end - 64), end));
+    return results;
   }
   // Long histories start near the end, widened until a whole turn is visible.
-  open(fd, size) {
+  open(fd, size, since) {
     for (let span = tailSize; ; span *= 4) {
       const from = Math.max(0, size - span),
         bytes = slice(fd, from, size);
       this.signals = new Signals(!this.who.parent);
+      this.signals.partial = from > 0;
       this.marks = new Postmarks(this.who);
-      if (from) this.assign(fd, size);
-      this.advance(bytes, from, from ? bytes.indexOf(10) + 1 : 0);
-      if (!from || this.signals.anchored) return;
+      this.translate = this.translator?.();
+      // A translator states what the header holds by itself.
+      if (from && !this.translate) this.assign(fd, size);
+      const results = this.advance(bytes, from, from ? bytes.indexOf(10) + 1 : 0, since);
+      if (!from || this.signals.anchored) return results;
     }
   }
   // A tail read still needs the working directory and agent type from the header.
@@ -121,13 +192,26 @@ class Session {
   }
 }
 
+// A tool's result as its agent received it. Results that a translator derived
+// from other records were never handed to the agent as such.
+const isResult = (record) =>
+  !!record &&
+  !record.derived &&
+  ((record.type === 'message' && record.message?.role === 'toolResult') ||
+    (record.type === 'custom' && record.customType === 'job_result'));
+
 // linked() returns the IDs of sessions known to be open. An open main session
 // stays in the office between turns, however long it has been idle.
-export function watchOffice(root, publish, linked = () => []) {
-  const files = new Map(),
-    dirs = new Map(),
-    pending = new Set();
-  let previous,
+// onResult(id, record) is told of each tool result logged from now on, once.
+// `sources` are the logs of other runtimes, as runtimeSources() returns them.
+export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [] } = {}) {
+  const files = new Map(), // Path -> Session
+    dirs = new Map(), // Path -> its listener
+    pending = new Map(), // Path -> the source it belongs to
+    past = new Map(); // Path of a session no longer followed -> when it was last read
+  const sources = [ompLogs(root), ...others];
+  let began = Infinity, // Once the office has opened, when it did
+    previous,
     timer,
     available = false,
     links = new Set(linked());
@@ -139,32 +223,36 @@ export function watchOffice(root, publish, linked = () => []) {
     const added = [...links].filter((id) => !before.has(id));
     if (!added.length) return;
     const known = new Set(Array.from(files.values(), ({ who }) => who.id));
-    if (added.some((id) => !known.has(id))) enqueue(root);
+    if (added.some((id) => !known.has(id))) enqueue(root, sources[0]);
+  }
+  function forget(file) {
+    if (files.delete(file)) past.set(file, Date.now());
   }
   function emit() {
     relink();
     const workers = [],
       now = Date.now(),
-      kin = new Map();
+      kin = new Map(),
+      byId = new Map(Array.from(files.values(), (session) => [session.who.id, session.who]));
     // A delegating parent writes nothing while its team works.
-    for (const [file, { signals }] of files) {
+    for (const { who, signals } of files.values()) {
       if (!signals.state || signals.done) continue;
-      for (let up = dirname(file) + '.jsonl'; files.has(up); up = dirname(up) + '.jsonl')
-        kin.set(up, Math.max(kin.get(up) ?? 0, signals.at));
+      for (let up = byId.get(who.parent); up; up = byId.get(up.parent))
+        kin.set(up.id, Math.max(kin.get(up.id) ?? 0, signals.at));
     }
     for (const [file, session] of files) {
       const { who, signals, mtimeMs } = session;
-      const { state, at, role, provider, tool, intent, events, done } = signals;
+      const { state, at, role, provider, model, usage, waits, tool, intent, events, done } = signals;
       const approval = !done && signals.approval;
       const stays = open(who);
       if (session.linked && !stays) session.leftAt = now;
       session.linked = stays;
-      const team = state === 'waiting' || state === 'delegating' ? (kin.get(file) ?? 0) : 0;
+      const team = state === 'waiting' || state === 'delegating' ? (kin.get(who.id) ?? 0) : 0;
       const elapsed = now - Math.max(at, team);
       // Someone whose link just closed still gets the usual time to walk out.
       if (!stays && now - session.leftAt > departure) {
         if (elapsed > expireAfter && now - mtimeMs > expireAfter) {
-          files.delete(file);
+          forget(file);
           continue;
         }
         if (elapsed > (done ? departure : expireAfter)) continue;
@@ -178,6 +266,10 @@ export function watchOffice(root, publish, linked = () => []) {
           !approval &&
           (elapsed > expireAfter || (!signals.pending && !team && state !== 'waiting' && elapsed > quietAfter));
       const worker = { ...who, state: quiet ? 'quiet' : state, at, role, provider, tool, intent, events, approval };
+      if (approval) worker.approvalAt = signals.approvalAt;
+      if (model) worker.model = model;
+      if (usage) worker.usage = usage;
+      if (waits && !quiet) worker.waits = waits;
       const active = !quiet && !done && signals.pending;
       if (active) worker.openTools = signals.openTools;
       const oracle = signals.oracleReads(now, active);
@@ -189,39 +281,46 @@ export function watchOffice(root, publish, linked = () => []) {
       workers.push(worker);
     }
     attachPostmarks(workers);
+    attachWaits(workers);
     const json = JSON.stringify({ available, workers });
     if (previous !== json) {
       previous = json;
       publish(json);
     }
   }
-  function update(file) {
-    if (!file.endsWith('.jsonl') || basename(file) === 'changes.jsonl') return;
+  function update(file, source) {
+    if (!source.holds(file)) return;
+    let session = files.get(file),
+      results;
     try {
       const stat = lstatSync(file, { throwIfNoEntry: false });
-      if (!stat?.isFile()) {
-        files.delete(file);
-        return;
-      }
-      let session = files.get(file);
+      if (!stat?.isFile()) return forget(file);
       if (!session) {
-        if (Date.now() - stat.mtimeMs > expireAfter && !(links.size && open(identity(root, file)))) return;
-        session = new Session(root, file);
+        const stale = Date.now() - stat.mtimeMs > expireAfter;
+        if (stale && !(source === sources[0] && links.size && open(identity(root, file)))) return;
+        const opened = source.open(file);
+        if (!opened) return; // The log doesn't say yet whose it is.
+        session = new Session(file, opened);
+        // Only what was logged since the office opened, or since this session
+        // was last read, is news.
+        results = session.read(Math.max(began, past.get(file) ?? 0));
+        past.delete(file);
       } else if (session.ino === stat.ino && session.size === stat.size && session.mtimeMs === stat.mtimeMs) return;
-      session.read();
+      else results = session.read();
       files.set(file, session);
     } catch (e) {
       if (e.code !== 'ENOENT') console.warn('Session read:', e.code ?? e.name);
-      files.delete(file);
+      return forget(file);
     }
+    if (onResult) for (const record of results) onResult(session.who.id, record);
   }
-  function enqueue(path) {
-    pending.add(path);
+  function enqueue(path, source) {
+    pending.set(path, source);
     timer ??= setTimeout(() => {
       timer = undefined;
-      for (const path of pending) {
-        if (path.endsWith('.jsonl')) update(path);
-        else if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) scan(path);
+      for (const [path, source] of pending) {
+        if (path.endsWith('.jsonl')) update(path, source);
+        else if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) scan(path, source);
         else if (dirs.has(path)) unwatch(path);
       }
       pending.clear();
@@ -232,8 +331,8 @@ export function watchOffice(root, publish, linked = () => []) {
     dirs.get(dir)?.close();
     dirs.delete(dir);
   }
-  function scan(dir) {
-    if (dir !== root && ['local', 'blobs'].includes(basename(dir))) return;
+  function scan(dir, source) {
+    if (dir !== source.root && source.ignores.has(basename(dir))) return;
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -243,7 +342,7 @@ export function watchOffice(root, publish, linked = () => []) {
     }
     if (!dirs.has(dir)) {
       try {
-        const listener = watch(dir, (_, name) => enqueue(name ? join(dir, name) : dir));
+        const listener = watch(dir, (_, name) => enqueue(name ? join(dir, name) : dir, source));
         listener.on('error', () => unwatch(dir));
         dirs.set(dir, listener);
       } catch {
@@ -252,18 +351,19 @@ export function watchOffice(root, publish, linked = () => []) {
     }
     for (const entry of entries) {
       const path = join(dir, entry.name);
-      if (entry.isDirectory()) scan(path);
-      else if (entry.isFile()) update(path);
+      if (entry.isDirectory()) scan(path, source);
+      else if (entry.isFile()) update(path, source);
     }
   }
   function reconcile() {
     for (const dir of dirs.keys()) if (!lstatSync(dir, { throwIfNoEntry: false })) unwatch(dir);
-    for (const file of files.keys()) if (!lstatSync(file, { throwIfNoEntry: false })) files.delete(file);
-    available = !!lstatSync(root, { throwIfNoEntry: false })?.isDirectory();
-    scan(root);
+    for (const file of files.keys()) if (!lstatSync(file, { throwIfNoEntry: false })) forget(file);
+    available = sources.some(({ root }) => lstatSync(root, { throwIfNoEntry: false })?.isDirectory());
+    for (const source of sources) scan(source.root, source);
     emit();
   }
   reconcile();
+  began = Date.now();
   const rescan = setInterval(reconcile, 30_000),
     clock = setInterval(emit, 1000);
   return {

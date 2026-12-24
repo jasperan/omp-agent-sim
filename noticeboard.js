@@ -1,3 +1,5 @@
+import { createWhiteboard } from './whiteboard.js';
+
 const el = (id) => document.getElementById(id);
 const titles = { notes: 'Whiteboard', tests: 'Build station', mail: 'Mail room', files: 'Shared files', replay: 'Time machine' };
 const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -28,30 +30,29 @@ async function archive(id) {
 
 export function noticeboard({ close, select, redraw, project, buffer }) {
   const body = el('board-body'), title = el('board-title'), tabs = document.querySelectorAll('.shelves button');
-  let page, data, chosen, generation = 0, signature;
+  let page, data, chosen, generation = 0, signature, notice, listing;
+  const wall = createWhiteboard(select);
+  // The whiteboard opens across the whole stage until somebody folds it.
+  let wide = true;
+  const fold = button('', () => {
+    wide = !wide;
+    unfold();
+  });
+  fold.id = 'fold';
+  fold.className = '';
+  el('shut').before(fold);
+  function unfold() {
+    fold.hidden = page !== 'notes';
+    fold.textContent = wide ? 'Fold' : 'Unfold';
+    fold.setAttribute('aria-label', wide ? 'Fold the whiteboard to the side' : 'Unfold the whiteboard');
+    el('bulletin').toggleAttribute('data-wide', wide && page === 'notes');
+  }
   const name = (w) => data.names.get(w.id);
   const link = (w) => button(name(w), () => select(w.id));
   const section = (w, at) => node('div', 'board-line', link(w), clock(at));
   const file = () => data.board.shared.find((f) => f.key === chosen) ?? data.board.shared[0];
   const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
 
-  function notes({ plans }) {
-    if (!plans.length) return [hint('No checklist reported by this crew yet.')];
-    const nodes = [];
-    for (const w of plans) {
-      const { at, total, done, items } = w.checklist;
-      nodes.push(section(w, at), hint(`${done}/${total} items done · last report`));
-      if (!items?.length) continue;
-      const list = node('ol', 'pins');
-      for (const [i, item] of items.entries()) {
-        const status = { done: 'Done', active: 'In progress', pending: 'Open' }[item.status];
-        list.append(node('li', item.status, node('b', '', status), item.text || `Item ${i + 1}`));
-      }
-      nodes.push(list);
-      if (!items[0].text) nodes.push(hint('Note text is local only.'));
-    }
-    return nodes;
-  }
   function tests({ runs }) {
     if (!runs.length) return [hint('No confirmed test result for this crew. A successful command alone doesn’t count.')];
     const nodes = [hint('Last confirmed run per worker. The monitor shows the most recent result.')];
@@ -90,38 +91,68 @@ export function noticeboard({ close, select, redraw, project, buffer }) {
     const current = file()?.key;
     for (const b of body.querySelectorAll('[data-file]')) b.setAttribute('aria-pressed', b.dataset.file === current);
   }
+  async function thread(id) {
+    const serial = generation;
+    notice.textContent = 'Reading session…';
+    try {
+      const result = await archive(id);
+      if (serial !== generation) return;
+      if (!result.frames.length) notice.textContent = 'No recorded activity in this session.';
+      else project(result);
+    } catch (e) {
+      if (serial === generation) notice.textContent = e.message;
+    }
+  }
+  // Opens the saved session a worker belongs to where they first appear. Shared
+  // viewers, and sessions without a log, get the snapshots this page has seen.
+  async function replayWorker(id) {
+    if (page !== 'replay') show('replay');
+    if (data.demo || data.replay) return;
+    const serial = generation, name = data.names.get(id) ?? 'this worker';
+    notice.textContent = `Looking for ${name}…`;
+    const line = new Set([id]);
+    let lead = id;
+    for (let up = data.crew.get(id)?.parent; up && !line.has(up); up = data.crew.get(up)?.parent) line.add(lead = up);
+    // The server reads one recording at a time.
+    await listing;
+    let result, trouble;
+    if (local && serial === generation) {
+      try {
+        result = await archive(lead);
+      } catch (e) {
+        trouble = e.message;
+      }
+    }
+    if (serial !== generation) return;
+    const shows = (reel) => reel?.frames.some((f) => f.workers.some((w) => w.id === id));
+    if (!shows(result)) result = { frames: buffer.take() };
+    if (shows(result)) project({ ...result, focus: id });
+    else notice.textContent = trouble ?? `No snapshots of ${name}${local ? '' : ' from this visit. Saved session logs are local only'}.`;
+  }
   async function recordings() {
     const serial = generation;
     if (data.replay || data.demo) {
-      body.replaceChildren(hint(data.demo ? 'Return to OMP LIVE to replay actual sessions.' : 'Use the playback bar to step through snapshots or go live.'));
+      body.replaceChildren(hint(data.demo
+        ? 'Return to OMP LIVE to replay actual sessions.'
+        : 'Use the playback bar to step through snapshots, jump to the next recorded failure, handoff, approval, question or test pass, or go live.'));
       return;
     }
+    notice = hint('');
+    notice.role = 'status';
     const recent = button('Replay this visit', () => project({ frames: buffer.take() }));
     recent.disabled = !buffer.count;
     const status = hint(local ? 'Loading local recordings…' : 'Saved session logs are local only.');
-    body.replaceChildren(recent, hint('Up to 240 live snapshots since this page connected. No typing or assignment controls in replay.'), status);
+    body.replaceChildren(notice, recent, hint('Up to 240 live snapshots since this page connected. No typing or assignment controls in replay.'), status);
     try {
       if (!local) return;
       const list = await archive();
       if (generation !== serial) return;
       status.textContent = list.length ? 'Saved sessions · most recent first' : 'No saved sessions found.';
-      const message = hint('');
-      message.role = 'status';
-      body.append(message);
       for (const entry of list) {
         const row = button(entry.name + ' · ' + entry.id.slice(-5), async () => {
           row.disabled = true;
-          message.textContent = 'Reading session…';
-          try {
-            const result = await archive(entry.id);
-            if (serial !== generation) return;
-            if (!result.frames.length) message.textContent = 'No recorded activity in this session.';
-            else project(result);
-          } catch (e) {
-            message.textContent = e.message;
-          } finally {
-            row.disabled = false;
-          }
+          await thread(entry.id);
+          row.disabled = false;
         });
         row.append(node('small', '', new Date(entry.at).toLocaleString()));
         body.append(row);
@@ -131,8 +162,9 @@ export function noticeboard({ close, select, redraw, project, buffer }) {
     }
   }
   function render() {
-    if (page === 'replay') return recordings();
-    const nodes = ({ notes, files, tests, mail })[page](data.board);
+    if (page === 'replay') return (listing = recordings());
+    if (page === 'notes') return wall.update(data.board, data.crew, data.names, data.actors);
+    const nodes = ({ files, tests, mail })[page](data.board);
     // Avoid interrupting keyboard navigation when an unrelated tool updates.
     const next = nodes.map((n) => n.textContent).join('\n') + [...data.names.keys()].join();
     if (next === signature) return;
@@ -147,6 +179,11 @@ export function noticeboard({ close, select, redraw, project, buffer }) {
     for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.page === page);
     signature = undefined;
     body.scrollTop = 0;
+    unfold();
+    if (page === 'notes') {
+      wall.clear();
+      body.replaceChildren(wall.root);
+    }
     render();
     redraw();
   }
@@ -154,13 +191,14 @@ export function noticeboard({ close, select, redraw, project, buffer }) {
   el('shut').onclick = close;
   return {
     show,
+    replayWorker,
     hide() { page = undefined; generation++; },
     file: () => page === 'files' && file(),
-    update(board, workers, demo, replay) {
+    update(board, workers, demo, replay, actors = []) {
       const counts = new Map();
       for (const w of workers) counts.set(w.name, (counts.get(w.name) ?? 0) + 1);
       const names = new Map(workers.map((w) => [w.id, counts.get(w.name) > 1 ? `${w.name} · ${w.id.slice(-5)}` : w.name]));
-      data = { board, names, demo, replay };
+      data = { board, names, demo, replay, actors, crew: new Map(workers.map((w) => [w.id, w])) };
       if (page === 'replay') {
         const recent = body.querySelector('button');
         if (recent) recent.disabled = !buffer.count;

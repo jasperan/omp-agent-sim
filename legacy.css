@@ -1,0 +1,301 @@
+.scrapbook {
+  width: min(860px, calc(100vw - 24px));
+  max-width: none;
+  height: min(720px, calc(100dvh - 24px));
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #3a2740;
+  overflow: visible;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.scrapbook::backdrop {
+  background: #0b1020c7;
+}
+/* Warm paper between two oak boards, with the edges of the pages below. */
+.sb-book {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #fff3d6;
+  border: 6px solid #8a4f42;
+  outline: 2px solid #201c37;
+  border-radius: 6px;
+  box-shadow: inset 0 -4px #e6cfa4, 0 14px 0 -6px #5f3439, 0 24px 60px #0008;
+}
+.sb-book > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 8px 22px;
+  border-bottom: 2px dashed #d9b98a;
+}
+.scrapbook h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  color: #7a3348;
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+.scrapbook h3 {
+  margin: 24px 0 10px;
+  font-size: 15px;
+  color: #7a3348;
+}
+.scrapbook section:first-child h3 {
+  margin-top: 4px;
+}
+.scrapbook p {
+  margin: 0 0 8px;
+}
+.scrapbook :is(ol, ul, dl, dd, figure) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scrapbook strong {
+  color: inherit;
+  font-weight: 600;
+}
+.scrapbook small,
+.sb-hint,
+.scrapbook dt {
+  color: #6f5562;
+  font-size: 12px;
+}
+.scrapbook canvas {
+  flex: none;
+}
+.scrapbook button:is(:hover, [aria-pressed='true']) {
+  background: #f3dcae;
+  color: #5c2538;
+}
+.scrapbook :focus-visible:not(h2) {
+  outline: 2px solid #a63d4f;
+  outline-offset: 2px;
+}
+.sb-tabs {
+  margin-left: auto;
+}
+.sb-tabs button {
+  padding-inline: 12px;
+}
+.scrapbook .sb-tabs button[aria-pressed='true'] {
+  background: #2f8c86;
+  color: #fff;
+}
+.sb-close {
+  font-size: 22px;
+  margin-left: auto;
+}
+.sb-tabs:not([hidden]) + .sb-close {
+  margin-left: 0;
+}
+.sb-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: #c39a72 transparent;
+}
+.scrapbook .sb-note {
+  margin: 0;
+  padding: 8px 22px 12px;
+  color: #6f5562;
+  font-size: 12px;
+}
+.sb-empty {
+  padding: 48px 0;
+  text-align: center;
+}
+.scrapbook .sb-party {
+  padding: 8px 12px;
+  margin: 0 0 14px;
+  background: #ffd2c0;
+  color: #7a2a34;
+  font-weight: 600;
+}
+
+/* Photographs are printed on white card and never quite straight. */
+.sb-album {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 18px;
+}
+.scrapbook .sb-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 10px 10px 12px;
+  background: #fffdf6;
+  border-radius: 1px;
+  box-shadow: 0 2px 0 #dcc096, 0 5px 12px #5f343933;
+  text-align: left;
+  line-height: 1.4;
+  transition: transform 0.15s;
+}
+.sb-card > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.sb-card strong {
+  margin-top: 8px;
+}
+.sb-card:nth-child(3n + 1) { transform: rotate(-1.2deg); }
+.sb-card:nth-child(3n) { transform: rotate(0.9deg); }
+.sb-card:is(:hover, :focus-visible) { transform: none; }
+.sb-photo {
+  width: 100%;
+  height: auto;
+}
+.sb-hero {
+  display: flex;
+  gap: 26px;
+  align-items: flex-start;
+}
+.sb-hero > div {
+  flex: 1;
+  min-width: 0;
+}
+.sb-hero figure {
+  flex: none;
+  width: 216px;
+  padding: 12px 12px 10px;
+  background: #fffdf6;
+  box-shadow: 0 2px 0 #dcc096, 0 5px 12px #5f343933;
+  transform: rotate(-1deg);
+}
+.sb-hero figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-weight: 600;
+}
+.sb-role {
+  color: #1d6d68;
+  font-weight: 600;
+}
+.sb-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px 18px;
+}
+.sb-facts dd {
+  overflow-wrap: anywhere;
+}
+.sb-hero + .sb-hint {
+  margin-top: 16px;
+}
+.sb-mates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.scrapbook .sb-mate {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 6px;
+  background: #f9e6bf;
+  text-align: left;
+}
+.sb-mate .sb-photo {
+  width: 48px;
+}
+.sb-mate span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.4;
+}
+.scrapbook .sb-friend {
+  color: #1d6d68;
+  font-weight: 600;
+}
+.sb-marks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px 20px;
+}
+.sb-marks li {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  column-gap: 10px;
+  align-items: baseline;
+}
+.sb-marks li::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: #ffbf56;
+  box-shadow: 0 0 0 2px #201c37;
+}
+.sb-marks small {
+  grid-column: 2;
+}
+.sb-marks [data-kind='back']::before { background: #85facd; }
+.sb-marks [data-kind='month']::before { background: #ff8271; }
+.sb-marks [data-kind='century']::before { background: #b69cff; }
+.sb-marks :is([data-kind='friend'], [data-kind='crew'], [data-kind='comeback'])::before { background: #7f9fc4; }
+.sb-wardrobe {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 16px;
+}
+.sb-wardrobe li {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  font-size: 12px;
+}
+.sb-wardrobe .sb-photo {
+  width: 96px;
+}
+.sb-projects {
+  display: grid;
+  gap: 10px;
+}
+.sb-projects li {
+  padding: 12px 14px;
+  background: #f9e6bf;
+}
+.sb-projects li > strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.scrapbook .sb-projects .sb-party {
+  margin: 8px 0 0;
+}
+.sb-exhibits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 18px;
+  margin-top: 10px;
+}
+.sb-exhibits:empty {
+  display: none;
+}
+.sb-exhibits figure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .sb-book > header { flex-wrap: wrap; padding-left: 14px; }
+  .sb-tabs { order: 1; width: 100%; margin: 0; }
+  .sb-tabs + .sb-close, .sb-close { margin-left: auto !important; }
+  .sb-body { padding-inline: 14px; }
+  .scrapbook .sb-note { padding-inline: 14px; }
+  .sb-hero { flex-direction: column; }
+  .sb-hero > div { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrapbook .sb-card { transition: none; }
+}

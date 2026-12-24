@@ -9,7 +9,7 @@ const patience = 2000,
   settle = 1000;
 
 // Relative PATH entries would resolve inside the project being opened.
-function executable(name) {
+export function executable(name) {
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
     if (!isAbsolute(dir)) continue;
     const path = join(dir, name);
@@ -21,7 +21,7 @@ function executable(name) {
     }
   }
 }
-const run = (file, args, cwd) =>
+export const run = (file, args, cwd) =>
   new Promise((done) =>
     execFile(file, args, { cwd, timeout: patience }, (error, stdout) => done({ error, stdout: stdout?.trim() })),
   );

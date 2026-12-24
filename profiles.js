@@ -1,10 +1,11 @@
 // Remembers each project's named workers: looks, desk and favorite break.
 // A regular is known by project and name. Role and session may change.
-import { breaks, desks } from './campus.js';
+import { desks } from './campus.js';
 
 import { animals } from './names.js';
 export const variants = animals.length;
-export const pastimes = [...breaks.map((b) => b.kind), 'sofa', 'any'];
+// The order decides what somebody without a saved profile likes best.
+export const pastimes = ['arcade', 'nap', 'coffee', 'book', 'train', 'sofa', 'any'];
 
 const liveStore = 'after-hours:regulars',
   demoStore = 'after-hours:demo-regulars',

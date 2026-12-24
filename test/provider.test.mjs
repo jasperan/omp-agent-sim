@@ -118,7 +118,7 @@ test('a subagent’s header names its first model only', () => {
   assert.equal(log.provider, 'deepseek');
 });
 
-test('live, shared and replayed workers always state a provider, never the model', async (t) => {
+test('live and replayed workers state a provider and model, shared ones only the provider', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'after-hours-provider-')),
     file = join(root, 'grove', 'lead.jsonl'),
     base = Date.now() - 5000;
@@ -139,17 +139,21 @@ test('live, shared and replayed workers always state a provider, never the model
     watcher = watchOffice(root, (json) => ([live] = JSON.parse(json).workers));
   };
   open();
-  assert.equal(live.provider, 'openai');
+  assert.deepEqual([live.provider, live.model], ['openai', 'gpt-PRIVATE']);
   assert.equal(sharedWorker(live).provider, 'openai');
   appendFileSync(file, change(20, 'house/PRIVATE'));
   open();
-  assert.equal(live.provider, null);
+  assert.deepEqual([live.provider, live.model], [null, 'PRIVATE']);
   assert.equal(sharedWorker(live).provider, null);
 
   const { frames } = await replay(root, identity(root, file).id);
   assert.deepEqual(
-    frames.map(({ workers }) => workers[0].provider),
-    [null, 'openai', null],
+    frames.map(({ workers: [worker] }) => [worker.provider, worker.model]),
+    [
+      [null, undefined],
+      ['openai', 'gpt-PRIVATE'],
+      [null, 'PRIVATE'],
+    ],
   );
-  assert.doesNotMatch(JSON.stringify([live, frames]), /PRIVATE/);
+  assert.doesNotMatch(JSON.stringify(sharedWorker(live)), /PRIVATE/);
 });

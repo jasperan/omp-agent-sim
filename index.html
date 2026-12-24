@@ -2,62 +2,67 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0c1929" />
+  <meta name="theme-color" content="#201c37" />
   <title>After Hours · OMP</title>
-  <link rel="icon" href="data:," />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="office.css" />
   <link rel="stylesheet" href="inspector.css" />
   <link rel="stylesheet" href="noticeboard.css" />
+  <link rel="stylesheet" href="logbook.css" />
+  <link rel="stylesheet" href="controls.css" />
+  <link rel="stylesheet" href="legacy.css" />
+  <link rel="stylesheet" href="building.css" />
   <main id="office">
     <header>
       <canvas id="wordmark" width="90" height="12" role="img" aria-label="After Hours"></canvas>
-      <output id="source" data-mode="offline">CONNECTING</output>
-      <time id="clock" title="Local time"></time>
-      <span id="rate" hidden title="No live token telemetry">— tok/s</span>
-      <nav class="tuck" aria-label="Office controls">
-        <button id="resume" hidden aria-label="Resume motion" title="Motion paused · Resume motion">
-          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2v14l12-7z" /></svg>
+      <span id="radio">
+        <canvas id="receiver" width="18" height="12" aria-hidden="true"></canvas>
+        <output id="source" data-mode="offline">CONNECTING</output>
+        <span id="rate" hidden title="No live token telemetry">— tok/s</span>
+      </span>
+      <span id="conditions">
+        <canvas id="sky" width="12" height="12" role="img" aria-label="Office weather"></canvas>
+        <time id="clock" title="Local time"></time>
+      </span>
+      <button id="attention" data-icon="attention" data-kind="none" data-hint="N" aria-keyshortcuts="N" aria-label="Needs you" title="Needs you">
+        <span>Needs you</span>
+        <b id="attention-count">–</b>
+      </button>
+      <nav aria-label="Office controls">
+        <button id="resume" data-icon="resume" hidden aria-label="Resume motion" title="Motion paused · Resume motion">
           <span>Resume</span>
         </button>
-        <button id="cinema" aria-label="Follow handoffs" title="Follow handoffs" aria-pressed="false">
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path fill-rule="evenodd" d="M1 4h11v10H1zM3 6v6h7V6zM13 7l4-3v10l-4-3z" />
-          </svg>
+        <button id="cinema" data-icon="follow" data-key="F" aria-keyshortcuts="F" aria-label="Follow handoffs" title="Follow handoffs" aria-pressed="false">
           <span>Follow</span>
         </button>
-        <button id="team" aria-label="Team map" title="Team map" aria-pressed="false">
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M6 1h6v5h-2v2h5v4h2v5h-6v-5h2v-2H5v2h2v5H1v-5h2V8h5V6H6z" />
-          </svg>
+        <button id="team" data-icon="team" data-key="T" aria-keyshortcuts="T" aria-label="Team map" title="Team map" aria-pressed="false">
           <span>Team map</span>
         </button>
-        <button id="board" aria-label="Office board and replay" title="Office board and replay" aria-expanded="false" aria-controls="bulletin">
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path fill-rule="evenodd" d="M1 2h16v13H1zM3 4v9h12V4zM5 6h3v3H5zM10 6h3v5h-3zM4 15h2v2H4zM12 15h2v2h-2z"/>
-          </svg>
+        <button id="board" data-icon="board" data-key="B" aria-keyshortcuts="B" aria-label="Office board and replay" title="Office board and replay" aria-expanded="false" aria-controls="bulletin">
           <span>Board</span>
         </button>
-        <button id="overview" aria-label="Fit the office" title="Fit the office">
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path fill-rule="evenodd" d="m1 8 8-5 8 5v2l-8 5-8-5zm3 1 5 3 5-3-5-3z" />
-          </svg>
+        <button id="building" data-icon="building" data-key="E" aria-keyshortcuts="E" aria-label="Building floors" title="Building floors">
+          <span>Building</span>
         </button>
-        <button id="out" aria-label="Zoom out" title="Zoom out">
-          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 8h12v2H3z" /></svg>
+        <button id="shift" data-icon="shift" data-key="S" aria-keyshortcuts="S" aria-label="Shift report" title="Shift report">
+          <span>Shift</span>
         </button>
-        <button id="in" aria-label="Zoom in" title="Zoom in">
-          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M8 3h2v5h5v2h-5v5H8v-5H3V8h5z" /></svg>
+        <button id="scrapbook" data-icon="scrapbook" data-key="K" aria-keyshortcuts="K" aria-label="Resident scrapbook" title="Resident scrapbook">
+          <span>Scrapbook</span>
         </button>
-        <button id="crew" aria-label="Crew" title="Crew" aria-expanded="false" aria-controls="inspector">
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M4 3h4v4H4zM2 9h8v6H2zM11 5h3v3h-3zM12 10h4v5h-4z" />
-          </svg>
+        <div class="dial" role="group" aria-label="Camera">
+          <button id="overview" data-icon="fit" data-key="0" aria-keyshortcuts="0" aria-label="Fit the office" title="Fit the office">
+            <span>Fit</span>
+          </button>
+          <button id="out" data-icon="out" data-key="-" aria-keyshortcuts="-" aria-label="Zoom out" title="Zoom out"></button>
+          <button id="in" data-icon="in" data-key="+" aria-keyshortcuts="Plus" aria-label="Zoom in" title="Zoom in"></button>
+        </div>
+        <button id="crew" data-icon="crew" data-key="C" aria-keyshortcuts="C" aria-label="Crew" title="Crew" aria-expanded="false" aria-controls="inspector">
+          <span>Crew</span>
         </button>
         <details id="more">
-          <summary aria-label="Office settings" title="Office settings">
-            <svg viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M2 4h7v2H2zM11 2h2v6h-2zM13 4h3v2h-3zM2 12h2v2H2zM5 10h2v6H5zM7 12h9v2H7z" />
-            </svg>
+          <summary data-icon="settings" aria-label="Office settings" title="Office settings">
+            <span>Settings</span>
           </summary>
           <div id="menu">
             <label
@@ -78,6 +83,9 @@
                 <option value="rain">Rain</option>
                 <option value="storm">Storm</option>
                 <option value="snow">Snow</option>
+                <option value="fog">Fog</option>
+                <option value="wind">Wind</option>
+                <option value="heat">Heat</option>
               </select>
             </label>
             <label>Season
@@ -89,24 +97,33 @@
                 <option value="winter">Winter</option>
               </select>
             </label>
+            <hr />
             <label>View
               <select id="screen">
-                <option value="off">Manual</option>
+                <option value="off">Operations</option>
                 <option value="cinema">Cinema</option>
-                <option value="aquarium">Aquarium</option>
+                <option value="aquarium">Ambient</option>
               </select>
             </label>
+            <label>Zoom
+              <select id="pixel-zoom">
+                <option value="0">Fit the window</option>
+                <option value="1">1× pixels</option>
+                <option value="2">2× pixels</option>
+                <option value="3">3× pixels</option>
+              </select>
+            </label>
+            <hr />
             <button id="guide">Office guide</button>
             <button id="memory">Guestbook &amp; milestones</button>
-            <button id="labels">Show names</button>
+            <button id="layout">Arrange the office</button>
+            <button id="notify">Alerts</button>
             <button id="motion">Pause motion</button>
             <button id="mode">Play demo</button>
           </div>
         </details>
-        <button id="full" aria-label="Full screen" title="Full screen">
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M1 1h6v2H3v4H1zM11 1h6v6h-2V3h-4zM1 11h2v4h4v2H1zM15 11h2v6h-6v-2h4z" />
-          </svg>
+        <button id="full" data-icon="full" aria-label="Full screen" title="Full screen">
+          <span>Full</span>
         </button>
       </nav>
     </header>
@@ -166,6 +183,7 @@
       <button id="leave-replay">Go live</button>
     </section>
     <footer>
+      <span id="subject"></span>
       <div id="detail"></div>
       <span id="fresh"></span>
       <button id="tape" hidden></button>
@@ -173,6 +191,8 @@
     </footer>
     <p id="keys" class="unseen">
       Left and right arrows choose an agent, Enter opens their details. Plus and minus zoom, zero fits the office.
+      N visits the next agent who needs you. F follows handoffs, T draws the team map, B opens the board, E the building,
+      S the shift report, K the scrapbook and C the crew.
     </p>
     <p id="announce" class="unseen" aria-live="polite"></p>
   </main>

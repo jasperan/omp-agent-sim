@@ -1,6 +1,7 @@
-// Plans walks across the campus floor and lets walkers pass each other. Every
-// planned step follows u or v.
+// Plans walks across the campus floor and the chill annex, and lets walkers pass each
+// other. Every planned step follows u or v.
 import { desks, door, floorWidth, floorDepth } from './campus.js';
+import { chillBounds, chillDoor, chillEntry, chillSpot } from './chill.js';
 
 // Aisles run along u: behind, between and in front of the two desk rows. Columns
 // run along v beside the desks, and front columns between the people seated below.
@@ -34,11 +35,43 @@ const blocks = [
   block(0, 34, 0, door[1] - doorway),
   block(0, 34, door[1] + doorway, Infinity),
 ];
-const blockAt = ([u, v]) => blocks.find((b) => u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1);
+
+// In the annex every row of four is a block of furniture that opens to the aisle in
+// front of it. A strip along the west wall is the only way from one row to another.
+const across = 4,
+  toAisle = 18,
+  strip = chillEntry[0] + 10;
+const annexEnd = chillEntry[0] + chillBounds(0).width,
+  halfBridge = 18;
+// The gaps on both sides of the bridge, up to the wall with the door in it.
+const annex = [
+  block(floorWidth, chillEntry[0] + 1, -Infinity, chillDoor[1] - halfBridge),
+  block(floorWidth, chillEntry[0] + 1, chillDoor[1] + halfBridge, Infinity),
+];
+const annexAisles = [];
+// Knows every row up to the one behind `v`. The annex has no last one.
+function furnish(v) {
+  while (!(annexAisles.at(-1) > v)) {
+    const [, row] = chillSpot(annexAisles.length * across).at;
+    annexAisles.push(row + toAisle);
+    annex.push(block(strip + 10, annexEnd, row - 21, row + 12, ([u], lane) => [u, row + toAisle + lane / 2]));
+  }
+}
+export const inAnnex = ([u]) => u > floorWidth;
+function blockAt(spot) {
+  const [u, v] = spot;
+  if (inAnnex(spot)) furnish(v);
+  return (inAnnex(spot) ? annex : blocks).find((b) => u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1);
+}
 
 // Whether someone can stand here. How far the floor reaches forward depends on
 // how many people are in, so the caller limits v.
-export const openFloor = (spot) => spot[0] > 4 && spot[0] < floorWidth - 4 && spot[1] > 4 && !blockAt(spot);
+export const openFloor = (spot) =>
+  spot[0] > 4 &&
+  (spot[0] < floorWidth - 4 || Math.abs(spot[1] - chillDoor[1]) < halfBridge || inAnnex(spot)) &&
+  spot[0] < annexEnd - 4 &&
+  spot[1] > 4 &&
+  !blockAt(spot);
 // The office side of the glass, clear of it.
 export const inOffice = ([u]) => u > 96;
 
@@ -88,23 +121,54 @@ export function sidestep(out, walk, walks) {
   if (!openFloor([u + out.u, v + out.v])) out.u = out.v = 0;
 }
 
-// Waypoints from a to b. Both are on open floor, at a desk or at a break.
+// Waypoints from a to b. Both are on open floor, at a desk or at a place in the annex.
 // Lanes from -8 to 8 stay clear of the furniture. Crowd holds the spots to avoid.
 export function route(a, b, lane, crowd) {
   const inA = blockAt(a),
     inB = blockAt(b);
-  if (inA && inA === inB) return tidy([a, [b[0], a[1]], b]);
-  return tidy([a, ...search(inA?.exit?.(a) ?? a, inB?.exit?.(b) ?? b, lane, crowd), b]);
+  if (inA && inA === inB && (!inAnnex(a) || a[0] === b[0])) return tidy([a, [b[0], a[1]], b]);
+  const from = inA?.exit?.(a, lane) ?? a,
+    to = inB?.exit?.(b, lane) ?? b;
+  if (inAnnex(a) === inAnnex(b)) return tidy([a, ...search(from, to, lane, crowd), b]);
+  // The front aisle leads straight over the bridge.
+  const v = frontAisle + lane / 2,
+    ends = [
+      [floorWidth, v],
+      [chillEntry[0] + 2, v],
+    ];
+  const [near, far] = inAnnex(a) ? ends.reverse() : ends;
+  return tidy([a, ...search(from, near, lane, crowd), ...search(far, to, lane, crowd), b]);
+}
+
+// Lanes where walking is cheap, and what stands in the way, on either side of the bridge.
+function lanes(lane, furthest, aside) {
+  const front = frontAisle + lane / 2;
+  if (aside) {
+    furnish(furthest);
+    const laneV = annexAisles.filter((v) => v <= furthest + toAisle).map((v) => v + lane / 2);
+    return {
+      laneU: new Set([strip + lane / 2]),
+      frontU: new Set(),
+      frontV: front,
+      laneV: new Set([front, ...laneV]),
+      solid: annex,
+    };
+  }
+  const laneV = new Set(aisles.map((v) => v + (v === middleAisle ? lane : lane / 2)));
+  for (let v = floorDepth; v < furthest; v += rowStep) laneV.add(v + lane / 2);
+  return {
+    laneU: new Set(columns.map((u) => u + lane / 2)),
+    frontU: new Set(frontColumns.map((u) => u + lane / 2)),
+    frontV: front,
+    laneV,
+    solid: blocks,
+  };
 }
 
 // The cheapest way along the lanes and the lines through both ends.
 function search(from, to, lane, crowd) {
-  const laneU = new Set(columns.map((u) => u + lane / 2)),
-    frontU = new Set(frontColumns.map((u) => u + lane / 2)),
-    laneV = new Set(aisles.map((v) => v + (v === middleAisle ? lane : lane / 2))),
-    frontV = frontAisle + lane / 2;
-  const furthest = Math.max(from[1], to[1]);
-  for (let v = floorDepth; v < furthest; v += rowStep) laneV.add(v + lane / 2);
+  const aside = inAnnex(from) || inAnnex(to),
+    { laneU, frontU, frontV, laneV, solid } = lanes(lane, Math.max(from[1], to[1]), aside);
   const us = new Set([...laneU, ...frontU, from[0], to[0]]),
     vs = new Set([...laneV, from[1], to[1]]);
   const open = new Set();
@@ -132,7 +196,7 @@ function search(from, to, lane, crowd) {
         u1 = Math.max(node.u, here.u),
         v0 = Math.min(node.v, here.v),
         v1 = Math.max(node.v, here.v);
-      if (blocks.some((b) => u1 >= b.u0 && u0 <= b.u1 && v1 >= b.v0 && v0 <= b.v1)) continue;
+      if (solid.some((b) => u1 >= b.u0 && u0 <= b.u1 && v1 >= b.v0 && v0 <= b.v1)) continue;
       for (const [u, v] of crowd)
         if (u > u0 - clearance && u < u1 + clearance && v > v0 - clearance && v < v1 + clearance) cost += bump;
       if (cost < node.cost) {

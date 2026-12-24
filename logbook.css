@@ -1,0 +1,30 @@
+.logbook {
+  width: min(94vw, 560px);
+  max-height: 84dvh;
+  padding: clamp(14px, 3vw, 26px);
+  border: 2px solid #6c9896;
+  background: #102539;
+  color: #ecddc4;
+  box-shadow: 0 0 0 4px #0e1929, inset 0 3px #294656;
+  line-height: 1.5;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.logbook::backdrop { background: #071123a6; }
+.logbook > button { position: sticky; top: 0; float: right; z-index: 1; }
+.logbook h2 { font-size: 19px; margin: 4px 0 14px; color: #ffd393; }
+.logbook h3 { font-size: 15px; padding-top: 16px; border-top: 1px solid #395162; color: #99dbc2; }
+.logbook p { margin: 8px 0; color: #cbdbd7; }
+.logbook small { color: #aec4c5; }
+.logbook button { background: #223f53; border: 1px solid #436373; padding: 6px 12px; margin-bottom: 4px; }
+.logbook button:hover { background: #335868; }
+.logbook button[aria-pressed=true], .layout-book section:last-child button:last-child { background: #f9cc8b; color: #14293c; border-color: #ffe0ad; }
+.layout-book { width: min(94vw, 386px); margin-right: 3vw; }
+.layout-book::backdrop { background: #06121c2b; }
+.layout-book section { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.layout-book button { flex: 1; font-size: 13px; padding-inline: 8px; }
+.layout-book .islands { display: grid; grid-template-columns: repeat(3, 1fr); }
+.islands button { min-height: 50px; border-bottom-width: 4px; }
+#return-floor { color: #f6d29a; background: #1b3847; max-width: 36vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+@media (max-width: 740px) { .layout-book { margin: auto auto 3vh; max-height: 56dvh; } }

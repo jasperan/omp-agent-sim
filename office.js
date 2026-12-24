@@ -13,6 +13,15 @@ import { noticeboard } from './noticeboard.js';
 import { projector, reel } from './projector.js';
 import { createConsole } from './console.js';
 import { almanac } from './almanac.js';
+import { initChrome } from './chrome.js';
+import { createAttention } from './attention.js';
+import { createBuilding } from './building.js';
+import { createShift } from './shift.js';
+import { createLayout } from './layout.js';
+import { createClouds } from './clouds.js';
+import { createLegacy } from './legacy.js';
+import { setSeason } from './outfits.js';
+import { terminal, changes } from './controls.js';
 
 const el = (id) => document.getElementById(id);
 const logo = el('wordmark').getContext('2d');
@@ -64,7 +73,11 @@ const feed = { connected: false, available: false, workers: [], memory: {}, conn
 const meter = createMeter(), residence = createResidence();
 let returned = false;
 const online = () => feed.connected && feed.available;
-let demo = location.search === '?demo';
+const query = new URLSearchParams(location.search);
+let demo = query.has('demo');
+const scenario = query.get('scene');
+const clouds = createClouds();
+let project = null, floorWorld, roster, everyone, cast, previousDemo, hadCloud = false;
 let world, liveWorld, book, season, pageKind,
   view,
   room,
@@ -86,7 +99,6 @@ const saved = (() => {
 })();
 let motion = saved.motion,
   still = motion ? motion === 'off' : reducedMotion.matches,
-  names = saved.names !== 'off',
   moving = false,
   dirty = true;
 for (const [id, fallback] of [['screen', 'off'], ['season', 'auto']]) {
@@ -99,7 +111,10 @@ const buffer = reel(), deliveries = postOffice(), traffic = createTraffic();
 let recorded, board, flying, database;
 const player = projector((frame, reset) => {
   recorded = { workers: frame.workers, memory: {}, connectedIds: [] };
-  if (reset) world = createWorld({ replay: true });
+  if (reset) {
+    world = createWorld({ replay: true });
+    clearFloor();
+  }
   updateLight();
   sync(reset);
 }, () => {
@@ -108,7 +123,7 @@ const player = projector((frame, reset) => {
   start();
   updateLight();
   el('room').focus();
-});
+}, { name: id => person(id)?.name, focus: id => visit(id) });
 const now = () => player.at ?? (demo ? demoEpoch + demoTime * 1000 : Date.now() + clockOffset);
 const panel = noticeboard({
   close: closePanel, select, redraw: mapTeam, buffer,
@@ -121,6 +136,13 @@ const panel = noticeboard({
 
 el('light').value = saved.light ?? 'local';
 if (!el('light').value) el('light').value = 'local';
+if (demo) {
+  for (const id of ['light', 'weather', 'season', 'screen']) {
+    const value = query.get(id);
+    if ([...el(id).options].some(o => o.value === value)) el(id).value = value;
+  }
+  if (query.get('motion') === 'off') still = true;
+}
 let cinematic = saved.follow === 'on' && !still && el('screen').value === 'off',
   team = false,
   overlay,
@@ -128,30 +150,93 @@ let cinematic = saved.follow === 'on' && !still && el('screen').value === 'off',
 const tape = createTape(el('tape'), select);
 const localTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 function updateLight() {
-  const date = new Date(player.at ?? Date.now());
+  const date = new Date(player.at ?? (demo && query.has('at') ? Date.UTC(2026, 8, 24, 19) + demoTime * 1000 : Date.now()));
   const mode = el('light').value;
   light = lighting(mode, date);
   season = el('season').value === 'auto' ? ['winter', 'spring', 'summer', 'autumn'][Math.floor(((date.getMonth() + 1) % 12) / 3)] : el('season').value;
+  setSeason(season);
   const label = mode === 'local' ? localTime.format(date) : el('light').selectedOptions[0].text;
   const clock = el('clock');
   if (label !== clock.textContent) clock.textContent = label;
   clock.title = mode === 'local' ? 'Local time' : 'Lighting override';
 }
 updateLight();
-const camera = createCamera(el('room'), { onAgent: select, onManual: manual, onFixture: useFixture });
+const camera = createCamera(el('room'), {
+  onAgent: select, onManual: manual, onFixture: useFixture,
+  onShot: shot => { if (shot?.text && el('screen').value === 'cinema') announce(shot.text); },
+});
 const desk = createConsole(el('console'), { select, board: openBoard, team: showTeam, close: closePanel });
 const inspector = createInspector(el('people'), {
   select,
   close: closePanel,
+  focusProject,
+  follow(id) {
+    manual();
+    camera.track(id);
+  },
+  terminal,
+  changes,
+  scrapbook: id => legacy.open(id),
+  replayWorker(id) {
+    openBoard('replay');
+    panel.replayWorker(id);
+  },
   customize(patch) {
     world.customize(selected, patch, now());
-    view.workers = view.workers.map(world.display);
-    board = bulletins(view.workers);
-    updateDesk();
-    paint();
-    refresh();
+    sync();
   },
 });
+const chromeUI = initChrome();
+const legacy = createLegacy();
+const attention = createAttention({ select });
+const tower = createBuilding({ select, focusProject, clouds });
+const shift = createShift({ select, storage: saved });
+const layout = createLayout({ storage: saved, redraw: () => { dirty = true; } });
+const back = document.createElement('button');
+back.id = 'return-floor';
+back.hidden = true;
+back.onclick = () => focusProject(null);
+el('detail').before(back);
+
+function clearFloor() {
+  project = floorWorld = null;
+  back.hidden = true;
+  previousDemo = undefined;
+  clouds.clear();
+}
+function focusProject(name) {
+  manual();
+  clearFloor();
+  if (name) {
+    project = name;
+    // A separate seating plan, never a second set of saved preferences.
+    floorWorld = createWorld({ replay: true });
+    back.textContent = `← ${project}`;
+    back.title = `Leave ${project} · return to the main studio`;
+    back.hidden = false;
+  }
+  closePanel();
+  camera.fit();
+  sync(true);
+  announce(project ? `${project} floor` : 'Main studio');
+}
+function openFromMenu(fn) {
+  return () => { el('more').open = false; fn(); };
+}
+el('attention').onclick = () => attention.open();
+el('notify').onclick = openFromMenu(() => attention.preferences());
+el('building').onclick = openFromMenu(() => tower.open());
+el('scrapbook').onclick = openFromMenu(() => legacy.open(selected));
+el('shift').onclick = openFromMenu(() => shift.open());
+el('layout').onclick = openFromMenu(() => layout.open());
+el('pixel-zoom').onchange = () => {
+  manual();
+  const pixels = Number(el('pixel-zoom').value);
+  if (pixels) camera.pixels(pixels);
+  else camera.fit();
+  el('more').open = false;
+  dirty = true;
+};
 function mapTeam() {
   overlay = demo || player.active || online()
     ? fileMap(panel.file()) ?? (team ? threads(view.workers, selected) : undefined)
@@ -170,7 +255,7 @@ function manual() {
 function sync(initial = false) {
   const before = person(selected)?.state;
   view = recorded ?? (demo
-    ? showcase(demoTime, now())
+    ? showcase(demoTime, now(), scenario)
     : {
         ...feed,
         // Without a feed, nobody can be shown as busy.
@@ -183,45 +268,92 @@ function sync(initial = false) {
     returned = true;
     residence.remember(feed.workers);
   }
-  const residents = world.residents();
-  view = { ...view, workers: [...view.workers, ...residents].map(world.display) };
+  const full = [...view.workers, ...world.residents()];
+  everyone = { ...view, workers: full.map(world.display) };
+  view = everyone;
+  if (project) {
+    const memory = Object.hasOwn(view.memory, project) ? { [project]: view.memory[project] } : {};
+    const workers = full.filter(w => w.project === project);
+    floorWorld.sync(workers, memory, now(), initial);
+    view = { ...view, memory, workers: workers.map(world.display) };
+  }
+  if (demo && !recorded) {
+    if (!initial && previousDemo !== undefined)
+      for (const w of view.workers) for (const e of w.events)
+        if (e.at > previousDemo && e.tokens !== undefined) clouds.add({ id: w.id, tokens: e.tokens });
+    previousDemo = now();
+  }
+  layout.load(project, recorded ? 'replay' : demo ? 'demo' : 'live');
+  [roster] = world.floors(now(), scene, still);
+  cast = new Map(roster.actors.map(a => [a.id, a]));
+  legacy.update({ ...everyone, actors: roster.actors, now: now(), online: online(), demo, replay: player.active });
+  for (const a of roster.actors) decorate(a);
   board = bulletins(view.workers);
-  flying = deliveries(board.letters, now(), initial || still || demo || (!recorded && !online()));
-  database = traffic(current || recorded ? view.workers : [], now(), initial || still || !(current || recorded));
+  flying = deliveries(board.letters, now(), initial || still || (!demo && !recorded && !online()));
+  database = traffic(current || recorded || demo ? view.workers : [], now(), initial || still || !(current || recorded || demo));
   updateDesk();
   if (selected && !view.workers.some((w) => w.id === selected)) selected = null;
   camera.cue(view.workers, now(), initial || (!demo && !recorded && !online()));
   mapTeam();
-  paint();
+  paint(true);
   const worker = person(selected);
   if (worker && before && worker.state !== before) announce(`${worker.name}: ${description[worker.state]}`);
   refresh();
 }
 function updateDesk() {
-  panel.update(board, view.workers, demo, player.active);
+  panel.update(board, view.workers, demo, player.active, roster.actors);
   desk.update({ ...view, demo, replay: player.active, online: online() });
   book = null;
 }
-function paint() {
-  [room] = world.floors(now(), scene, still);
+function decorate(a) {
+  a.legacy = legacy.get(a.id);
+}
+function paint(synced = false) {
+  if (floorWorld) {
+    [room] = floorWorld.floors(now(), scene, still);
+    for (const a of room.actors) {
+      const original = cast.get(a.id);
+      if (original) {
+        for (const field of ['nickname', 'look', 'outfit', 'garment', 'accessory', 'decor', 'pastime', 'legacy', 'lookExtras'])
+          a[field] = original[field];
+      } else decorate(a);
+    }
+  } else {
+    if (!synced) [roster] = world.floors(now(), scene, still);
+    room = roster;
+    for (const a of room.actors) if (!cast.has(a.id)) {
+      cast.set(a.id, a);
+      decorate(a);
+    }
+  }
   if (!book) {
     book = almanac(view.memory, { crew: room.actors, demo });
     book.active = new Set(book.days.map(d => Date.parse(d) / 86400000));
     if (!el('station').hidden) drawStationPage();
   }
+  if (document.hidden) { dirty = true; return; }
   dirty = false;
+  clouds.motion(still);
+  hadCloud = clouds.active();
+  if (tower.isOpen) tower.frame(scene, now());
   moving = camera.draw(room, scene, {
+    floor: project || 'studio',
+    project,
+    layout: layout.value,
+    legacy: legacy.draw,
+    desk: legacy.desk,
+    clouds: hadCloud ? clouds.draw : undefined,
     weather: el('weather').value,
     season, book,
-    screen: still ? 'off' : el('screen').value,
+    screen: el('screen').value,
     board,
     flying,
     database,
     now: now(),
     light,
     still,
-    labels: names && !(el('screen').value !== 'off' && document.body.classList.contains('idle')),
-    selected,
+    // Arrow keys and zoom can arrive together before the next animation frame.
+    get selected() { return selected; },
     cinematic,
     overlay,
   });
@@ -260,10 +392,16 @@ function refresh() {
   el('source').dataset.mode = player.active ? 'replay' : demo ? 'demo' : online() ? 'live' : 'offline';
   text(
     'source',
-    player.active ? 'REPLAY' : demo ? 'DEMO' : feed.connected ? (feed.available ? 'OMP LIVE' : 'NO DATA') : feed.lost ? 'OFFLINE' : 'CONNECTING',
+    player.active ? 'REPLAY' : demo ? 'DEMO' : feed.connected ? (feed.available ? 'LIVE' : 'NO DATA') : feed.lost ? 'OFFLINE' : 'CONNECTING',
   );
   text('mode', demo || player.active ? 'Go live' : 'Play demo');
 
+  const shared = { ...everyone, project, actors: roster.actors, still, selected, online: online(), demo,
+    replay: player.active, scene, now: now(), rates: !demo && !recorded && online() ? meter.samples(now()) : undefined };
+  attention.update(shared);
+  tower.update(shared);
+  shift.update(shared);
+  chromeUI({ ...shared, view, screen: el('screen').value, weather: el('weather').value, light });
   const { workers } = view;
   const worker =
     person(selected) ??
@@ -318,6 +456,9 @@ function updatePanel() {
   if (el('inspector').hidden || el('people').hidden) return;
   inspector.update({
     workers: view.workers,
+    actors: room.actors,
+    project,
+    still,
     memory: view.memory,
     connectedIds: view.connectedIds,
     selected,
@@ -372,6 +513,8 @@ function drawStationPage() {
     add('p', 'Select a worker or monitor to see their session. The red phone opens messaging; the brass tray shows confirmed changes.');
     for (const [label, kind] of guide) link(label, kind, () => useFixture(kind === 'replay' ? kind : { kind }));
     add('p', 'Gold crowns mark leads. A flag means permission is pending; a question light means OMP asked for input. A brief check marks a successful result.');
+    add('p', 'Green +X tokens clouds count individual tool results, including errors. Counts come from the runtime or local o200k_base tokenization of the returned text, not model generation or billing.');
+    add('p', 'Press N for the next request. Team map: dashed lines link teams; solid cyan arrows point to recorded wait targets.');
     add('p', 'Greetings, games and naps are scenery, not activity reports. The lobby briefing marks a new delegation, not a recorded conversation.');
     add('h3', 'Worker trays');
     for (const w of view.workers) link(`${w.name} · ${w.project}`, w.id, () => openStation('tray', w.id));
@@ -431,10 +574,12 @@ function openBoard(page = 'notes') {
   el('crew').setAttribute('aria-expanded', false);
   el('board').setAttribute('aria-expanded', true);
   panel.show(page);
+  if (page === 'notes') { manual(); camera.board(); }
   el('board-title').focus({ preventScroll: true });
   refresh();
 }
 function hideBoard() {
+  if (!el('bulletin').hidden) camera.board(false);
   el('console').hidden = el('station').hidden = true;
   panel.hide();
   el('board').setAttribute('aria-expanded', false);
@@ -463,6 +608,7 @@ function closePanel() {
 }
 function visit(id) {
   manual();
+  if (project && !person(id) && everyone.workers.some(w => w.id === id)) focusProject(null);
   selected = id;
   mapTeam();
   camera.show(id);
@@ -475,6 +621,7 @@ function select(id) {
 
 el('overview').onclick = () => {
   manual();
+  el('pixel-zoom').value = '0';
   camera.fit();
   dirty = true;
   announce('Whole office');
@@ -502,7 +649,7 @@ el('team').onclick = () => {
   el('team').setAttribute('aria-pressed', team);
   mapTeam();
   updatePanel();
-  announce(team ? 'Team map on. Lines connect leads to their subagents.' : 'Team map off');
+  announce(team ? 'Team map on. Dotted lines show teams; blue arrows show recorded waits.' : 'Team map off');
 };
 el('cinema').onclick = () => {
   if (cinematic) {
@@ -515,7 +662,7 @@ el('cinema').onclick = () => {
   saved.follow = 'on';
   camera.cue(view.workers, now(), true);
   settings();
-  announce('Following new delegations and returns');
+  announce('Following handoffs, requests, deployments and test recoveries');
 };
 el('screen').onchange = () => {
   cinematic = false;
@@ -528,7 +675,7 @@ el('screen').onchange = () => {
 el('season').onchange = () => {
   saved.season = el('season').value;
   updateLight();
-  dirty = true;
+  sync();
 };
 el('light').onchange = () => {
   saved.light = el('light').value;
@@ -538,11 +685,6 @@ el('light').onchange = () => {
 el('weather').onchange = () => {
   saved.weather = el('weather').value;
   dirty = true;
-};
-el('labels').onclick = () => {
-  names = !names;
-  saved.names = names ? 'on' : 'off';
-  settings();
 };
 el('resume').onclick = el('motion').onclick = () => {
   still = !still;
@@ -576,14 +718,13 @@ function settings() {
     cinematic = false;
     document.body.classList.remove('idle');
   }
-  if (!still && el('screen').value !== 'off') el('office').dataset.screen = el('screen').value;
+  if (el('screen').value !== 'off') el('office').dataset.screen = el('screen').value;
   else delete el('office').dataset.screen;
-  el('screen').disabled = still;
   el('resume').hidden = !still;
   el('cinema').hidden = still;
-  el('cinema').title = cinematic ? 'Stop following' : 'Follow handoffs';
+  el('cinema').title = cinematic ? 'Stop following' : 'Follow handoffs, requests, deployments and test recoveries';
+  el('cinema').setAttribute('aria-label', el('cinema').title);
   el('cinema').setAttribute('aria-pressed', cinematic);
-  text('labels', names ? 'Hide names' : 'Show names');
   text('motion', still ? 'Resume motion' : 'Pause motion');
   dirty = true;
 }
@@ -615,6 +756,13 @@ el('room').onkeydown = (e) => {
   e.preventDefault();
 };
 addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat &&
+      !e.target.closest?.('input,textarea,select,[contenteditable]')) {
+    e.preventDefault();
+    attention.next();
+    return;
+  }
   if (e.key !== 'Escape') return;
   if (el('more').open) {
     const inside = el('more').contains(document.activeElement);
@@ -651,6 +799,7 @@ function heard() {
 }
 function lost() {
   meter.clear();
+  if (!demo && !recorded) clouds.clear();
   const was = feed.connected;
   feed.connected = false;
   feed.lost = true;
@@ -666,11 +815,19 @@ function connect() {
     if (time > 1e12) clockOffset = time - Date.now();
     heard();
   });
+  stream.addEventListener('tool-tokens', (e) => {
+    if (demo || recorded || !feed.connected || document.hidden) return;
+    clouds.add(JSON.parse(e.data));
+    dirty = true;
+  });
   stream.addEventListener('generation', (e) => {
     if (demo || recorded || !online()) return;
     const pulse = JSON.parse(e.data);
     meter.pulse(pulse, Date.now() + clockOffset);
-    if (!still) world.generation(pulse, now());
+    if (!still) {
+      world.generation(pulse, now());
+      floorWorld?.generation(pulse, now());
+    }
   });
   stream.onmessage = (e) => {
     heard();
@@ -691,11 +848,14 @@ function connect() {
 }
 
 function start() {
+  clearFloor();
   world = demo ? createWorld() : (liveWorld ??= createWorld({ live: true }));
   camera.fit();
   selected = null;
-  demoEpoch = Date.now();
-  demoTime = demoTick = 0;
+  demoTime = demo && query.has('at') ? Math.max(0, Math.min(159.999, Number(query.get('at')) || 0)) : 0;
+  demoTick = Math.floor(demoTime);
+  demoEpoch = demo && query.has('at') ? Date.UTC(2026, 8, 24, 19) : Date.now();
+  if (demo) scene = demoTime;
   sync(true);
 }
 start();
@@ -716,10 +876,13 @@ document.addEventListener('visibilitychange', () => {
   // the first frame back for time when the viewer couldn't see the office.
   last = performance.now();
   dirty = true;
+  if (document.hidden) shift.leave(now());
+  else refresh();
 });
+addEventListener('pagehide', () => { if (!document.hidden) shift.leave(now()); });
 function frame(at) {
-  // Full frame rate only while the camera travels; the office itself runs at about 20 frames a second.
-  if (!document.hidden && (moving || at - last >= 46)) {
+  // Full frame rate while the camera travels, up to 30 Hz for the office.
+  if (!document.hidden && (moving || at - last >= 32)) {
     const elapsed = Math.max(0, Math.min(0.15, (at - last) / 1000));
     last = at;
     if (player.playing) player.advance(elapsed);
@@ -730,7 +893,7 @@ function frame(at) {
     if (demo && demoTick !== Math.floor(demoTime)) {
       demoTick = Math.floor(demoTime);
       sync();
-    } else if (!still || moving || dirty) paint();
+    } else if (!still || moving || dirty || (hadCloud && clouds.expired())) paint();
   }
   requestAnimationFrame(frame);
 }

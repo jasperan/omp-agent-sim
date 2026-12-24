@@ -2,7 +2,10 @@ import { sprite, colors } from './workers.js';
 import { keepsake, box } from './workbench.js';
 
 import { animals } from './names.js';
-import { garments, accessories, accessory, clothes } from './clothes.js';
+import { garments, accessories, accessory, clothes, faceware } from './clothes.js';
+import {
+  closet, decode, dropPreset, earn, encode, extras, extrasFor, goCasual, keepPreset, milestones, setUniform, starters, wear,
+} from './outfits.js';
 
 const jackets = ['Lagoon', 'Honey', 'Poppy', 'Iris', 'Tangerine', 'Fern',
   'Rose', 'Chai', 'Lake', 'Lacquer', 'Lilac', 'Jade', 'Brick', 'Denim', 'Toast', 'Slate', 'Orchid', 'Matcha'];
@@ -13,7 +16,7 @@ const breaks = {
   nap: 'Nap',
   sofa: 'Chat on the sofa',
   coffee: 'Coffee',
-  book: 'Read by the library',
+  book: 'Read in the chill annex',
   train: 'Train spotting',
 };
 const desks = [
@@ -39,6 +42,17 @@ function jacket(g, i) {
   box(g, 4, 19, 3, 2, l);
   box(g, 25, 19, 3, 2, l);
 }
+
+// Standing, as in the office, with the bag they take on a walk.
+function portrait(canvas, a) {
+  const g = canvas.getContext('2d');
+  g.clearRect(0, 0, 40, 64);
+  g.drawImage(sprite(a), 80, 0, 40, 64, 0, 0, 40, 64);
+  clothes(g, { ...a, walk: true }, 19, 40);
+  accessory(g, a.accessory, 19, 21);
+  faceware(g, a, 19, 21);
+}
+const commemorative = (i) => extras.special.names[i];
 
 export function wardrobe(h, customize) {
   const preview = h('canvas');
@@ -68,13 +82,15 @@ export function wardrobe(h, customize) {
     g.translate(16, 28);
     keepsake(g, kind);
   });
-  function choice(key, label, entries) {
+  function menuOf(parent, label, entries, change) {
     const menu = h('select');
     for (const [value, name] of entries) menu.add(new Option(name, value));
-    menu.onchange = () => customize({ [key]: key === 'pastime' ? menu.value : Number(menu.value) });
-    root.append(h('label', '', label, menu));
+    menu.onchange = () => change(menu.value);
+    parent.append(h('label', '', label, menu));
     return menu;
   }
+  const choice = (key, label, entries) =>
+    menuOf(root, label, entries, (value) => customize({ [key]: key === 'pastime' ? value : Number(value) }));
   const entries = (labels) => labels.map((label, i) => [i, label]);
   const clothing = choice('garment', 'Clothing', entries(garments));
   const hat = choice('accessory', 'Accessory', entries(accessories));
@@ -86,27 +102,156 @@ export function wardrobe(h, customize) {
   const pastime = choice('pastime', 'On breaks', Object.entries(breaks));
   const note = h('p', 'ah-muted');
   root.append(note);
+
+  // Kept by outfits.js. An empty patch makes the office dress everyone again.
+  let id, code;
+  const more = h('div');
+  const unlocked = h('p', 'ah-unlocked');
+  more.append(unlocked);
+  const menus = {};
+  for (const [field, { label, names }] of Object.entries(extras))
+    menus[field] = menuOf(more, label, entries(names), (value) => {
+      wear(id, { [field]: Number(value) });
+      customize({});
+    });
+  function action(label, run) {
+    const button = h('button', '', label);
+    button.type = 'button';
+    button.onclick = run;
+    return button;
+  }
+  const say = (text) => {
+    if (message.textContent !== text) message.textContent = text;
+  };
+  function putOn(look) {
+    const fits = wear(id, look.extras);
+    customize(look.traits);
+    say(fits ? '' : 'The commemorative outfit has to be earned first, so it was left out.');
+  }
+
+  const sets = h('fieldset', 'ah-sets', h('legend', '', 'Presets'));
+  for (const { name, traits, extras } of starters) sets.append(action(name, () => putOn({ traits, extras: { special: 0, ...extras } })));
+  const shelf = h('div', 'ah-shelf');
+  const keep = action('Save this look', () => {
+    (closet(id).presets.includes(code) ? dropPreset : keepPreset)(id, code);
+    customize({});
+  });
+  more.append(sets, shelf, keep);
+
+  const uniform = action('', () => {
+    const { uniform, extras } = closet(id);
+    setUniform(id, uniform ? null : { outfit: own.outfit, garment: own.garment, patch: extras.patch });
+    customize({});
+  });
+  const joins = h('input');
+  joins.type = 'checkbox';
+  joins.onchange = () => {
+    goCasual(id, !joins.checked);
+    customize({});
+  };
+  const joining = h('label', '', 'Wears the team uniform', joins);
+  more.append(uniform, joining);
+
+  const field = h('input', 'ah-code');
+  field.maxLength = 60;
+  field.spellcheck = false;
+  field.autocomplete = 'off';
+  // Typing is not a shortcut. Escape still closes the inspector.
+  field.onkeydown = (e) => {
+    if (e.key !== 'Escape') e.stopPropagation();
+    if (e.key === 'Enter') useCode();
+  };
+  function useCode() {
+    const look = decode(field.value);
+    if (!look) return say('That is not a complete appearance code.');
+    field.value = code;
+    putOn(look);
+  }
+  const copy = action('Copy', async () => {
+    field.value = code;
+    try {
+      await navigator.clipboard.writeText(code);
+      say('Copied. It holds the look only: no name, project or session.');
+    } catch {
+      // Browsers offer the clipboard on secure pages only.
+      field.focus();
+      field.select();
+      say('Selected. Copy it from here.');
+    }
+  });
+  const message = h('p', 'ah-muted');
+  message.setAttribute('role', 'status');
+  more.append(h('label', '', 'Appearance code', field), h('div', 'ah-codes', copy, action('Wear this code', useCode)), message);
+  root.append(more);
+
+  let own, shelved;
+  function updateMore(kept) {
+    const latest = encode({ ...own, ...kept.extras });
+    if (field.value === code || !field.value) field.value = latest;
+    code = latest;
+    for (const [key, menu] of Object.entries(menus)) menu.value = kept.extras[key];
+    [...menus.special.options].forEach((option, i) => {
+      const locked = i > 0 && !(kept.earned & (1 << i));
+      option.disabled = locked;
+      option.text = locked ? `${commemorative(i)} · ${milestones[i].need}` : commemorative(i);
+    });
+    keep.textContent = kept.presets.includes(code) ? 'Forget this look' : 'Save this look';
+    uniform.textContent = kept.uniform ? 'Retire the team uniform' : 'Dress this project’s crew alike';
+    joining.hidden = !kept.uniform;
+    joins.checked = !kept.casual;
+    shelf.hidden = !kept.presets.length;
+    if (shelved === kept.presets.join()) return;
+    shelved = kept.presets.join();
+    shelf.replaceChildren(
+      ...kept.presets.map((saved, i) => {
+        const canvas = h('canvas'),
+          look = decode(saved);
+        canvas.width = 40;
+        canvas.height = 64;
+        portrait(canvas, { ...look.traits, lookExtras: look.extras });
+        const button = action(canvas, () => putOn(look));
+        button.title = `Saved look ${i + 1}: ${animals[look.traits.look]}, ${jackets[look.traits.outfit]}`;
+        button.setAttribute('aria-label', button.title);
+        return button;
+      }),
+    );
+  }
+
   let previous;
-  function update({ profile, seat }, role) {
+  function update({ profile, seat, selected, memory }, role) {
     root.hidden = !profile;
     if (!profile) return;
+    if (id !== selected) {
+      id = selected;
+      field.value = unlocked.textContent = '';
+      say('');
+    }
     const { look, outfit, decor } = profile;
-    const next = [look, outfit, decor, profile.garment, profile.accessory, profile.seat, profile.pastime, seat, role].join(':');
+    own = profile;
+    const fresh = earn(id, memory),
+      kept = closet(id);
+    if (fresh.length) unlocked.textContent = `New in the closet: ${fresh.map(commemorative).join(', ')}`;
+    unlocked.hidden = !unlocked.textContent;
+    more.hidden = !kept;
+    const next = JSON.stringify([profile, seat, role, id, kept]);
     if (previous === next) return;
     previous = next;
     caption.textContent = `${animals[look]} · ${jackets[outfit]}`;
-    const g = preview.getContext('2d');
-    g.clearRect(0, 0, 40, 64);
-    g.drawImage(sprite({ look, outfit, role }), 80, 0, 40, 64, 0, 0, 40, 64);
-    clothes(g, profile, 19, 40);
-    accessory(g, profile.accessory, 19, 21);
+    const team = kept?.casual ? undefined : kept?.uniform;
+    portrait(preview, { ...profile, role, outfit: team?.outfit ?? outfit, garment: team?.garment ?? profile.garment, lookExtras: extrasFor(id) });
+    if (kept) updateMore(kept);
     clothing.value = profile.garment;
     hat.value = profile.accessory;
     for (const { key, i, button } of options) button.setAttribute('aria-pressed', profile[key] === i);
     desk.value = profile.seat;
     pastime.value = profile.pastime;
     const where = seat == null ? 'Away' : seat < 6 ? `Desk ${seat + 1}` : 'Social seating';
-    note.textContent = `${where} · ${profile.seat >= 0 && profile.seat !== seat ? 'Favorite requested when available.' : 'Preferences stay in this browser.'}`;
+    const about = team
+      ? 'In the team uniform. Their own clothes are kept for later.'
+      : profile.seat >= 0 && profile.seat !== seat
+        ? 'Favorite requested when available.'
+        : 'Preferences stay in this browser.';
+    note.textContent = `${where} · ${about}`;
   }
   return { root, update };
 }

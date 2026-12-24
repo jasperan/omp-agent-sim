@@ -1,7 +1,27 @@
+import { hash } from './profiles.js';
+import { teamLinks, waitLinks } from './threads.js';
+
+// Each project keeps one color of washi tape, on the wall and on the panel.
+const tapes = ['#ff8271', '#4fc4a0', '#ffbe5c', '#69b2e6', '#a78ce2', '#ec86ae', '#a9c758', '#c9734f'];
+export const projectTape = (project) => tapes[hash(project) % tapes.length];
+
+// Recorded relations only: who handed work to whom, and who waits for whom.
+// OMP logs no order between checklist items, so none is tied between them.
+function relations(workers) {
+  const present = workers.filter((w) => !w.absent),
+    ids = new Set(present.map((w) => w.id));
+  return [...teamLinks(present), ...waitLinks(present).filter((link) => ids.has(link.id))].map(({ parent, id, wait }) => ({
+    from: parent,
+    to: id,
+    waiting: wait === true,
+  }));
+}
+
 // Only retained, successful operations are joined. Two different timestamps
 // do not establish an overlap in time, much less a conflict.
 export function bulletins(workers) {
-  const files = new Map(), letters = new Map(), runs = [], plans = [], pins = [];
+  const files = new Map(), letters = new Map(), runs = [], plans = [], pins = [], owners = [];
+  let archived = 0;
   for (const w of workers) {
     if (w.report) runs.push(w);
     if (w.checklist) plans.push(w);
@@ -17,16 +37,19 @@ export function bulletins(workers) {
     for (const letter of w.mail ?? []) letters.set(`${letter.from}:${letter.to}:${letter.at}`, letter);
   }
   plans.sort((a, b) => b.checklist.at - a.checklist.at);
-  for (const { checklist } of plans) {
-    for (const item of checklist.items ?? []) {
-      if (pins.length === 10) break;
-      pins.push(item.status);
+  // `owners` runs parallel to `pins`. Finished notes lie in the archive tray.
+  for (const w of plans) {
+    for (const { status } of w.checklist.items ?? []) {
+      if (status === 'done') archived++;
+      else if (pins.length < 10) {
+        pins.push(status);
+        owners.push(w);
+      }
     }
-    if (pins.length === 10) break;
   }
   runs.sort((a, b) => b.report.at - a.report.at);
   const shared = [...files.values()].filter((f) => f.authors.size > 1).sort((a, b) => b.at - a.at);
-  return { pins, plans, shared, runs, letters };
+  return { pins, owners, archived, cords: relations(workers), plans, shared, runs, letters };
 }
 
 export const flightTime = 3200;

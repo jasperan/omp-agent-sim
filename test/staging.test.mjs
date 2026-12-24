@@ -71,14 +71,15 @@ test('finished and missing workers stay, without open work, also after a reconne
   assert.deepEqual(o.world.residents().map((w) => w.id), ['done']);
 });
 
-test('restored residents are at their seats from the start and never show old work', () => {
+test('restored residents are in the annex from the start and never show old work', () => {
   const old = worker('old', { state: 'finished', absent: true, parent: 'lead' }),
     busy = worker('busy', { state: 'editing', absent: true, parent: 'lead' });
   const workers = [worker('lead'), old, busy],
     o = office(workers, { live: true });
   for (const id of ['old', 'busy']) {
     const actor = o.actor(id);
-    assert.equal(actor.walk, null);
+    assert.equal(actor.walk.moving, false);
+    assert.ok(actor.walk.u > 464);
     assert.equal(actor.absent, true);
   }
   assert.equal(o.actor('busy').state, 'quiet');
@@ -144,28 +145,25 @@ test('several teams and a crowd of subagents all end up at a seat of their own',
   assert.equal(new Set(actors.map((a) => a.seat)).size, 15);
 });
 
-test('a finished subagent hands over the folder and returns to its own seat', () => {
+test('a finished subagent hands over the folder once and then goes to rest', () => {
   const child = worker('child', { parent: 'lead' }),
     o = office([worker('lead'), child]);
-  const { seat } = o.actor('child');
   Object.assign(child, { state: 'finished' });
   o.sync();
   const taken = o.run(20, (actors) => find(actors, 'lead').accept !== undefined && { ...find(actors, 'lead') });
   assert.ok(taken, 'the lead never took the folder');
   assert.ok(taken.accept >= 0 && taken.accept <= 1);
   assert.equal(taken.walk, null);
-  assert.ok(o.run(20, (actors) => !find(actors, 'child').walk), 'the child never sat down again');
-  assert.equal(o.actor('child').seat, seat);
-  assert.equal(o.actor('child').action, '');
+  assert.ok(o.run(25, (actors) => find(actors, 'child').walk?.u > 464 && !find(actors, 'child').walk.moving), 'the child never rested');
   // Hearing about it again is no reason to walk again.
   o.sync();
   o.run(60, (actors) => assert.notEqual(find(actors, 'child').action, 'folder'));
 });
 
-test('a message from the lead, an approval or work wakes a sleeper, who goes back to the desk', () => {
+test('a message from the lead wakes a sleeper; an approval or work also gets them back to the desk', () => {
   for (const cause of ['mail', 'approval', 'work']) {
     const lead = worker('lead', { mail: [] }),
-      kids = ['a', 'b'].map((id) => worker(id, { parent: 'lead', state: 'quiet' })),
+      kids = Array.from({ length: 16 }, (_, i) => worker(`k${i}`, { parent: 'lead', state: 'quiet' })),
       o = office([lead, ...kids]);
     const { id } = o.run(40, (actors) => actors.find((a) => a.action === 'nap')) ?? assert.fail('nobody slept');
     const at = () => epoch + o.ms;
@@ -184,6 +182,11 @@ test('a message from the lead, an approval or work wakes a sleeper, who goes bac
     o.sync();
     const woken = o.actor(id);
     assert.deepEqual([woken.action, woken.waking], ['', 0], cause);
+    if (cause === 'mail') {
+      o.run(5, (actors) => assert.equal(find(actors, id).action, ''));
+      assert.ok(o.run(15, (actors) => find(actors, id).action === 'nap'), 'nothing to do after all');
+      continue;
+    }
     assert.ok(o.run(1.5, (actors) => find(actors, id).walk?.moving), `${cause}: never got up`);
     assert.ok(o.run(8, (actors) => !find(actors, id).walk), `${cause}: never got back`);
     o.run(10, (actors) => assert.equal(find(actors, id).walk, null, cause));

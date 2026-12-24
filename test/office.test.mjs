@@ -48,10 +48,11 @@ test('brief pauses keep a desk, sustained idle yields it even with motion paused
   w.sync(workers, {}, now, false);
   assert.equal(seated(2000).find((a) => a.id === desk).seat, 0);
   assert.equal(seated(6000).find((a) => a.id === other).seat, 0);
-  assert.equal(seated(6000).find((a) => a.id === desk).seat, 6);
+  const rested = seated(6000).find((a) => a.id === desk);
+  assert.ok(rested.seat >= 6 && Number.isInteger(rested.chill));
 });
 
-test('a child brings its folder to a floor-seated parent and stays in the office', () => {
+test('a child brings its folder to a floor-seated parent and stays with the company', () => {
   const w = createWorld();
   const workers = crew(18);
   w.sync(workers, {}, now, true);

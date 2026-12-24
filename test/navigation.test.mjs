@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { desks, door, breaks, lobby, sofa, extension, floorWidth, floorDepth } from '../campus.js';
+import { desks, door, lobby, extension, floorWidth, floorDepth } from '../campus.js';
 import { route, openFloor, sidestep } from '../navigation.js';
+import { chillBounds, chillDoor, chillEntry, chillSpot } from '../chill.js';
 
 const lanes = [-4, -2, 0, 2, 4, 6];
 const row = (v) => [100, 148, 196, 244, 292, 340, 388].map((u) => [u, v]);
 const floorSeats = [...row(262), [408, 102], [408, 172]];
 const overflow = [...row(322), ...row(382), ...row(442)];
-const nap = breaks.find((b) => b.kind === 'nap').at;
-const stations = [...breaks, sofa].flatMap(({ at, beside }) => (beside ? [at, beside.at] : [at]));
+const slots = [0, 3, 5, 6, 10, 15, 17, 63],
+  stations = slots.map((slot) => chillSpot(slot).at);
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 
 // u0, u1, v0, v1, and the axis and side the block opens to.
@@ -25,6 +26,10 @@ const obstacles = [
   [344, 363, 2, 15],
   [0, 34, 0, 80],
   [0, 34, 120, Infinity],
+  // Rows of furniture in the annex, and the drop on both sides of the bridge.
+  ...Array.from({ length: 16 }, (_, i) => chillSpot(i * 4).at[1]).map((v) => [484, 692, v - 18, v + 10, 'v']),
+  [433, 463, -Infinity, chillDoor[1] - 19],
+  [433, 463, chillDoor[1] + 19, Infinity],
 ];
 const within = ([u, v], [u0, u1, v0, v1]) => u >= u0 && u <= u1 && v >= v0 && v <= v1;
 
@@ -33,7 +38,12 @@ function check(path, a, b, depth = floorDepth + extension(0)) {
   assert.ok(path.length >= 2, text);
   assert.deepEqual(path[0], a);
   assert.deepEqual(path.at(-1), b);
-  for (const [u, v] of path) assert.ok(u >= 0 && u <= floorWidth && v >= 0 && v <= depth, `off the floor: ${text}`);
+  const annex = chillBounds(64);
+  for (const [u, v] of path)
+    assert.ok(
+      u > floorWidth ? u < annex.u + annex.width && v > annex.v && v < annex.v + annex.depth : u >= 0 && v >= 0 && v <= depth,
+      `off the floor: ${text}`,
+    );
   for (let i = 1; i < path.length; i++) {
     const p = path[i - 1],
       q = path[i];
@@ -73,10 +83,7 @@ const length = (path) =>
 
 test('every place on the regular floor is reachable from every other', () => {
   const places = [door, ...desks, ...floorSeats, ...stations, lobby.lead, ...lobby.hires];
-  // Nobody walks between the two places of one sofa.
-  const together = (a, b) => obstacles.some((o) => within(a, o) && within(b, o));
-  for (const lane of lanes)
-    for (const a of places) for (const b of places) if (!together(a, b)) check(route(a, b, lane, []), a, b);
+  for (const lane of lanes) for (const a of places) for (const b of places) check(route(a, b, lane, []), a, b);
 });
 
 test('overflow rows are reachable without leaving the expanded floor', () => {
@@ -152,7 +159,7 @@ test('walkers who meet step aside in opposite directions; others keep to their p
 });
 
 test('staying put is a walk of no length', () => {
-  for (const spot of [door, desks[1], desks[4], nap, floorSeats[2]]) {
+  for (const spot of [door, desks[1], desks[4], stations[0], floorSeats[2]]) {
     const path = route(spot, spot, 0, []);
     check(path, spot, spot);
     assert.equal(length(path), 0);
@@ -161,7 +168,7 @@ test('staying put is a walk of no length', () => {
 
 test('visitors stand on clear floor and can walk there and out', () => {
   assert.equal(openFloor([410, 40]), true); // clear approach to the server room
-  const blocked = [...desks, nap, [350, 10], [20, 60], [20, 200], [2, 100], [431, 120], [200, 2]];
+  const blocked = [...desks, stations[0], [440, 200], [440, 260], [350, 10], [20, 60], [20, 200], [2, 100], [431, 120], [200, 2]];
   for (const spot of blocked) assert.equal(openFloor(spot), false, String(spot));
   for (const seat of [...desks, ...floorSeats]) {
     const spots = [];
@@ -176,4 +183,12 @@ test('visitors stand on clear floor and can walk there and out', () => {
       check(route(spot, door, 4, []), spot, door);
     }
   }
+});
+
+test('everybody crosses the bridge without a corner on it', () => {
+  for (const lane of lanes)
+    for (const seat of [desks[0], desks[5], floorSeats[6], [408, 102], [148, 382]])
+      for (const spot of stations)
+        for (const path of [route(seat, spot, lane, []), route(spot, seat, lane, [])])
+          assert.ok(!path.some(([u]) => u >= floorWidth && u <= chillEntry[0]), JSON.stringify(path));
 });
