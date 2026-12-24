@@ -1,6 +1,8 @@
 // Turns worker snapshots into people with desks, looks and walks.
 // Real events drive every action. Only strolls are invented, and only for idle workers.
-import { seats, seatAt } from './studio.js';
+import { chair, desks, door, floorDepth, originX, originY } from './campus.js';
+import { route, openFloor } from './navigation.js';
+import { createBreaks } from './breaks.js';
 
 const departure = 14,
   handover = 1.6,
@@ -19,19 +21,12 @@ const beatTime = 1.7,
 const beats = new Set(['reading', 'editing', 'searching', 'checking', 'running', 'planning', 'delegating', 'working']);
 const pensive = (w) => w.state === 'thinking' || w.state === 'working';
 
-const strolls = ['water', 'vending', 'train', 'arcade'];
-const props = {
-  vending: { at: [17, 130], dir: -1, stay: 5 },
-  water: { at: [257, 12], dir: 1, stay: 6 },
-  arcade: { at: [17, 45], dir: -1, stay: 11 },
-};
-const windows = [66, 143, 220];
-const trainLoop = 94,
-  trainGone = 19.5;
+const deskCount = desks.length;
+const laneOf = (seat) => ((seat % deskCount) - 2) * 2;
 
 const finished = (w) => w.state === 'finished' || w.state === 'stopped';
-const idle = (w) => w.state === 'quiet' || w.state === 'waiting';
-const active = (w) => !finished(w) && !idle(w) && w.state !== 'offline';
+const idle = (w) => w.state === 'quiet';
+const active = (w) => !finished(w) && !idle(w) && w.state !== 'offline' && w.state !== 'waiting';
 const own = (object, key) => (object && Object.hasOwn(object, key) ? object[key] : undefined);
 function hash(text) {
   let n = 2166136261;
@@ -41,119 +36,7 @@ function hash(text) {
 
 // Walks are planned on the floor and projected when shown. On screen u runs down
 // to the right and v down to the left, half a pixel down for each pixel across.
-const originX = 212,
-  originY = 53,
-  unit = Math.hypot(1, 0.5);
-// The first seats are cubicles. Everyone else finds a place on the open floor.
-const chairs = [];
-function chair(i) {
-  if (chairs[i]) return chairs[i];
-  const [x, y] = seatAt(i),
-    across = (x - originX) / 2,
-    down = y - originY;
-  return (chairs[i] = [down + across, down - across]);
-}
-const deskCount = seats.length,
-  cubicles = seats.map((_, i) => chair(i));
-const door = [6, 88];
-// Aisles run along u: behind the back row, between the rows and in front. More follow
-// as rows of people sitting on the floor push the room forward.
-const aisles = [14, 80, 164],
-  frontV = 202,
-  frontStep = 60;
-// Columns run along v and lead to the next aisle: beside and between the cubicles,
-// between the people sitting in front of them, then between those further out.
-const columns = [17, 96, 180, 266],
-  frontColumns = [17, 83, 124, 165, 204, 242],
-  outerColumns = [17, 61, 103, 145, 187, 229];
-const columnsAfter = (aisle) => (aisle < 2 ? columns : aisle === 2 ? frontColumns : outerColumns);
-const laneOf = (seat) => ((seat % deskCount) - 2) * 2;
-const aisleV = (aisle, lane) => (aisles[aisle] ?? frontV + (aisle - 3) * frontStep) + (aisle === 1 ? lane : lane / 2);
-// The aisles someone can walk to along v. Cubicles only open toward the next one.
-function exits([u, v]) {
-  for (let row = 0; row < 2; row++) {
-    const seatV = cubicles[row * 3][1];
-    if (v <= seatV - 34) return [row];
-    if (v < seatV + 10)
-      return cubicles.some(([seatU]) => u > seatU - 33 && u < seatU + 34) ? [row + 1] : [row, row + 1];
-  }
-  const behind = v < frontV ? 2 : 3 + Math.floor((v - frontV) / frontStep);
-  return [behind, behind + 1];
-}
-const openFloor = ([u, v]) =>
-  u > 4 &&
-  u < 272 &&
-  v > 4 &&
-  !cubicles.some(([seatU, seatV]) => u > seatU - 33 && u < seatU + 34 && v > seatV - 34 && v < seatV + 10);
-// How many people sitting on the open floor a path would walk over.
-function bumps(path, crowd) {
-  let n = 0;
-  for (const [u, v] of crowd)
-    for (let i = 1; i < path.length; i++) {
-      const [au, av] = path[i - 1],
-        [bu, bv] = path[i];
-      if (
-        u > Math.min(au, bu) - 6 &&
-        u < Math.max(au, bu) + 6 &&
-        v > Math.min(av, bv) - 6 &&
-        v < Math.max(av, bv) + 6
-      ) {
-        n++;
-        break;
-      }
-    }
-  return n;
-}
-// A short way, with a fair detour around anyone sitting in it.
-const detour = 60;
-function route(a, b, lane, crowd) {
-  const from = exits(a),
-    to = exits(b);
-  if (a[0] === b[0] && from.some((i) => to.includes(i))) return [a, b];
-  let best,
-    least = Infinity;
-  for (const i of from)
-    for (const j of to) {
-      const path = [a, [a[0], aisleV(i, lane)]],
-        step = Math.sign(j - i);
-      let u = a[0];
-      for (let k = i; k !== j; k += step) {
-        const v0 = aisleV(k, lane),
-          v1 = aisleV(k + step, lane);
-        u = nearestColumn(columnsAfter(Math.min(k, k + step)), u, b[0], v0, v1, crowd);
-        path.push([u, v0], [u, v1]);
-      }
-      path.push([b[0], aisleV(j, lane)], b);
-      const cost = distance(path) + detour * bumps(path, crowd);
-      if (cost < least) {
-        best = path;
-        least = cost;
-      }
-    }
-  return best;
-}
-function nearestColumn(choices, from, to, v0, v1, crowd) {
-  let best,
-    least = Infinity;
-  for (const u of choices) {
-    const across = Math.abs(from - u) + Math.abs(to - u);
-    const cost =
-      across * unit +
-      detour *
-        bumps(
-          [
-            [u, v0],
-            [u, v1],
-          ],
-          crowd,
-        );
-    if (cost < least) {
-      best = u;
-      least = cost;
-    }
-  }
-  return best;
-}
+const unit = Math.hypot(1, 0.5);
 // Screen pixels along a path. Every step follows u or v, and both project alike.
 const span = (a, b) => (Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1])) * unit;
 function distance(path) {
@@ -200,8 +83,9 @@ function loadFavorites() {
 
 export function createWorld() {
   const favorites = loadFavorites(),
-    people = new Map();
-  // Every project shares one office. Places run past the cubicles for as long as needed.
+    people = new Map(),
+    breaks = createBreaks();
+  // All projects share one office, including the open seating beyond the desks.
   const floor = {
     id: 'office',
     project: 'After Hours',
@@ -262,7 +146,7 @@ export function createWorld() {
     p.beat = null;
   }
 
-  // People at work get the cubicles. Someone resting gives theirs up only when
+  // People at work get the desks. Someone resting gives theirs up only when
   // it is needed, and nobody moves while a visitor is on the way to them.
   function awaited(p) {
     for (const q of people.values()) if (q.trip?.host === p) return true;
@@ -308,8 +192,7 @@ export function createWorld() {
       start: now,
       legs: [leg(path, 0, Math.min(5, distance(path) / 90), { hide: back?.hide })],
     };
-    if (strolling) planNextStroll(p, now);
-    else if (p.outing) aim(p);
+    if (strolling) breaks.schedule(p, now, false);
   }
 
   function enter(p, now) {
@@ -338,10 +221,10 @@ export function createWorld() {
   }
   function goHome(p, now) {
     const back = homeward(p, now);
-    if (p.trip?.kind === 'stroll') planNextStroll(p, now);
+    if (p.trip?.kind === 'stroll') breaks.schedule(p, now, false);
     p.trip = back ? { kind: 'return', start: now, legs: [back] } : null;
   }
-  // Where a visitor stands. Beside a cubicle: behind the chair first, then past the
+  // Where a visitor stands. Beside a desk: behind the chair first, then past the
   // end of the desk, then a step further out. On the open floor: any free side.
   function visitorSpot(host) {
     const { seat } = host.actor,
@@ -365,8 +248,11 @@ export function createWorld() {
             [0, 34],
           ];
     // The floor may end just in front of the row the host sits in.
-    const edge = Math.max(184, v);
-    const spots = steps.map(([du, dv]) => [u + du, v + dv]).filter((spot) => spot[1] <= edge && openFloor(spot));
+    const edge = Math.max(floorDepth - 8, v);
+    const mirrored = seat >= 3 && seat < deskCount;
+    const spots = steps
+      .map(([du, dv]) => (mirrored ? [u + dv, v + du] : [u + du, v + dv]))
+      .filter((spot) => spot[1] <= edge && openFloor(spot));
     const apart = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
     const free = (spot) => {
       for (const q of people.values())
@@ -408,47 +294,51 @@ export function createWorld() {
     p.trip = { kind: 'leave', start: now, host, spot, legs };
   }
 
-  function planStroll(p, now, soonest, spread) {
-    const kind = strolls[(p.hash + p.outings++) % strolls.length];
-    const target = props[kind] ?? { at: [windows[p.actor.seat % 3], 10], dir: 1 };
-    const from = now + soonest,
-      at = from + ((p.hash + p.outings * 9973) % (spread + 1));
-    p.outing = { kind, target, path: null, time: 0, from, at, by: from + spread };
-    aim(p);
-  }
-  // An outing starts from the current chair.
-  function aim({ actor: { seat }, outing }) {
-    outing.path = way(chair(seat), outing.target.at, seat);
-    outing.time = distance(outing.path) / 48;
-  }
-  function planNextStroll(p, now) {
-    planStroll(p, now, 45_000, 40_000);
-  }
   function stroll(p, now, clock) {
-    const { kind, target, path, time, from, at, by } = p.outing;
-    if (now < (kind === 'train' ? from : at) || p.gesture) return;
-    // One person at a time per attraction.
-    if (places.some((q) => q?.trip?.kind === 'stroll' && q.outing.kind === kind)) return;
-    let { stay } = target;
-    if (kind === 'train') {
-      const arrival = (clock + time) % trainLoop;
-      if (arrival < 6 || arrival > 11) {
-        // No train during this break, so do the next thing instead.
-        if (now >= by) planStroll(p, now, 0, 0);
-        return;
-      }
-      stay = trainGone - arrival;
-    }
+    if (p.gesture) return;
+    const { seat } = p.actor;
+    if (now < p.outing.at) return;
+    let planned, plannedTo;
+    const target = breaks.choose(p, now, clock, places, (at) => {
+      plannedTo = at;
+      planned = way(chair(seat), at, seat);
+      return distance(planned) / 66;
+    });
+    if (!target) return;
+    const { kind, at, stay, dir } = target;
+    const path = plannedTo === at ? planned : way(chair(seat), at, seat);
+    const time = distance(path) / 66;
     p.trip = {
       kind: 'stroll',
+      activity: kind,
       start: now,
       legs: [
         leg(path, 0, time),
-        leg([path[path.length - 1]], time, time + stay, { action: kind, since: time, dir: target.dir }),
+        leg([at], time, time + stay, { action: kind, since: time, dir }),
         leg(path.toReversed(), time + stay, time * 2 + stay),
       ],
     };
   }
+
+  function generation({ id, at, seq, active, tps }, now) {
+    const p = people.get(id);
+    if (!p?.inside || p.leaving || p.actor.state === 'offline') return;
+    if (at < p.pulseAt || (at === p.pulseAt && seq <= p.seq)) return;
+    p.seq = seq;
+    p.pulseAt = at;
+    if (!active || now - at > 240) {
+      p.stroke = null;
+      return;
+    }
+    if (p.trip?.kind === 'stroll') goHome(p, now);
+    const previous = p.stroke;
+    // A burst without a token count gives one key contact, not a synthetic rate.
+    const phase =
+      previous && at - previous.at < 240 ? previous.phase + (tps ? ((at - previous.at) * keyRate(tps)) / 1000 : 2) : 0;
+    p.stroke = { at, phase, tps };
+  }
+  // Compress measured output into the range the 20 fps pixel animation can show.
+  const keyRate = (tps) => Math.min(16, 2 * Math.sqrt(tps));
 
   function sync(workers, memory, now, initial = false) {
     const shelf = memory ?? {};
@@ -491,6 +381,21 @@ export function createWorld() {
         if (p.inside) remember(p);
       }
       const wasIdle = !fresh && idle(p.actor);
+      if (initial || w.state === 'offline') {
+        p.successAt = undefined;
+        p.stroke = null;
+      } else if (!fresh) {
+        // Several events can share a millisecond. Count completions at that time,
+        // not every packet carrying the same tail of history.
+        const last = w.events.findLast((e) => e.tool && (e.outcome === 'ok' || e.outcome === 'tests-passed'));
+        if (last && last.at >= p.seen && now - last.at < 2000) {
+          const count = (events) =>
+            events.filter((e) => e.at === last.at && e.tool && (e.outcome === 'ok' || e.outcome === 'tests-passed'))
+              .length;
+          if (last.at > p.seen || count(w.events) > count(p.actor.events)) p.successAt = now;
+        }
+      }
+      if (!pensive(w) && !idle(w)) p.stroke = null;
       let gesture, beat;
       if (!fresh && !initial)
         for (const e of w.events) {
@@ -531,7 +436,7 @@ export function createWorld() {
       else enter(p, now);
     }
     for (const p of people.values()) {
-      if (p.startsIdle && p.inside) planStroll(p, now, 9_000, 15_000);
+      if (p.startsIdle && p.inside) breaks.schedule(p, now, true);
       p.startsIdle = false;
     }
     for (const p of arrivals) {
@@ -573,7 +478,17 @@ export function createWorld() {
       a.actionAge = 0;
       a.beat = '';
       a.beatAge = 0;
-      if (!still && !p.trip && !p.leaving && idle(a)) stroll(p, now, seconds);
+      const stroke = p.stroke;
+      a.keyframe = undefined;
+      if (stroke && !still && now - stroke.at < 240) {
+        const elapsed = Math.max(0, now - stroke.at);
+        a.keyframe = Math.floor(
+          stroke.phase + (stroke.tps ? (keyRate(stroke.tps) * elapsed) / 1000 : Number(elapsed >= 80)),
+        );
+      }
+      const successAge = now - p.successAt;
+      a.check = successAge >= 0 && successAge < 500 ? successAge / 500 : undefined;
+      if (!still && !p.trip && !p.leaving && idle(a) && a.keyframe === undefined) stroll(p, now, seconds);
       let age = 0,
         l;
       if (p.trip) {
@@ -584,7 +499,7 @@ export function createWorld() {
             release(p);
             continue;
           }
-          if (p.trip.kind === 'stroll') planNextStroll(p, now);
+          if (p.trip.kind === 'stroll') breaks.schedule(p, now, false);
           p.trip = null;
           l = undefined;
         }
@@ -619,5 +534,5 @@ export function createWorld() {
     }
     return view;
   }
-  return { sync, floors };
+  return { sync, floors, generation };
 }

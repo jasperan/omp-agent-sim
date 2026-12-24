@@ -149,6 +149,9 @@ export class Signals {
     else if (record.customType === 'session_exit') this.#exit(at);
   }
 
+  get pending() {
+    return this.#calls.size > 0 || this.#jobs.size > 0;
+  }
   #show(state, at, call) {
     this.state = state;
     this.at = at;
@@ -235,12 +238,26 @@ export class Signals {
   }
 
   #result(message, at) {
-    const { toolCallId, isError, details } = message;
+    const { toolCallId, details } = message;
+    const isError = message.isError || (typeof details?.exitCode === 'number' && details.exitCode !== 0);
     const call = this.#calls.get(toolCallId) ?? this.#call(message.toolName);
     const expected = this.#calls.delete(toolCallId);
     if (details?.async?.state === 'running') {
       if (!this.#settled.delete(toolCallId)) this.#jobs.set(toolCallId, call);
-    } else this.#log(isError ? 'failed' : call.test && testsPassed(message) ? 'tests-passed' : 'ok', at, call);
+    } else {
+      const cancelled = ['aborted', 'cancelled'].includes(details?.status) || details?.async?.state === 'cancelled';
+      this.#log(
+        cancelled
+          ? 'unknown'
+          : isError || details?.async?.state === 'failed'
+            ? 'failed'
+            : call.test && testsPassed(message)
+              ? 'tests-passed'
+              : 'ok',
+        at,
+        call,
+      );
+    }
     if (!isError && this.role === 'agent' && call.tool === 'edit') this.role = 'coder';
     if (this.#closed) return;
     if (message.toolName === 'yield' && !isError) {

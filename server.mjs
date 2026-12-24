@@ -22,6 +22,10 @@ const assets = new Map(
     'studio.js',
     'camera.js',
     'world.js',
+    'campus.js',
+    'navigation.js',
+    'breaks.js',
+    'lounge.js',
     'demo.js',
     'atmosphere.js',
     'inspector.js',
@@ -110,6 +114,32 @@ createServer((req, res) => {
   );
   if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host)) return res.writeHead(403).end();
   const path = req.url.split('?')[0];
+  if (path === '/generation') {
+    // Local extension only. These transient strokes must never enter snapshot history.
+    if (req.method !== 'POST' || req.headers.origin || !req.headers['x-omp-generation'])
+      return res.writeHead(403).end();
+    let pulse;
+    try {
+      pulse = JSON.parse(req.headers['x-omp-generation']);
+    } catch {
+      return res.writeHead(400).end();
+    }
+    const { id, at, seq, active, tps } = pulse ?? {};
+    if (
+      typeof id !== 'string' ||
+      !/^[0-9a-f]{16}$/.test(id) ||
+      !Number.isSafeInteger(at) ||
+      !Number.isSafeInteger(seq) ||
+      typeof active !== 'boolean' ||
+      (tps !== undefined && !(Number.isFinite(tps) && tps > 0))
+    )
+      return res.writeHead(400).end();
+    if (clients.size && Math.abs(Date.now() - at) < 350 && office.workers.some((w) => w.id === id)) {
+      const event = `event: generation\ndata: ${JSON.stringify({ id, at, seq, active, tps })}\n\n`;
+      for (const client of clients) if (!client.writableNeedDrain) client.write(event);
+    }
+    return res.writeHead(204).end();
+  }
   if (path === '/steer') return steer(req, res);
   if (req.method !== 'GET') return res.writeHead(403).end();
   if (path === '/health') {

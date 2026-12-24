@@ -124,33 +124,36 @@ export function drawWeather(ctx, t, { weather = 'auto', still = false, phase = 0
 function sunlight(ctx, p, amount) {
   ctx.globalAlpha = amount;
   const length = 84 + Math.round(Math.sin(p / 50) * 10);
-  for (let u = 10; u < 210; u += 46) slab(ctx, 212 + u, 53 + u / 2, 36, length, 0, '#ffd09233');
+  for (let u = 10; u < 390; u += 60) slab(ctx, 334 + u, 74 + u / 2, 46, length, 0, '#ffd09233');
   ctx.globalAlpha = 1;
 }
 function keepsakes(ctx, { completed = 0, passed = 0, peak = 0 } = {}) {
   const marks = [1, 10, 25, 50, 100, 250];
   for (let i = 0; i < marks.length && passed >= marks[i]; i++) {
-    const x = 222 + 12 * i,
-      y = 56 + i * 6;
+    const x = 428 + 12 * i,
+      y = 116 + i * 6;
     stripe(ctx, x, y, 8, 7, ink);
     stripe(ctx, x + 1, y + 1, 6, 5, i < 2 ? '#de6455' : i < 4 ? '#6bccb0' : '#b89ce8');
     oval(x + 4, y + 5, 2, 2, gold);
     r(x + 3, y + 4, 2, 1, cream);
   }
   for (let i = 0; i < Math.min(6, Math.floor(completed / 5)); i++) {
-    const x = 388 + i * 4,
-      y = 139 + i * 2;
+    const x = 600 + i * 4,
+      y = 183 + i * 2;
     r(x, y, 4, 8, ['#fc9365', '#4eaeb5', '#ffe795'][i % 3]);
     r(x, y, 1, 8, ink);
     r(x + 1, y + 2, 3, 1, cream);
   }
-  if (completed) pot(ctx, 418, 163, Math.min(5, Math.ceil(completed / 4)));
+  if (completed) pot(ctx, 588, 190, Math.min(5, Math.ceil(completed / 4)));
   if (peak >= 30) {
+    ctx.save();
+    ctx.translate(198, 45);
     oval(432, 153, 6, 3, gold);
     r(428, 153, 9, 6, gold);
     r(430, 154, 2, 4, cream);
     r(431, 159, 3, 4, gold);
     r(427, 162, 11, 3, ink);
+    ctx.restore();
   }
 }
 function arcade(p, playing) {
@@ -280,25 +283,25 @@ function paintCats() {
   return sheet;
 }
 
-// Seconds into the round, then feet. The first and last legs are the hop off and onto the sofa.
+// The cat hops off the library and patrols the central aisle.
 const round = 68,
   trail = [
-    [10, 61, 148],
-    [11, 77, 164],
-    [25, 269, 260],
-    [30, 269, 260],
-    [36, 324, 232],
-    [44, 324, 232],
-    [49, 269, 260],
-    [62, 77, 164],
-    [63, 61, 148],
+    [10, 610, 201],
+    [11, 584, 220],
+    [18, 474, 275],
+    [26, 320, 198],
+    [32, 320, 198],
+    [44, 474, 275],
+    [51, 474, 275],
+    [60, 584, 220],
+    [61, 610, 201],
   ];
 function cat(ctx, p) {
   cats ??= paintCats();
   const now = p % round;
   let pose = 0,
-    x = 61,
-    y = 148,
+    x = 610,
+    y = 201,
     flip = false;
   if (now >= trail[0][0] && now < trail[trail.length - 1][0]) {
     let i = 0;
@@ -339,10 +342,10 @@ export function drawLife(ctx, t, { stats, weather = 'auto', still = false, phase
   const morning = strength('morning', t, weather);
   if (morning) sunlight(ctx, p, morning);
   keepsakes(ctx, stats);
-  slab(ctx, 174, 42, 10, 19, 32, ink, '#8a3956', ink);
+  slab(ctx, 302, 34, 17, 26, 55, ink, '#8a3956', ink);
   ctx.save();
-  ctx.translate(176, 82);
-  ctx.transform(0.65, -0.325, 0, 0.62, 0, 0);
+  ctx.translate(306, 106);
+  ctx.transform(1, -0.5, 0, 1, 0, 0);
   ctx.translate(-459, -189);
   arcade(p, !still && actors.some((a) => a.action === 'arcade'));
   ctx.restore();

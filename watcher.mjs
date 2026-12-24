@@ -142,7 +142,8 @@ export function watchOffice(root, publish) {
       }
       if (!state || elapsed > (done ? departure : expireAfter)) continue;
       // An unanswered question is silent by nature, not quiet.
-      const quiet = !done && state !== 'blocked' && elapsed > quietAfter;
+      const quiet =
+        !done && !signals.pending && !team && state !== 'blocked' && state !== 'waiting' && elapsed > quietAfter;
       workers.push({ ...who, state: quiet ? 'quiet' : state, at, role, tool, intent, events });
     }
     const json = JSON.stringify({ available, workers });

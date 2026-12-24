@@ -336,6 +336,9 @@ function connect() {
     if (time > 1e12) clockOffset = time - Date.now();
     heard();
   });
+  stream.addEventListener('generation', (e) => {
+    if (!demo && !still && online()) world.generation(JSON.parse(e.data), now());
+  });
   stream.onmessage = (e) => {
     heard();
     const initial = !feed.connected;

@@ -2,15 +2,15 @@
 
 # After Hours
 
-**A little pixel-art office for your OMP agents.**
+**A rooftop garden office for your OMP agents.**
 
-Six desks by the window. A late train on the skyline. Always room for one more on the rug.
+Six oak desks, a train beyond the orange trees, and a raccoon asleep under a quilt.
 
 </div>
 
-https://github.com/user-attachments/assets/d3848010-5df7-4d30-aa58-9e93ebc4868c
+https://github.com/user-attachments/assets/6d25206e-99f8-4bd9-b926-932e9666b7ec
 
-<p align="center"><a href="assets/office.mp4">The evening shift · 26 seconds</a> · <a href="assets/desk.mp4">A closer look at the desks · 14 seconds</a> · <a href="assets/evening.png">Still frame</a></p>
+<p align="center"><a href="assets/office.mp4">The evening shift · 26 seconds</a> · <a href="assets/desk.mp4">From the arcade to the desks · 14 seconds</a> · <a href="assets/evening.png">Full-size still</a></p>
 
 After Hours turns the activity in your [Oh My Pi](https://github.com/can1357/oh-my-pi) sessions into a shared, isometric office. Leave it on a second screen, or zoom in when someone raises a hand. Both recordings use the built-in demo, not anyone’s private work.
 
@@ -41,9 +41,12 @@ No build step or npm dependencies. Leave the terminal running, or use `omp plugi
 
 ## Reading the room
 
-<p align="center"><img src="assets/after-hours.gif" width="640" alt="A new worker walks in past the sunset windows while the rest of the crew reads, types and works from cushions."></p>
+<p align="center"><img src="assets/after-hours.gif" width="800" alt="A hare plays the arcade while a raccoon naps. Checkmarks rise over workers on the rug as their tools finish."></p>
 
-- **Typing, turning pages, looking through a lens.** Workers act out edits, reads and searches. A ringing phone means delegation. A raised hand means OMP asked a question.
+- **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
+- **Typing means output is arriving.** The plugin listens for live assistant deltas. When OMP supplies live token counts or a measured rate, faster output moves the paws faster. Otherwise, each arriving burst triggers a keystroke. A running command, saved session log or demo alone never triggers typing.
+- **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
+- **A quiet spell.** After two minutes without activity, eligible workers can play the arcade, curl up on the sofa, get espresso, water the plants or watch the train. Pending tools, teammate waits and requests for input keep them on duty.
 - **A full house.** New arrivals take laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk. Nobody disappears into another room.
 - **A handoff.** When a subagent finishes, watch it carry a folder back to its lead before heading out.
 
@@ -54,13 +57,17 @@ Under **Office settings**, try snow, a thunderstorm or morning light. Hide names
 <details>
 <summary>Pull up a chair · watch the close-up</summary>
 
-https://github.com/user-attachments/assets/163339ae-a9c3-4656-8530-0c94af2479f7
+https://github.com/user-attachments/assets/0cc5c207-6862-4be7-aede-7231e935bd52
 
 </details>
 
 ## What’s real, what’s drawn
 
-The watcher follows saved OMP session logs and streams changes to your browser. The inspector reports recorded events, not guesses about how far along a task is. A quiet worker hasn’t logged anything recently; it doesn’t mean the job succeeded. The gestures, walks, weather and screen pixels are illustrations. Sessions that don’t write logs won’t appear.
+<p align="center"><img src="assets/evening.png" width="800" alt="The woodland crew shares one isometric studio, with a café, arcade, reading nook and a long rug for extra teammates."></p>
+
+The watcher follows saved OMP session logs. The inspector shows recorded events, not guesses about how far along a task is. The break activities, weather and screen pixels are illustrations. Sessions that don’t write logs won’t appear.
+
+Start a new OMP session after installing or updating the plugin to enable live typing where supported. The typing signal contains timing, an opaque session ID and optional rate data, never the generated text. Without the live signal, workers still show tool activity from the logs.
 
 The server listens on **loopback only**. Project names, agent names and short tool descriptions can still be sensitive. Keep the live feed private. The demo is the place to take screenshots.
 

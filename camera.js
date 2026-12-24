@@ -154,8 +154,8 @@ export function createCamera(canvas, { onAgent }) {
   }
   function backdrop() {
     const shade = ctx.createLinearGradient(0, Y(0), 0, Y(bounds.height));
-    shade.addColorStop(0, '#19182c');
-    shade.addColorStop(1, '#171626');
+    shade.addColorStop(0, '#102337');
+    shade.addColorStop(1, '#0c1929');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, W, H);
     ctx.save();
@@ -177,6 +177,7 @@ export function createCamera(canvas, { onAgent }) {
   function body(a) {
     if (a.walk) {
       const { x, y } = a.walk;
+      if (a.action === 'nap') return { x0: x - 27, x1: x + 24, y0: y - 37, y1: y + 7, feet: y, plate: y + 11 };
       return { x0: x - 16, x1: x + 16, y0: y - 64, y1: y + 3, feet: y, plate: y + 8 };
     }
     const [x, y] = seatAt(a.seat);
@@ -185,8 +186,8 @@ export function createCamera(canvas, { onAgent }) {
     return { x0: x - 15, x1: x + 16, y0: y - 42, y1: y + 8, feet: y + 6, plate: y + 14 };
   }
   function desk(a) {
-    const [x, y] = seatAt(a.seat);
-    return { x0: x - 2, x1: x + 54, y0: y - 56, y1: y + 8 };
+    const [x, y, dir] = seatAt(a.seat);
+    return { x0: x + (dir > 0 ? -2 : -60), x1: x + (dir > 0 ? 60 : 2), y0: y - 56, y1: y + 8 };
   }
   function nameplates(px) {
     const all = options.labels && s / px >= 1.15,
@@ -202,6 +203,7 @@ export function createCamera(canvas, { onAgent }) {
     const rank = (a) =>
       a.id === options.selected ? 0 : a.id === hover ? 1 : a.state === 'blocked' ? 2 : a.walk ? 4 : 3;
     const crew = room.actors.filter((a) => all || rank(a) < 2).sort((a, b) => rank(a) - rank(b) || a.seat - b.seat);
+    if (!crew.length) return;
     const placed = [];
     const faces = room.actors.map((a) => {
       const { x0, x1, y0 } = body(a);

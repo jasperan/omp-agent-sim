@@ -61,46 +61,27 @@ export function pot(g, x, y, leaves = 5, base = '#c6c1ee') {
   }
 }
 
-function pod(g) {
-  // Felt dividers with a pearly metal cap and a pinned landscape.
-  slab(g, 0, -33, 69, 45, 0, '#2d234e40');
-  slab(g, 2, -33, 61, 41, 0, '#31254836');
-  slab(g, 0, -62, 68, 2, 28, ink, ink, ink);
-  stripe(g, 0, -60, 66, 26, '#aaa4cf');
-  stripe(g, 0, -61, 66, 1, paper);
-  stripe(g, 0, -57, 66, 1, '#c7c1e6');
-  slab(g, 0, -62, 2, 46, 28, ink, ink, ink);
-  stripe(g, -44, -38, 45, 26, '#8e89b9', -1);
-  stripe(g, -44, -39, 45, 1, '#dcd5ff', -1);
-  stripe(g, -43, -36, 43, 1, '#a7a4d6', -1);
-  stripe(g, -35, -37, 14, 13, '#665985', -1);
-  stripe(g, -35, -38, 13, 13, paper, -1);
-  stripe(g, -34, -37, 11, 10, '#7cbbd5', -1);
-  disc(g, -27, -38, 2, 2, honey);
-  for (let i = 0; i < 11; i++) box(g, -34 + i, -31 - (i >> 1) - (i % 4), 1, 4 + (i % 4), '#4c918d');
-  for (let i = 0; i < 2; i++) {
-    const x = 42 + i * 10,
-      y = -35 + 5 * i;
-    stripe(g, x, y + 1, 8, 7, '#72658c');
-    stripe(g, x, y, 8, 7, i ? '#94edda' : '#ffe796');
-    stripe(g, x + 1, y + 2, 5, 1, i ? '#46a7a4' : '#dc9263');
-    stripe(g, x + 1, y + 4, 3, 1, i ? '#62c8af' : '#e4b274');
+function worktop(g) {
+  // Open oak trestles. No cubicle dividers between the two islands.
+  slab(g, 6, -19, 60, 28, 0, '#22203e40');
+  for (const [x, y] of [
+    [11, -33],
+    [-6, -26],
+    [56, -11],
+    [40, -3],
+  ]) {
+    const end = x + (x > 20 ? 4 : -4);
+    line(g, x, y, end, y + 20, 6, ink);
+    line(g, x, y, end, y + 18, 4, '#89494a');
+    line(g, x - 1, y, end - 1, y + 17, 1, '#e48b50');
+    box(g, end - 3, y + 17, 6, 2, '#345265');
   }
-  pot(g, -33, -2);
-  // Dual pedestal writing desk. The keyboard and display use the same axes.
-  slab(g, 8, -35, 12, 18, 14, ink, ink, ink);
-  slab(g, 8, -34, 11, 17, 12, '#8c87b0', '#71658d', '#524974');
-  slab(g, 47, -16, 16, 19, 15, ink, ink, ink);
-  slab(g, 47, -15, 15, 18, 13, '#a8a2c6', '#b9b3d9', '#817baa');
-  for (let j = 0; j < 2; j++) {
-    stripe(g, 29, -1 + j * 6, 15, 1, '#726390');
-    stripe(g, 33, -2 + j * 6, 6, 1, '#574d71');
-  }
-  slab(g, 5, -42, 58, 22, 3, ink, ink, ink);
-  slab(g, 5, -41, 57, 21, 1, '#ddd8f4', '#aba3c8', '#908ab7');
-  stripe(g, -15, -31, 57, 1, paper);
-  slab(g, 18, -34, 18, 7, 0, '#8a81a6');
-  slab(g, 18, -35, 15, 6, 1, '#534f77', ink, ink);
+  stripe(g, -7, -13, 50, 3, ink);
+  slab(g, 5, -42, 58, 22, 4, ink, ink, ink);
+  slab(g, 5, -41, 57, 21, 2, '#ffcb86', '#c27751', '#995545');
+  stripe(g, -15, -31, 57, 1, '#ffe5b1');
+  slab(g, 18, -34, 18, 7, 0, '#a86652');
+  slab(g, 18, -35, 15, 6, 1, '#39485e', ink, ink);
   // Graphite monitor and inset glass, three pixels deep.
   slab(g, 9, -53, 33, 5, 21, ink, ink, ink);
   slab(g, 9, -52, 32, 4, 19, '#777398', '#464362', '#34304e');
@@ -124,7 +105,7 @@ function furniture() {
   c.height = 108;
   const g = c.getContext('2d');
   g.translate(51, 66);
-  pod(g);
+  worktop(g);
   return c;
 }
 function mug(g, x, y, t, color) {
@@ -143,7 +124,6 @@ function mug(g, x, y, t, color) {
   }
 }
 const resting = new Set(['quiet', 'offline', 'finished', 'stopped']);
-const typing = new Set(['editing', 'working', 'running', 'checking']);
 function screen(g, state, t, index) {
   if (!state || resting.has(state)) return;
   const error = state === 'error',
@@ -241,9 +221,8 @@ function operator(g, cast, a, state, t) {
   const stretch = state === 'stretch',
     rest = resting.has(state),
     think = state === 'thinking';
-  const type = typing.has(state),
-    tempo = type ? (state === 'editing' ? 12 : 9) : 4;
-  const k = Math.floor(t * tempo),
+  const type = a.keyframe !== undefined;
+  const k = a.keyframe ?? Math.floor(t * 4),
     beat = k % 4;
   const slide = round(sin(t * 2) * (type ? 1 : 2)),
     breathe = round(sin(t * 3));
@@ -329,7 +308,8 @@ function operator(g, cast, a, state, t) {
     box(g, -17, -59, 2, 5, ink);
     box(g, -17, -53, 2, 1, ink);
   } else if (rest) reach(9, -9);
-  else reach(18 + (k % 3) * 2, -16 - near, -(near >> 1));
+  else if (type) reach(18 + (k % 3) * 2, -16 - near, -(near >> 1));
+  else reach(26, -12);
   back(g, slide);
 }
 
@@ -337,10 +317,10 @@ function operator(g, cast, a, state, t) {
 // activity from the same feed as the desktop monitors, never invented jobs.
 export function drawCircleSeat(g, cast, a, clock, still) {
   const [s, z, , , , l, m, d] = colors[a.look];
-  const state = a.beat || a.state;
+  const state = a.keyframe !== undefined ? 'generating' : a.beat || a.state;
   const t = still ? 0 : clock + a.seat * 0.63;
-  const k = Math.floor(t * 10),
-    tap = typing.has(state),
+  const k = a.keyframe,
+    tap = k !== undefined,
     idle = resting.has(state);
   const nod = round(sin(t * (tap ? 10 : 3)) * 2);
   const rock = round(sin(t * 2) * 2);
@@ -381,9 +361,9 @@ export function drawCircleSeat(g, cast, a, clock, still) {
     arm(g, -5, -11, -3, -5, 7, -8 + nod, m, l, s, z);
   } else if (!idle) {
     slab(g, 11, -11, 10, 11, 1, '#b1b1dc', ink, ink);
-    const lift = tap ? (k % 2) * 4 : 0;
+    const lift = tap ? [0, 2, 5, 3][k % 4] : 0;
     arm(g, 4, -12, 8, -9, 12, -8 - lift, d, l, s, z);
-    arm(g, -6, -12, -5, -6, 4, tap ? -11 + lift : -7 + nod, m, l, s, z);
+    arm(g, -6, -12, -5, -6, 4, tap ? -11 + lift : -7, m, l, s, z);
     if (state === 'searching') {
       const x = 12 + 3 * rock;
       disc(g, x, -21, 5, 5, honey);
@@ -403,16 +383,20 @@ export function drawStation(g, cast, index, a, owner, clock, still) {
   let state = a?.beat || a?.state;
   if (a?.state !== 'blocked' && a?.action)
     state = { smoke: 'error', phone: 'delegating', stretch: 'stretch' }[a.action] ?? state;
+  if (a?.keyframe !== undefined) state = 'generating';
   screen(g, state, t, index);
-  if (state !== 'waiting') mug(g, 47, -9, t, index % 2 ? '#a1eeec' : '#ffce98');
+  if (index % 3 === 0) pot(g, 48, -10, 4, '#ff996a');
+  else if (index % 3 === 1 && state !== 'waiting') mug(g, 47, -9, t, '#a1eeec');
+  else {
+    slab(g, 48, -16, 10, 9, 2, ink, ink, ink);
+    slab(g, 48, -17, 9, 8, 1, '#fb9579', paper, paper);
+    stripe(g, 46, -15, 6, 1, paper);
+  }
   if (owner?.visits >= 2) {
-    box(g, 50, -14, 5, 4, ink);
-    box(g, 51, -13, 3, 3, '#ffa0ae');
-    disc(g, 52, -16, 2, 3, mint);
+    stripe(g, 38, -36, 5, 4, honey);
   }
   if (owner?.visits >= 5) {
-    stripe(g, -11, -49, 7, 8, paper, -1);
-    stripe(g, -10, -48, 5, 5, '#db78a2', -1);
+    stripe(g, 38, -30, 5, 4, coral);
   }
   if (owner?.visits >= 10) {
     slab(g, 36, 3, 9, 5, 8, ink, '#ac625d', '#794a5b');

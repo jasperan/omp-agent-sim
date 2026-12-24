@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { listenAs, sessionId } from './relay.mjs';
+import { registerGeneration } from './generation.mjs';
 
 // Main sessions share one listener. The OS arbitrates simultaneous launches;
 // the winner stays alive while any main session or browser is still present.
@@ -57,6 +58,16 @@ export default function afterHours(pi) {
     const refresh = () => start().catch((error) => pi.logger.warn(`After Hours: ${error.message}`));
     ctx.setInterval(refresh, 30000);
     return refresh();
+  });
+  const port = Number(process.env.OMP_AGENT_SIM_PORT || 4317);
+  registerGeneration(pi, (pulse) => {
+    // Best effort, never block generation or replay buffered activity after a disconnect.
+    void fetch(`http://127.0.0.1:${port}/generation`, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(350),
+      headers: { 'x-omp-generation': JSON.stringify(pulse) },
+    }).catch(() => {});
   });
   if (process.env.AFTER_HOURS_CONTROL !== '1' || process.platform === 'win32') return;
   registerRelay(pi);

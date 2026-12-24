@@ -1,10 +1,12 @@
 import { castRow } from './workers.js';
 import { drawWeather, drawLife } from './atmosphere.js';
-import { drawStation, drawCircleSeat, slab, stripe, pot } from './workbench.js';
+import { drawStation, drawCircleSeat, slab, stripe, line } from './workbench.js';
+import { chair, desks, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
+import { garden, sleeper, plays, espresso } from './lounge.js';
 
 // Logical pixels, back to front. The landscape and furniture are painted once.
-export const W = 512,
-  H = 288;
+export const W = 800,
+  H = 450;
 const ink = '#201c37',
   plum = '#382641',
   edge = '#e88d59',
@@ -42,10 +44,10 @@ function roll(max) {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
   return Math.floor((seed / 4294967296) * max);
 }
-function layer(draw) {
+function layer(draw, height = 106) {
   const canvas = document.createElement('canvas');
   canvas.width = W;
-  canvas.height = H;
+  canvas.height = height;
   c = canvas.getContext('2d');
   draw();
   return canvas;
@@ -119,122 +121,98 @@ function train(x) {
   r(x + 182, 80, 2, 2, '#ffffcd');
   glow(x + 184, 81, 12, 6, '#ffc47199');
 }
-// Orthographic cutaway: (u,v) -> (212+u-v, 53+(u+v)/2).
+// The floor extends at the front only when the social seating fills up.
 function roomShell(extra) {
   c.translate(extra, 0);
-  const depth = 188 + extra;
-  band(-extra, 0, W + extra, H + extra / 2, '#19182c', '#171626');
-  glow(253, 139, 320, 165, '#635b9f4f');
+  const depth = floorDepth + extra;
+  band(-extra, 0, W + extra, H + extra / 2, '#102337', '#0c1929');
+  glow(396, 196, 429, 240, '#40738475');
   for (let y = 4; y < H + extra / 2; y += 12) for (let x = 4 - extra; x < W; x += 12) r(x, y, 1, 1, '#afa6eb1a');
-  slab(c, 212, 53, 276, depth, 9, '#817ca4', '#383355', '#44436a');
-  for (let i = 0; i < 276; i += 24)
-    for (let j = 0; j < depth; j += 24) {
-      const u = Math.min(24, 276 - i),
-        v = Math.min(24, depth - j),
-        x = 212 + i - j,
-        y = 53 + ((i + j) >> 1);
-      slab(c, x, y, u, v, 0, ['#7c789f', '#7d79a2', '#807ba4', '#827ea6'][roll(4)]);
-      stripe(c, x, y, u, 1, '#69648a55');
-      stripe(c, x - v, y + (v >> 1), v, 1, '#c7c3ec25', -1);
-    }
-  for (const [x, y, w, dir] of [
-    [24 - extra, 147 + extra / 2, 276, 1],
-    [300 - extra, 285 + extra / 2, depth, -1],
+  slab(c, originX, originY, floorWidth, depth, 10, '#ab6d58', '#1d3746', '#28505c');
+  for (const [offset, color] of [
+    [2, '#14283a'],
+    [4, '#e79555'],
+    [5, '#ffcf84'],
+    [9, '#0e2031'],
   ]) {
-    stripe(c, x, y, w, 1, '#aeabd2', dir);
-    stripe(c, x, y + 2, w, 1, '#696890', dir);
-    stripe(c, x, y + 7, w, 2, '#26233f', dir);
-    for (let i = 20; i < w - 14; i += 42) stripe(c, x + i, y + 4 + dir * (i >> 1), 10, 1, '#aba9ef', dir);
+    stripe(c, originX - depth, originY + depth / 2 + offset, floorWidth, 1, color);
+    stripe(c, originX + floorWidth - depth, originY + (floorWidth + depth) / 2 + offset, depth, 1, color, -1);
+  }
+  // Stagger the maple boards and their little knots; don't repeat a tile grid.
+  const planks = ['#d29a70', '#d9a377', '#dca87d', '#dba375', '#e2ac80', '#d7a278'];
+  for (let v = 0; v < depth; v += 10) {
+    for (let u = 0; u < floorWidth;) {
+      const w = Math.min(floorWidth - u, 54 + roll(27) * 2),
+        h = Math.min(10, depth - v);
+      const [x, y] = project([u, v]);
+      slab(c, x, y, w - 1, h - 1, 0, planks[roll(planks.length)]);
+      stripe(c, x, y, w, 1, '#ffda9c5e');
+      if (w > 30 && h > 6) {
+        const d = 2 * roll((w - 26) / 2);
+        stripe(c, x + d - 5, y + d / 2 + 3, 12 + roll(14), 1, '#a7524544');
+        stripe(c, x + d - 3, y + d / 2 + 5, 7, 1, '#ffe5ac55');
+      }
+      u += w;
+    }
   }
   for (const [x, y, w, dir] of [
-    [24, 96, 188, -1],
-    [212, 2, 276, 1],
+    [42, 152, floorDepth, -1],
+    [originX, 6, floorWidth, 1],
   ]) {
-    stripe(c, x, y, w, 52, ink, dir);
-    stripe(c, x + 1, y + 1, w - 2, 49, dir === 1 ? '#8f88b5' : '#76719e', dir);
-    stripe(c, x + 1, y + 1, w - 2, 2, '#c4bdeb', dir);
-    stripe(c, x + 1, y + 4, w - 2, 1, '#72689a', dir);
-    stripe(c, x + 1, y + 46, w - 2, 4, '#625f86', dir);
-    stripe(c, x + 1, y + 45, w - 2, 1, '#c0b9e2', dir);
+    stripe(c, x, y, w, 69, '#193247', dir);
+    stripe(c, x, y, w, 3, '#509198', dir);
+    stripe(c, x, y + 3, w, 2, '#345e69', dir);
+    stripe(c, x, y + 56, w, 3, '#ca8258', dir);
+    stripe(c, x, y + 56, w, 1, '#ffda86', dir);
+    stripe(c, x, y + 60, w, 7, '#28636a', dir);
+    for (let i = 0; i < w; i += 8) r(x + i, y + 60 + (dir * i) / 2, 1, 7, '#214754');
   }
-  r(210, 4, 4, 48, '#635c88');
-  r(212, 5, 1, 45, '#9b95c1');
-  // The elevator occupies the gap between the two stretches of left glass.
-  stripe(c, 107, 19 + 42, 34, 41, '#49476c', -1);
-  stripe(c, 109, 61, 30, 39, '#9c9abd', -1);
-  stripe(c, 110, 62, 28, 37, '#464065', -1);
-  stripe(c, 111, 63, 26, 34, '#797aa0', -1);
-  r(123, 57, 2, 34, '#454469');
-  r(125, 57, 1, 33, '#bbbcdc');
-  stripe(c, 119, 51, 10, 3, ink, -1);
-  stripe(c, 122, 50, 5, 1, '#87ffe6', -1);
-  // A floor plant and a little mountain print at the far end of the glass.
-  stripe(c, 455, 133, 24, 21, ink);
-  stripe(c, 456, 135, 22, 18, '#fcf1ec');
-  stripe(c, 458, 138, 18, 14, '#f1a0bd');
-  oval(470, 149, 3, 3, cream);
-  for (let i = 0; i < 18; i++)
-    r(
-      458 + i,
-      145 + (i >> 1) - Math.floor(4 * Math.sin(i * 0.45)),
-      1,
-      7 + Math.floor(4 * Math.sin(i * 0.45)),
-      '#544e88',
-    );
-  c.save();
-  c.translate(458, 188);
-  c.scale(1.6, 1.6);
-  pot(c, 0, 0);
-  c.restore();
-  // Vending machine, with a recessed collection tray.
-  slab(c, 94, 71, 11, 25, 40, ink, ink, ink);
-  slab(c, 94, 72, 10, 24, 38, '#efa4a8', '#a95578', '#c56883');
-  stripe(c, 81, 91, 22, 22, ink, -1);
-  for (let j = 0; j < 3; j++)
-    for (let i = 0; i < 4; i++) {
-      const x = 83 + i * 5,
-        y = 92 + j * 7 - i * 2.5;
-      r(x, Math.floor(y), 3, 5, ['#f9b561', '#66d5be', '#ec8294', '#9484f0'][(i + j) % 4]);
-      r(x, Math.floor(y) + 2, 3, 1, cream);
+  // Pair the work islands on long, stitched wool runners.
+  for (const [u, v, field, border] of [
+    [100, 27, '#468780', '#9bc493'],
+    [90, 140, '#427484', '#7cb7b6'],
+  ]) {
+    const [x, y] = project([u, v]);
+    slab(c, x, y, 294, 76, 0, '#683b48aa');
+    slab(c, x, y - 1, 294, 76, 0, '#304955');
+    slab(c, x, y + 1, 290, 72, 0, border);
+    slab(c, x, y + 3, 286, 68, 0, field);
+    for (let i = 0; i < 14; i++) {
+      const xx = x + 20 * i - 58,
+        yy = y + 10 * i + 37;
+      slab(c, xx, yy, 5, 5, 0, border);
+      slab(c, xx, yy + 1, 3, 3, 0, field);
     }
-  stripe(c, 83, 115, 13, 5, ink, -1);
-  r(99, 107, 3, 4, '#95fed7');
-  // Low daybed at the front left.
-  slab(c, 60, 136, 35, 19, 7, ink, ink, ink);
-  slab(c, 60, 135, 34, 18, 6, '#faac96', '#c07181', '#a45671');
-  slab(c, 58, 128, 34, 4, 9, ink, ink, ink);
-  slab(c, 58, 128, 33, 3, 8, '#ffb8a6', '#d88695', '#c66586');
-  slab(c, 79, 141, 11, 7, 3, '#ffdcac', '#e9a485', '#c46c7b');
-  pot(c, 40, 147, 5, '#ffb082');
+  }
+  for (let v = 262; v < depth; v += 60) {
+    const [x, y] = project([79, v - 20]);
+    slab(c, x, y, 331, 40, 0, '#a45a4a');
+    slab(c, x, y + 1, 329, 38, 0, '#f2bd84');
+    slab(c, x, y + 3, 325, 34, 0, '#c46c52');
+    for (let i = 0; i < 32; i++) {
+      slab(c, x + i * 10 - 25, y + i * 5 + 19, 3, 3, 0, i % 2 ? '#faae72' : '#e98d62');
+    }
+  }
 }
 function windows(city) {
-  // Sample the continuous skyline in two-pixel strips so the train crosses
-  // the corner without skewing individual building edges or smearing sprites.
   for (const [start, count, dir] of [
-    [28, 78, -1],
-    [144, 62, -1],
-    [218, 230, 1],
+    [48, 162, -1],
+    [258, 70, -1],
+    [340, 420, 1],
   ]) {
-    const top = 10 + Math.abs(start - 212) / 2;
-    stripe(c, start - 2, top - 2, count + 4, 36, ink, dir);
-    stripe(c, start - 1, top + 34, count + 2, 1, '#dbcdf5', dir);
+    const top = 14 + Math.abs(start - originX) / 2;
+    stripe(c, start - 2, top - 2, count + 4, 47, ink, dir);
     for (let i = 0; i < count; i += 2) {
       const x = start + i,
         y = top + dir * (i >> 1);
-      const sx = 76 + Math.floor((x - 28) * 0.85);
-      c.drawImage(city, sx, 6, 2, 89, x, y, 2, 32);
-      r(x, y, 2, 32, '#6967ce21');
-      const shine = i % 46;
-      if (shine > 14 && shine < 38) {
-        const h = 38 - shine;
-        r(x, y + Math.max(0, h - 4), 2, Math.min(6, h), '#fff4ff26');
-        r(x, y + 4 + h, 2, 2, '#fff4ff21');
-      }
+      c.drawImage(city, 76 + Math.floor((x - 48) * 0.5), 6, 2, 89, x, y, 2, 43);
+      const shine = i % 60;
+      if (shine > 18 && shine < 48) r(x, y + 48 - shine, 2, 7, '#fff6d723');
     }
-    for (let i = 44; i < count - 8; i += 46) {
-      const y = top + dir * (i >> 1);
-      r(start + i, y - 1, 3, 34, '#403c66');
-      r(start + i + 2, y, 1, 32, '#8e82ad');
+    for (let i = 56; i < count - 5; i += 60) {
+      const y = top + (dir * i) / 2;
+      r(start + i, y - 1, 4, 46, '#192e42');
+      r(start + i + 1, y, 1, 44, '#4c6372');
     }
   }
 }
@@ -264,17 +242,6 @@ function held(action, age, standing) {
     r(x + 1, -34, 14, 1, '#f0bd58');
     r(x + 9, -31, 4, 1, cream);
   }
-  if (action === 'vending' && age > 2.5) {
-    r(13, -38, 7, 12, ink);
-    r(14, -37, 5, 10, '#4c918d');
-    r(14, -37, 5, 1, cream);
-    r(14, -36, 1, 8, '#88ded0');
-    r(14, -31, 5, 1, '#214259');
-    r(15, -34, 3, 3, gold);
-    r(16, -35, 1, 1, '#94d68b');
-    r(17, -33, 1, 1, cream);
-    r(14, -28, 5, 1, cream);
-  }
   if (action === 'water') {
     r(14, -35, 11, 11, ink);
     r(15, -34, 9, 9, '#57958b');
@@ -298,31 +265,13 @@ function held(action, age, standing) {
     }
   }
 }
-export const seats = [
-  [206, 111, 1],
-  [290, 153, 1],
-  [374, 195, 1],
-  [122, 153, 1],
-  [206, 195, 1],
-  [290, 237, 1],
-];
+export const seats = desks.map((at, i) => [...project(at), i < 3 ? 1 : -1]);
 const places = seats.slice();
-function social(u, v, dir) {
-  places.push([212 + u - v, 53 + (u + v) / 2, dir]);
-}
-for (const u of [62, 104, 144, 186, 222, 262]) social(u, 178, places.length % 2 ? -1 : 1);
-social(262, 76, -1);
-social(262, 124, 1);
-const capacity = places.length;
 export function seatAt(i) {
-  while (places.length <= i) {
-    const n = places.length - capacity;
-    social(40 + (n % 6) * 42, 232 + Math.floor(n / 6) * 60, n % 2 ? -1 : 1);
-  }
-  return places[i];
+  return (places[i] ??= [...project(chair(i)), i % 2 ? -1 : 1]);
 }
 export function extent(count) {
-  const extra = Math.max(0, Math.ceil((count - capacity) / 6)) * 60;
+  const extra = extension(count);
   return { left: -extra, width: W + extra, height: H + extra / 2 };
 }
 const depthOrder = [0, 3, 1, 4, 2, 5];
@@ -344,10 +293,11 @@ function paintLayers() {
       }
   });
   const city = layer(() => {});
-  return { sky, night, city };
+  const furnishings = layer(() => garden(c), H);
+  return { sky, night, city, furnishings };
 }
 export function studio(canvas, cast) {
-  const { sky, night, city } = (layers ??= paintLayers());
+  const { sky, night, city, furnishings } = (layers ??= paintLayers());
   const room = document.createElement('canvas');
   const out = canvas.getContext('2d');
   const view = city.getContext('2d');
@@ -373,6 +323,16 @@ export function studio(canvas, cast) {
   function walker(a, p, still) {
     const { x, y, dir, moving } = a.walk,
       step = moving === false || still ? 2 : Math.floor(p * 8) % 2;
+    if (a.action === 'nap') return sleeper(c, cast, a);
+    if (a.action === 'arcade' || a.action === 'coffee') {
+      const play = a.action === 'arcade';
+      const bob = play ? Math.round(Math.sin(a.actionAge * 9) * 2) : 0;
+      oval(x, y, 13, 4, '#43284266');
+      person(x, y + bob, dir, a, 2);
+      if (play) plays(c, a, bob);
+      else espresso(c, a);
+      return;
+    }
     const busy = a.action && a.action !== 'train',
       pose = (busy ? 3 : 0) + step;
     oval(Math.round(x), Math.round(y) - 2, 14, 4, '#32274877');
@@ -415,10 +375,11 @@ export function studio(canvas, cast) {
     c.save();
     c.translate(canvas.width - W, 0);
     windows(city);
-    if (actors.some(({ walk: w }) => w && Math.abs(w.x - 124) < 19 && Math.abs(w.y - 97) < 11)) {
-      stripe(c, 111, 63, 26, 34, '#403352', -1);
-      stripe(c, 114, 64, 20, 30, '#ffc586', -1);
-      glow(126, 91, 28, 19, '#ffbe7477');
+    c.drawImage(furnishings, 0, 0);
+    if (actors.some(({ walk: w }) => w && Math.abs(w.x - 240) < 19 && Math.abs(w.y - 127) < 11)) {
+      stripe(c, 217, 88, 34, 53, '#432842', -1);
+      stripe(c, 221, 89, 26, 49, '#ffbe74', -1);
+      glow(234, 117, 34, 25, '#ffc07990');
     }
     const cat = drawLife(c, t, opts, actors);
     const free = actors.filter((a) => a.walk || a.seat >= seats.length);
@@ -445,6 +406,19 @@ export function studio(canvas, cast) {
       station(i, actors, p, still);
     }
     while (next < free.length) drawNext();
+    for (const a of actors) {
+      if (a.check === undefined) continue;
+      const x = Math.round(a.walk?.x ?? seatAt(a.seat)[0]);
+      const feet = a.walk?.y ?? seatAt(a.seat)[1];
+      const lift = a.walk ? (a.action === 'nap' ? 45 : 70) : a.seat < seats.length ? 56 : 49;
+      const y = Math.round(feet - lift - (still ? 0 : a.check * 12));
+      c.globalAlpha = still ? 1 : Math.min(1, (1 - a.check) * 4);
+      oval(x, y, 9, 9, ink);
+      oval(x, y, 8, 8, '#75ffc2');
+      line(c, x - 4, y, x - 1, y + 3, 3, '#164453');
+      line(c, x - 1, y + 3, x + 5, y - 4, 3, '#164453');
+      c.globalAlpha = 1;
+    }
     c.restore();
     if (dusk) r(0, 0, canvas.width, canvas.height, `rgba(30,26,82,${dusk * 0.17})`);
   };

@@ -1,16 +1,16 @@
 :root {
   color-scheme: dark;
   accent-color: #ffc071;
-  background: #161324;
+  background: #0c1929;
   color: #f8deb4;
   font:
     15px ui-monospace,
     'Cascadia Mono',
     monospace;
-  --ink: #161324;
-  --raised: #231b34;
-  --hover: #33293e;
-  --muted: #bca2a7;
+  --ink: #0c1929;
+  --raised: #153048;
+  --hover: #204555;
+  --muted: #a4babc;
   --cream: #ffe0a6;
   --gold: #ffc071;
 }
@@ -268,11 +268,11 @@ main:fullscreen > :is(header, footer) {
 }
 main:fullscreen > header {
   top: 0;
-  background: linear-gradient(#161324e6, #16132400);
+  background: linear-gradient(#0c1929e6, #0c192900);
 }
 main:fullscreen > footer {
   bottom: 0;
-  background: linear-gradient(#16132400, #161324e6);
+  background: linear-gradient(#0c192900, #0c1929e6);
 }
 main:fullscreen #inspector {
   padding-block: 54px;

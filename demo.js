@@ -153,7 +153,12 @@ const cast = [
     step(141, 12, 'edit', 'Adding the moon phases'),
   ]),
 
-  // Nothing new for several minutes, so this one wanders now and then.
+  // Two quiet sessions show the break areas without inventing tool events.
+  lead(
+    'greenhouse',
+    [step(-220, 7, 'read', 'Reading the seed catalogue'), step(-211, 9, 'write', 'Saving the planting calendar')],
+    { quiet: true },
+  ),
   lead(
     'paper-lantern',
     [
