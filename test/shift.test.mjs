@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { digest, models } from '../shift.js';
+import { digest, models, savingsLedger, savingsTrend } from '../shift.js';
 import { waitLinks } from '../threads.js';
 import { showcase } from '../demo.js';
 
@@ -25,6 +25,25 @@ test('overlapping tails count equal-time results once and distinguish a later pa
   assert.equal(report.partial, false);
   report.gap();
   assert.equal(report.partial, true);
+});
+
+test('daily savings credit only what one server counted between looks, and compare sums', () => {
+  const day = 86400000, count = (since, k) => ({ since, saved: 10 * k, toolInput: 20 * k, charsSaved: 30 * k, chars: 70 * k, avoided: k, cost: 3 * k });
+  const first = savingsLedger();
+  first.observe(count(1, 5), now - day);
+  assert.deepEqual(first.days, {}, 'history from before the first look has no known day');
+  first.observe(count(1, 7), now - day);
+  // Another visit picks up from the stored mark; a restarted server starts over.
+  const next = savingsLedger(JSON.parse(JSON.stringify(first)));
+  next.observe({ ...count(1, 7), saved: 71, toolInput: 180 }, now);
+  next.observe(count(2, 99), now);
+  assert.equal(next.observe(count(2, 99), now), false);
+  const { total, days } = savingsTrend(next.days, now);
+  assert.equal(days.length, 14);
+  assert.deepEqual(days.at(-2), { date: '2026-12-23', tokens: 50, chars: 30, cost: 25 });
+  assert.deepEqual(days.at(-1), { date: '2026-12-24', tokens: 2.5, chars: undefined, cost: undefined });
+  assert.equal(total.tokens, 100 * 21 / 80);
+  assert.deepEqual(days[0], { date: '2026-12-11' });
 });
 
 test('measured throughput covers only current streams; wait arrows require explicit targets', () => {

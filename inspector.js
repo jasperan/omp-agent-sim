@@ -63,7 +63,7 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function createInspector(
   container,
-  { select, close, customize, follow, terminal, changes, scrapbook, focusProject, replayWorker },
+  { select, close, customize, follow, terminal, changes, scrapbook, replayWorker },
 ) {
   let view = { workers: [], memory: {}, connectedIds: [], selected: null, demo: false, online: false };
   let worker,
@@ -290,15 +290,13 @@ export function createInspector(
   search.placeholder = 'Name, project, role or model';
   search.title = 'Search the crew (/)';
   search.setAttribute('aria-label', 'Search the crew by name, project, role or model');
-  const focusText = h('span'),
-    focusNote = h('p', 'ah-focus', focusText, button('Show everyone', '', () => focusProject(null)));
   const legend = h('p', 'ah-muted ah-legend');
   const body = h(
     'div',
     'ah-body',
     legend,
     detail,
-    h('section', '', h('h3', '', crewLabel, crewSummary), search, focusNote, crew, crewEmpty),
+    h('section', '', h('h3', '', crewLabel, crewSummary), search, crew, crewEmpty),
   );
   const root = h('aside', 'ah-inspector ah-crew-file', h('header', '', title, closeButton), body);
   root.tabIndex = -1;
@@ -389,18 +387,10 @@ export function createInspector(
         h(
           'div',
           'ah-department',
-          h(
-            'div',
-            'ah-project',
-            h('h4', '', id),
-            button('Focus', '', () => focusProject(view.project === id ? null : id)),
-          ),
+          h('h4', '', id),
           h('div', 'ah-links'),
         ),
-      (node, { id, workers }) => {
-        const toggle = node.firstChild.lastChild;
-        toggle.setAttribute('aria-pressed', view.project === id);
-        toggle.setAttribute('aria-label', `Focus on ${id}`);
+      (node, { workers }) => {
         const children = new Map(workers.map((w) => [w.id, []]));
         for (const w of workers) children.get(w.parent)?.push(w);
         const ordered = [],
@@ -447,21 +437,17 @@ export function createInspector(
           ? `${waiting.size} need${waiting.size === 1 ? 's' : ''} you`
           : `${view.workers.filter((w) => !inactive.has(w.state)).length} active`,
     );
-    focusNote.hidden = !view.project;
-    if (view.project) setText(focusText, `Only ${view.project}`);
     search.hidden = !view.workers.length;
     crewEmpty.hidden = shown.length > 0;
     setText(
       crewEmpty,
       query && view.workers.length
         ? `Nobody matches “${query}”.`
-        : view.project
-          ? 'Nobody from this project is here.'
-          : view.demo
-            ? 'Between shifts.'
-            : view.online
-              ? 'No agents here right now.'
-              : 'Waiting for the watcher.',
+        : view.demo
+          ? 'Between shifts.'
+          : view.online
+            ? 'No agents here right now.'
+            : 'Waiting for the watcher.',
     );
   }
 

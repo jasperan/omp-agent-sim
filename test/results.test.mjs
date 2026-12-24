@@ -84,7 +84,7 @@ function stage(width = 900) {
   let now = 100, painted;
   const clouds = createClouds(() => now), labels = [];
   const ctx = { canvas: { width, height: 600 }, save() {}, restore() {}, measureText: text => ({ width: text.length * 7 }),
-    fillRect() { painted = this.fillStyle; }, fillText: (text, x, y) => labels.push({ text, x, y, fill: painted, half: text.length * 3.5 + 7 }) };
+    createLinearGradient: () => ({ addColorStop() {} }), fillRect() { painted = this.fillStyle; }, fillText: (text, x, y) => labels.push({ text, x, y, fill: painted, half: text.length * 3.5 + 7 }) };
   const draw = (actors = [{ id: 'lead', x: 200 }, { id: 'child', x: 600 }]) => {
     labels.length = 0;
     clouds.draw(ctx, actors, a => ({ x0: a.x - 12, x1: a.x + 12, y0: 240, feet: 300 }), x => x, y => y, 1);
@@ -115,6 +115,29 @@ test('only the recipient carries receipts, parallel ones stack and reduced motio
   pass(1550);
   draw();
   assert.deepEqual(labels, []);
+});
+
+test('a finished task floats each measured saving once, on its own color, and old news stays quiet', () => {
+  const { clouds, labels, draw, pass } = stage();
+  const child = (savings) => [{ id: 'child', savings }, { id: 'lead' }];
+  const shown = () => { draw(); return labels.map(l => l.text).reverse(); };
+  clouds.settle(child({ at: 1, tokens: 50, chars: 40, cost: 10 }), true);
+  assert.equal(clouds.active(), false);
+  const next = child({ at: 2, tokens: 66.67, chars: 0.04, cost: 0 });
+  clouds.settle(next);
+  clouds.settle(next);
+  assert.deepEqual(shown(), ['Tool tokens −66.7%', 'Tool output −<0.1%', 'Task cost 0%']);
+  assert.equal(new Set(labels.map(l => l.fill)).size, 3);
+  assert.equal(new Set(labels.map(l => l.y)).size, 3);
+  // Shorter receipts added later run out first.
+  clouds.add({ id: 'child', output: 7 });
+  pass(2000);
+  assert.equal(clouds.expired(), true);
+  assert.equal(shown().length, 3);
+  pass(3000);
+  assert.deepEqual(shown(), []);
+  clouds.settle(child({ at: 3, tokens: 20 }));
+  assert.deepEqual(shown(), ['Tool tokens −20%'], 'a measure nobody took is left out');
 });
 
 test('receipt units use unrounded boundaries and stay right of input and output', () => {

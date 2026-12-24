@@ -1,7 +1,9 @@
 import { createServer } from 'node:http';
-import { readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, extname } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { idFor, watchOffice } from './watcher.mjs';
 import { actionTag, createReports } from './activity-reports.mjs';
 import { runtimeSources } from './runtimes.mjs';
@@ -30,89 +32,20 @@ const eligible = id => !logs.scope || logs.scope.ids.has(id);
 const maxText = 4000,
   maxBody = 32_768;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+// Every script and stylesheet beside this file belongs to the page; the server's own end in .mjs.
+const files = readdirSync(new URL('.', import.meta.url)).filter((file) => /\.(js|css)$/.test(file) || file === 'favicon.svg').sort();
 const assets = new Map(
-  [
-    'index.html',
-    'favicon.svg',
-    'office.js',
-    'clouds.js',
-    'city.js',
-    'skyline.js',
-    'rooftop.js',
-    'scrapbook.js',
-    'tower-facade.js',
-    'tower-rooms.js',
-    'city-art.js',
-    'stories.js',
-    'signage.js',
-    'desks.js',
-    'crew-file.js',
-    'legacy-art.js',
-    'legacy-book.js',
-    'bonds.js',
-    'tower-model.js',
-    'whiteboard.js',
-    'bookmarks.js',
-    'icons.js',
-    'typeface.js',
-    'chrome.js',
-    'shift.js',
-    'layout.js',
-    'logbook.css',
-    'interior.js',
-    'lighting.js',
-    'gait.js',
-    'social.js',
-    'attention.js',
-    'controls.js',
-    'controls.css',
-    'legacy.js',
-    'legacy.css',
-    'building.js',
-    'building.css',
-    'infrastructure.js',
-    'work-log.js',
-    'outfits.js',
-    'workers.js',
-    'workbench.js',
-    'studio.js',
-    'camera.js',
-    'director.js',
-    'dispatch.js',
-    'profiles.js',
-    'threads.js',
-    'wardrobe.js',
-    'activity.js',
-    'bulletins.js',
-    'noticeboard.js',
-    'fixtures.js',
-    'projector.js',
-    'noticeboard.css',
-    'world.js',
-    'campus.js',
-    'navigation.js',
-    'breaks.js',
-    'lounge.js',
-    'demo.js',
-    'atmosphere.js',
-    'inspector.js',
-    'life.js',
-    'scenery.js',
-    'console.js',
-    'almanac.js',
-    'names.js',
-    'clothes.js',
-    'badges.js',
-    'server-room.js',
-    'chill.js',
-    'chill-room.js',
-    'rates.js',
-    'residence.js',
-    'office.css',
-    'inspector.css',
-  ].map((file) => ['/' + file, { type: types[extname(file)], data: readFileSync(new URL(file, import.meta.url)) }]),
+  files.map((file) => ['/' + file, { type: types[extname(file)], data: readFileSync(new URL(file, import.meta.url)) }]),
 );
-assets.set('/', assets.get('/index.html'));
+// The page names one release of its files, so a browser can keep them until they change.
+const print = createHash('sha256');
+for (const [path, { data }] of assets) print.update(path).update(data);
+const release = `v/${print.digest('hex').slice(0, 16)}/`;
+const page = readFileSync(new URL('index.html', import.meta.url), 'utf8')
+  .replace(/(href|src)="([\w-]+\.(?:js|css|svg))"/g, `$1="${release}$2"`)
+  .replace('</title>', `</title>${files.filter((file) => file.endsWith('.js')).map((file) => `<link rel="modulepreload" href="${release}${file}">`).join('')}`);
+const index = { type: types['.html'], data: Buffer.from(page) };
+assets.set('/', index).set('/index.html', index);
 
 const clients = new Set();
 let office = { available: false, workers: [] },
@@ -339,9 +272,17 @@ createServer((req, res) => {
     update(res);
     return;
   }
-  const asset = assets.get(path);
-  if (!asset) return res.writeHead(404).end();
-  res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' }).end(asset.data);
+  const versioned = path.startsWith('/' + release),
+    asset = assets.get(versioned ? path.slice(release.length) : path);
+  if (!asset || (versioned && asset === index)) return res.writeHead(404).end();
+  if (versioned) res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+  res.setHeader('Vary', 'Accept-Encoding');
+  let { data } = asset;
+  if (/\bgzip\b/.test(req.headers['accept-encoding'])) {
+    res.setHeader('Content-Encoding', 'gzip');
+    data = asset.zipped ??= gzipSync(data);
+  }
+  res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' }).end(data);
 }).listen(port, '127.0.0.1', () => {
   if (managed) process.stdout.end('ready');
   else {

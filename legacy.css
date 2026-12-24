@@ -6,45 +6,37 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #3a2740;
+  color: #f8deb4;
   overflow: visible;
   font-size: 14px;
   line-height: 1.5;
 }
-.scrapbook::backdrop {
-  background: #0b1020c7;
-}
-/* Warm paper between two oak boards, with the edges of the pages below. */
+/* Dark pages in the frame every panel shares; the photographs bring the light. */
 .sb-book {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #fff3d6;
-  border: 6px solid #8a4f42;
-  outline: 2px solid #201c37;
-  border-radius: 6px;
-  box-shadow: inset 0 -4px #e6cfa4, 0 14px 0 -6px #5f3439, 0 24px 60px #0008;
 }
 .sb-book > header {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 10px 8px 22px;
-  border-bottom: 2px dashed #d9b98a;
+  border-bottom: 1px solid var(--edge);
 }
 .scrapbook h2 {
   margin: 0;
   min-width: 0;
   font-size: 20px;
   line-height: 1.3;
-  color: #7a3348;
+  color: var(--cream);
   outline: 0;
   overflow-wrap: anywhere;
 }
 .scrapbook h3 {
   margin: 24px 0 10px;
   font-size: 15px;
-  color: #7a3348;
+  color: var(--gold);
 }
 .scrapbook section:first-child h3 {
   margin-top: 4px;
@@ -64,18 +56,18 @@
 .scrapbook small,
 .sb-hint,
 .scrapbook dt {
-  color: #6f5562;
+  color: var(--muted);
   font-size: 12px;
 }
 .scrapbook canvas {
   flex: none;
 }
 .scrapbook button:is(:hover, [aria-pressed='true']) {
-  background: #f3dcae;
-  color: #5c2538;
+  background: var(--hover);
+  color: var(--cream);
 }
 .scrapbook :focus-visible:not(h2) {
-  outline: 2px solid #a63d4f;
+  outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
 .sb-tabs {
@@ -85,8 +77,8 @@
   padding-inline: 12px;
 }
 .scrapbook .sb-tabs button[aria-pressed='true'] {
-  background: #2f8c86;
-  color: #fff;
+  background: #245259;
+  color: var(--mint);
 }
 .sb-close {
   font-size: 22px;
@@ -102,12 +94,12 @@
   overscroll-behavior: contain;
   padding: 18px 22px 24px;
   scrollbar-width: thin;
-  scrollbar-color: #c39a72 transparent;
+  scrollbar-color: var(--oak) transparent;
 }
 .scrapbook .sb-note {
   margin: 0;
   padding: 8px 22px 12px;
-  color: #6f5562;
+  color: var(--muted);
   font-size: 12px;
 }
 .sb-empty {
@@ -117,8 +109,8 @@
 .scrapbook .sb-party {
   padding: 8px 12px;
   margin: 0 0 14px;
-  background: #ffd2c0;
-  color: #7a2a34;
+  background: #6d3f35;
+  color: var(--cream);
   font-weight: 600;
 }
 
@@ -135,9 +127,10 @@
   justify-content: flex-start;
   min-width: 0;
   padding: 10px 10px 12px;
+  color: #3a2740;
   background: #fffdf6;
   border-radius: 1px;
-  box-shadow: 0 2px 0 #dcc096, 0 5px 12px #5f343933;
+  box-shadow: 0 2px 0 #dcc096, 0 5px 12px #0c091980;
   text-align: left;
   line-height: 1.4;
   transition: transform 0.15s;
@@ -145,6 +138,13 @@
 .sb-card > * {
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+.scrapbook .sb-card:is(:hover, [aria-pressed='true']) {
+  color: #3a2740;
+  background: #fff3d6;
+}
+.scrapbook .sb-card small {
+  color: #6f5562;
 }
 .sb-card strong {
   margin-top: 8px;
@@ -169,8 +169,9 @@
   flex: none;
   width: 216px;
   padding: 12px 12px 10px;
+  color: #3a2740;
   background: #fffdf6;
-  box-shadow: 0 2px 0 #dcc096, 0 5px 12px #5f343933;
+  box-shadow: 0 2px 0 #dcc096, 0 5px 12px #0c091980;
   transform: rotate(-1deg);
 }
 .sb-hero figcaption {
@@ -179,7 +180,7 @@
   font-weight: 600;
 }
 .sb-role {
-  color: #1d6d68;
+  color: var(--jade);
   font-weight: 600;
 }
 .sb-facts {
@@ -202,7 +203,7 @@
   justify-content: flex-start;
   gap: 10px;
   padding: 6px;
-  background: #f9e6bf;
+  background: var(--raised);
   text-align: left;
 }
 .sb-mate .sb-photo {
@@ -214,7 +215,7 @@
   line-height: 1.4;
 }
 .scrapbook .sb-friend {
-  color: #1d6d68;
+  color: var(--jade);
   font-weight: 600;
 }
 .sb-marks {
@@ -262,7 +263,7 @@
 }
 .sb-projects li {
   padding: 12px 14px;
-  background: #f9e6bf;
+  background: var(--raised);
 }
 .sb-projects li > strong {
   display: block;

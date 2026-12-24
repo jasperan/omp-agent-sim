@@ -6,13 +6,7 @@
   --ah-green: #8cdcb8;
   display: flex;
   flex-direction: column;
-  width: 100%;
-  height: 100%;
   min-height: 0;
-  background: var(--ink);
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-  color: #f8deb4;
   font:
     13px/1.5 ui-monospace,
     'Cascadia Mono',
@@ -517,9 +511,7 @@
 }
 .ah-inspector .ah-tools button,
 .ah-inspector .ah-report button,
-.ah-inspector .ah-more,
-.ah-project button,
-.ah-focus button {
+.ah-inspector .ah-more {
   flex: none;
   min-width: 0;
   padding: 4px 6px;
@@ -529,9 +521,7 @@
   font-size: 12px;
 }
 .ah-inspector :is(.ah-tools, .ah-report) button:not(:disabled):hover,
-.ah-inspector .ah-more:hover,
-.ah-project button:hover,
-.ah-focus button:hover {
+.ah-inspector .ah-more:hover {
   background: var(--hover);
 }
 .ah-inspector :is(.ah-tools, .ah-report) button:disabled {
@@ -756,29 +746,8 @@
   color: var(--ah-muted);
   opacity: 1;
 }
-.ah-project,
-.ah-inspector .ah-focus {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 12px;
-}
-.ah-inspector .ah-project h4 {
-  margin: 0;
-}
-.ah-project button {
-  min-height: 28px;
-}
-.ah-project button[aria-pressed='true'] {
-  background: #245259;
-  color: #a6ffdc;
-}
-.ah-inspector .ah-focus {
-  padding: 6px 6px 6px 10px;
-  border-radius: 4px;
-  background: #234850;
-  color: #a6ffdc;
+.ah-inspector .ah-department h4 {
+  margin: 12px 0 0;
 }
 .ah-link .ah-mark {
   align-self: center;
@@ -801,10 +770,6 @@
   max-height: min(640px, calc(100dvh - 48px));
   padding: 0;
   overflow: hidden;
-  border: 3px solid var(--oak-light);
-  border-radius: 6px;
-  background: var(--ink);
-  color: #f8deb4;
   font:
     13px/1.5 ui-monospace,
     'Cascadia Mono',
@@ -814,9 +779,6 @@
 .ah-triage[open] {
   display: flex;
   flex-direction: column;
-}
-.ah-triage::backdrop {
-  background: #120f22b3;
 }
 .ah-triage :is(h2, h3, p, ol, fieldset) {
   margin: 0;
@@ -973,8 +935,6 @@
   .ah-inspector :is(.ah-close, .ah-send),
   .ah-inspector :is(.ah-tools, .ah-report) button,
   .ah-inspector :is(.ah-more, .ah-search),
-  .ah-project button,
-  .ah-focus button,
   .ah-triage button {
     min-width: 44px;
     min-height: 44px;

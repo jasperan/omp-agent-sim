@@ -9,9 +9,11 @@
 	bind 127.0.0.1
 	header {
 		Referrer-Policy no-referrer
-		Cache-Control no-store
 		X-Robots-Tag "noindex, nofollow"
 	}
+	# Released page files never change under one address, so browsers may keep them.
+	@fresh not path /open/{$OFFICE_KEY}/v/*
+	header @fresh Cache-Control no-store
 
 	@missing expression `!{env.OFFICE_KEY}.matches('^[a-f0-9]{48}$')`
 	@entry path /open/{$OFFICE_KEY}

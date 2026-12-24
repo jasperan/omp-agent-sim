@@ -1,6 +1,6 @@
-// The office as a building: which floors it has, who is on them, and what the
-// records say happened there. People move by elevator, a few seconds behind the
-// work that sent them. Nothing here draws.
+// The office as a building: one studio for every project, the shared rooms around
+// it, who is on each floor, and what the records say happened there. People move by
+// elevator, a few seconds behind the work that sent them. Nothing here draws.
 import { openWork, results, rests } from './work-log.js';
 
 export const rooms = [
@@ -15,6 +15,15 @@ export const rooms = [
 ];
 export const roomInfo = new Map(rooms.map((room) => [room.id, room]));
 const podium = [['archive'], ['exchange', 'operations'], ['git', 'dock'], ['library', 'ci']];
+const storey = (id, level, side, extra) => ({
+  id, level, side, type: 'room', name: roomInfo.get(id)?.name, number: level + (side < 0 ? 'A' : side > 0 ? 'B' : ''), ...extra,
+});
+export const floors = [
+  ...podium.flatMap((ids, i) => ids.map((id, j) => storey(id, i + 1, ids.length > 1 ? j * 2 - 1 : 0))),
+  storey('studio', podium.length + 1, 0, { type: 'studio', name: 'Studio & chill annex' }),
+  storey('roof', podium.length + 2, 0, { number: 'R' }),
+].sort((a, b) => b.level - a.level || a.side - b.side);
+const byId = new Map(floors.map((f) => [f.id, f]));
 const byKind = new Map(rooms.flatMap(({ id, kinds }) => kinds.map((kind) => [kind, id])));
 const study = new Set(['read', 'search', 'research']);
 
@@ -34,7 +43,7 @@ export function describe(kind, result) {
 }
 
 // Scouts read and search in the library, reviewers at the review desk. Everyone
-// off shift is in the chill annex beside the main studio.
+// else is in the main studio, or off shift in the chill annex beside it.
 export function roomFor(worker, kind) {
   if (study.has(kind)) {
     if (worker.role === 'reviewer') return 'git';
@@ -43,7 +52,6 @@ export function roomFor(worker, kind) {
   return byKind.get(kind);
 }
 const dwell = 15_000; // How long someone stays after a result.
-export const floorOf = (project) => `project:${project}`;
 export function whereabouts(w, now) {
   if (rests(w)) return 'studio';
   let at = -Infinity, room;
@@ -53,52 +61,20 @@ export function whereabouts(w, now) {
   }
   if (room) return room;
   const last = results(w).findLast((r) => roomFor(w, r.kind));
-  return last && now - last.at < dwell ? roomFor(w, last.kind) : floorOf(w.project);
-}
-
-// Projects keep the floor they were first given. New ones are built on top.
-const mostDark = 8;
-export function createFloors() {
-  let order = [], hidden = 0;
-  return {
-    get hidden() {
-      return hidden;
-    },
-    plan(workers, memory, reset) {
-      if (reset) order = [];
-      const staffed = new Set(workers.filter((w) => !w.absent).map((w) => w.project)),
-        dark = new Set([...workers.map((w) => w.project), ...Object.keys(memory ?? {})].filter((p) => !staffed.has(p)));
-      const rank = (p) => memory?.[p]?.completed ?? 0,
-        kept = new Set([...dark].filter((p) => order.includes(p)).slice(0, mostDark));
-      for (const p of [...dark].sort((a, b) => rank(b) - rank(a) || a.localeCompare(b))) if (kept.size < mostDark) kept.add(p);
-      hidden = dark.size - kept.size;
-      order = order.filter((p) => staffed.has(p) || kept.has(p));
-      const known = new Set(order);
-      order.push(...[...staffed, ...kept].filter((p) => !known.has(p)).sort((a, b) => a.localeCompare(b)));
-
-      const floors = [];
-      const add = (id, level, side, extra) => floors.push({ id, level, side, number: level + (side < 0 ? 'A' : side > 0 ? 'B' : ''), ...extra });
-      podium.forEach((ids, i) => ids.forEach((id, j) => add(id, i + 1, ids.length > 1 ? j * 2 - 1 : 0, { type: 'room', name: roomInfo.get(id).name })));
-      const base = podium.length + 1;
-      order.forEach((project, i) => add(floorOf(project), base + (i >> 1), i % 2 ? 1 : -1, { type: 'project', name: project, project }));
-      const top = base + Math.ceil(order.length / 2);
-      add('studio', top, 0, { type: 'studio', name: 'Studio & chill annex' });
-      add('roof', top + 1, 0, { type: 'room', name: roomInfo.get('roof').name, number: 'R' });
-      return floors.sort((a, b) => b.level - a.level || a.side - b.side);
-    },
-  };
+  return last && now - last.at < dwell ? roomFor(w, last.kind) : 'studio';
 }
 
 // One car, one trip at a time. All times are in scene seconds.
 const perLevel = 0.42, leave = 2.2, doors = 0.8, patience = 9;
 export function createTower() {
-  const people = new Map(), planner = createFloors();
-  let floors = [], byId = new Map(), facts = new Map(), mode, clock = -Infinity, seen = 0, workers = [], still = false;
+  const people = new Map();
+  let facts = new Map(), mode, clock = -Infinity, seen = 0, workers = [], still = false;
   let trips = [], level = 1, freeAt = -Infinity;
 
+  // The studio's desks and its annex are counted apart.
   function slotIn(floor, person) {
     const used = new Set();
-    for (const q of people.values()) if (q !== person && (q.trip?.to ?? q.floor) === floor) used.add(q.slot);
+    for (const q of people.values()) if (q !== person && q.off === person.off && (q.trip?.to ?? q.floor) === floor) used.add(q.slot);
     for (let i = 0; ; i++) if (!used.has(i)) return i;
   }
   function settle(person, floor, arrived) {
@@ -107,9 +83,14 @@ export function createTower() {
     person.trip = null;
     person.arrived = arrived;
   }
+  function admit(w, now) {
+    const person = { id: w.id, off: rests(w), floor: undefined, trip: null, slot: 0, arrived: undefined };
+    people.set(w.id, person);
+    settle(person, whereabouts(w, now));
+  }
   function send(person, to, scene) {
-    const a = byId.get(person.floor)?.level, b = byId.get(to).level;
-    if (a === undefined || still) return settle(person, to);
+    if (still) return settle(person, to);
+    const a = byId.get(person.floor).level, b = byId.get(to).level;
     // Rooms on one level share a landing, and a long queue means the stairs.
     if (a === b || freeAt - scene > patience) return settle(person, to, scene);
     const start = Math.max(scene, freeAt), called = start + Math.abs(level - a) * perLevel,
@@ -133,9 +114,13 @@ export function createTower() {
         person.arrived = person.trip.land + doors / 2;
         person.trip = null;
       }
+      const off = rests(w);
+      if (person.off !== off) {
+        person.off = off;
+        if ((person.trip?.to ?? person.floor) === 'studio') person.slot = slotIn('studio', person);
+      }
       const wanted = whereabouts(w, now);
-      if (!byId.has(person.floor)) settle(person, wanted);
-      else if (!person.trip && wanted !== person.floor) send(person, wanted, scene);
+      if (!person.trip && wanted !== person.floor) send(person, wanted, scene);
     }
     trips = trips.filter((t) => scene < t.end);
     if (!trips.length) freeAt = Math.min(freeAt, scene);
@@ -145,12 +130,8 @@ export function createTower() {
     trips = [];
     freeAt = -Infinity;
     people.clear();
-    for (const w of workers) {
-      const person = { id: w.id, floor: undefined, trip: null, slot: 0, arrived: undefined };
-      people.set(w.id, person);
-      settle(person, whereabouts(w, seen));
-    }
-    level = byId.get('studio')?.level ?? 1;
+    for (const w of workers) admit(w, seen);
+    level = byId.get('studio').level;
   }
   function gather(now) {
     facts = new Map(floors.map(({ id }) => [id, { open: [], log: [] }]));
@@ -174,13 +155,10 @@ export function createTower() {
     update(view) {
       const next = `${!!view.demo}|${!!view.replay}|${!!view.online}`,
         // A replay can be wound to another time between two snapshots.
-        fresh = next !== mode || view.now < seen - 2000 || view.now > seen + 20_000,
-        moved = next !== mode;
+        fresh = next !== mode || view.now < seen - 2000 || view.now > seen + 20_000;
       mode = next;
       still = !!view.still;
       workers = view.workers ?? [];
-      floors = planner.plan(workers, view.memory, moved);
-      byId = new Map(floors.map((f) => [f.id, f]));
       const present = new Set(workers.map((w) => w.id));
       for (const [id, person] of people) {
         if (present.has(id)) continue;
@@ -191,27 +169,17 @@ export function createTower() {
         people.delete(id);
       }
       seen = view.now;
-      for (const w of workers) {
-        if (people.has(w.id)) continue;
-        const person = { id: w.id, floor: undefined, trip: null, slot: 0, arrived: undefined };
-        people.set(w.id, person);
-        settle(person, whereabouts(w, view.now));
-      }
+      for (const w of workers) if (!people.has(w.id)) admit(w, view.now);
       // Paused motion and a different source both start from a settled house.
       if (fresh || still) reset();
       gather(view.now);
     },
     step,
     settle: reset,
-    get floors() {
-      return floors;
-    },
-    get hidden() {
-      return planner.hidden;
-    },
     floor: (id) => byId.get(id),
     facts: (id) => facts.get(id),
-    // Who is on a floor now: { id, slot, phase, k }, where phase is in, at or out.
+    // Who is on a floor now: { id, slot, off, phase, k }, where phase is in, at or out
+    // and off is for those resting in the annex, whose slots are numbered separately.
     on(id, scene) {
       const list = [];
       for (const person of people.values()) {
@@ -219,9 +187,9 @@ export function createTower() {
         if (person.floor !== id) continue;
         if (!trip || scene < trip.start) {
           const since = person.arrived === undefined ? Infinity : scene - person.arrived;
-          list.push({ id: person.id, slot: trip?.slot ?? person.slot, phase: since < leave ? 'in' : 'at', k: Math.max(0, since / leave) });
+          list.push({ id: person.id, slot: trip?.slot ?? person.slot, off: person.off, phase: since < leave ? 'in' : 'at', k: Math.max(0, since / leave) });
         } else if (scene < trip.ride)
-          list.push({ id: person.id, slot: trip.slot, phase: 'out', k: Math.min(1, (scene - trip.pick + leave) / leave) });
+          list.push({ id: person.id, slot: trip.slot, off: person.off, phase: 'out', k: Math.min(1, (scene - trip.pick + leave) / leave) });
       }
       return list.sort((a, b) => a.slot - b.slot);
     },

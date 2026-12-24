@@ -112,6 +112,40 @@ test('only delivered summaries save characters and input cost, including legacy 
   assert.doesNotMatch(JSON.stringify(counter), /private|local:/);
 });
 
+test('a finished task reports its own savings as shares, measured from the end of the task before it', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'office-task-'));
+  const file = join(root, 'grove', 'lead.jsonl');
+  mkdirSync(dirname(file));
+  let snapshot, next;
+  const line = row => JSON.stringify({ timestamp: new Date().toISOString(), ...row }) + '\n';
+  // One tool result per task: `original` characters shaped down to a summary of 50.
+  const summary = 'x'.repeat(19) + '\nFull output: local://1.log'.padEnd(31);
+  const task = (id, saved, reduction, original) => [
+    { type: 'message', message: { ...calls('read'), usage: { input: 10, output: 4, cost: { total: 0.03, input: 0.01 } } } },
+    { type: 'custom', customType: 'after-hours:vector-reduction',
+      data: { session: 'lead', reduction, saved, callId: id, originalChars: original, savedTokens: 10 } },
+    { type: 'message', message: { role: 'toolResult', toolName: 'read', toolCallId: id, content: summary } },
+  ].map(line).join('');
+  const stop = line({ type: 'message', message: turn[2] });
+  writeFileSync(file, line({ type: 'session', id: 'lead' }));
+  const watcher = watchOffice(root, json => { snapshot = JSON.parse(json); next?.(); }, () => [identity(root, file).id]);
+  t.after(() => { watcher.stop(); rmSync(root, { recursive: true, force: true }); });
+  const append = async text => {
+    const changed = new Promise(resolve => { next = resolve; });
+    appendFileSync(file, text);
+    await changed;
+    return snapshot.workers[0].savings;
+  };
+  assert.equal(await append(task('a', 10, 50, 100)), undefined, 'not before the task is done');
+  const { at, ...first } = await append(stop);
+  assert.deepEqual(first, { tokens: 50, chars: 50, cost: 25 });
+  assert.equal(await append(task('b', 100, 80, 200)), undefined);
+  const second = await append(stop);
+  assert.ok(second.at >= at);
+  // 90 of 105 tokens and 150 of 200 characters, without the first task's 10 of 20 and 50 of 100.
+  assert.deepEqual([second.tokens, second.chars, second.cost], [85.71, 75, 25]);
+});
+
 function office(t) {
   const start = Date.now(),
     root = mkdtempSync(join(tmpdir(), 'after-hours-')),

@@ -1,13 +1,8 @@
-// Optional browser gate: node integration/visual.mjs [--accept]. A private
-// Chrome profile, empty log directory and disabled control keep it off real work.
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+// Browser gate: npm run test:visual [-- --accept].
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
-import { once } from 'node:events';
 import assert from 'node:assert/strict';
+import { openOffice, pause } from './browser.mjs';
 
 const baseline = new URL('./visual.json', import.meta.url);
 const accept = process.argv.includes('--accept');
@@ -25,54 +20,7 @@ const scenes = {
   incident: 'light=day&scene=incident',
   portrait: 'light=dusk&season=spring',
 };
-const temp = mkdtempSync(join(tmpdir(), 'after-hours-scenes-'));
 if (output) mkdirSync(output, { recursive: true });
-const probe = createServer().listen(0, '127.0.0.1');
-await once(probe, 'listening');
-const { port } = probe.address();
-probe.close();
-const env = { ...process.env, OMP_AGENT_SIM_PORT: port, OMP_SESSIONS_DIR: join(temp, 'empty'),
-  AFTER_HOURS_CONTROL: '0', AFTER_HOURS_RUNTIMES: '', AFTER_HOURS_DATA: join(temp, 'data') };
-mkdirSync(env.OMP_SESSIONS_DIR);
-const app = spawn(process.execPath, [new URL('../server.mjs', import.meta.url).pathname], { env, stdio: ['ignore', 'pipe', 'inherit'] });
-const chrome = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--disable-gpu', '--no-first-run',
-  '--no-default-browser-check', `--user-data-dir=${temp}/chrome`, '--remote-debugging-pipe', 'about:blank'],
-  { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-const jobs = new Map(), errors = [];
-let data = '', seq = 0, sessionId;
-let stopped;
-function stop(error) {
-  stopped = error;
-  for (const job of jobs.values()) job.reject(error);
-  jobs.clear();
-}
-chrome.once('error', stop);
-chrome.once('exit', (code, signal) => stop(new Error(`Chrome exited: ${signal ?? code}`)));
-chrome.stdio[3].on('error', stop);
-function call(method, params = {}) {
-  if (stopped) return Promise.reject(stopped);
-  return new Promise((resolve, reject) => {
-    jobs.set(++seq, { resolve, reject });
-    chrome.stdio[3].write(JSON.stringify({ method, params, sessionId, id: seq }) + '\0');
-  });
-}
-chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
-  const messages = (data + chunk).split('\0');
-  data = messages.pop();
-  for (const msg of messages) {
-    const { id, error, result, method, params } = JSON.parse(msg);
-    if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description);
-    if (!jobs.has(id)) continue;
-    if (error) jobs.get(id).reject(new Error(error.message));
-    else jobs.get(id).resolve(result);
-    jobs.delete(id);
-  }
-});
-async function evaluate(expression) {
-  const { result, exceptionDetails } = await call('Runtime.evaluate', { expression, returnByValue: true });
-  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description);
-  return result.value;
-}
 // Block means are insensitive to font antialiasing but detect missing sprites,
 // an opaque skyline, a lost lighting pass or a shifted camera.
 function sample() {
@@ -92,38 +40,26 @@ function sample() {
   }
   return values;
 }
-const deadline = setTimeout(() => { chrome.kill(); app.kill(); }, 20000);
+const office = await openOffice();
 try {
-  await Promise.race([once(app.stdout, 'data'), once(app, 'exit').then(() => { throw new Error('Server failed'); })]);
-  const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
-  ({ sessionId } = await call('Target.attachToTarget', { targetId, flatten: true }));
-  await call('Runtime.enable');
-  await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await office.size(1440, 900);
   for (const [name, params] of Object.entries(scenes)) {
-    const url = new URL(`http://127.0.0.1:${port}/?demo&motion=off&${params}`);
-    if (!url.searchParams.has('at')) url.searchParams.set('at', '0');
-    if (!url.searchParams.has('season')) url.searchParams.set('season', 'autumn');
-    if (!url.searchParams.has('weather')) url.searchParams.set('weather', 'clear');
-    await call('Page.navigate', { url: url.href });
+    const query = new URLSearchParams({ motion: 'off', at: 0, season: 'autumn', weather: 'clear', ...Object.fromEntries(new URLSearchParams(params)) });
+    await office.visit(query);
     let actual;
-    for (let n = 0; n < 30 && !actual && !errors.length; n++) {
-      await new Promise(resolve => setTimeout(resolve, 100));
-      actual = await evaluate(`(${sample})()`);
+    for (let n = 0; n < 60 && !actual && !office.errors.length; n++) {
+      await pause(100);
+      actual = await office.evaluate(`(${sample})()`);
     }
     if (name === 'portrait') {
-      const { root } = await call('DOM.getDocument');
-      const { nodeId } = await call('DOM.querySelector', { nodeId: root.nodeId, selector: '#room' });
-      await call('DOM.focus', { nodeId });
-      for (const key of ['ArrowRight', '+', '+']) {
-        for (const type of ['keyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key });
-      }
-      await new Promise(resolve => setTimeout(resolve, 300));
-      actual = await evaluate(`(${sample})()`);
+      await office.press('ArrowRight', '+', '+');
+      await pause(300);
+      actual = await office.evaluate(`(${sample})()`);
     }
-    assert.deepEqual(errors, []);
+    assert.deepEqual(office.errors, []);
     assert.ok(actual && Math.max(...actual) - Math.min(...actual) > 80, `${name}: missing or blank office`);
     if (output) {
-      const shot = await call('Page.captureScreenshot');
+      const shot = await office.call('Page.captureScreenshot');
       writeFileSync(join(output, name + '.png'), Buffer.from(shot.data, 'base64'));
     }
     if (accept) expected[name] = Buffer.from(actual).toString('base64');
@@ -135,14 +71,5 @@ try {
   }
   if (accept) writeFileSync(baseline, JSON.stringify(expected, null, 2) + '\n');
 } finally {
-  clearTimeout(deadline);
-  app.kill();
-  if (!stopped && chrome.pid) {
-    const exited = once(chrome, 'exit');
-    chrome.stdio[3].end(JSON.stringify({ method: 'Browser.close', id: ++seq }) + '\0');
-    const kill = setTimeout(() => chrome.kill(), 2000);
-    await exited;
-    clearTimeout(kill);
-  }
-  await rm(temp, { recursive: true, force: true, maxRetries: 5 });
+  await office.close();
 }

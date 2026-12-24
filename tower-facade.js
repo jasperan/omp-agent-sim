@@ -4,35 +4,32 @@ import { box, disc, line } from './workbench.js';
 import { colors } from './workers.js';
 import { hash } from './profiles.js';
 import { palette } from './infrastructure.js';
+import { blend, clamp, palette as outdoors } from './city-art.js';
+import { moonPhase } from './stories.js';
+import { floors } from './tower-model.js';
 
 const { ink, paper, oak, honey, mint, jade, coral, steel, metal } = palette;
 const { round, floor, sin, min, max } = Math;
 export const width = 640, height = 360;
 const middle = 320, shaft = 13;
-const tall = { roof: 58, studio: 38, project: 35, podium: 35, ground: 14 }, sign = 9;
-const heightOf = (f) => (f.id === 'roof' ? tall.roof : f.type === 'studio' ? tall.studio : f.type === 'project' ? tall.project : tall.podium);
-const half = (f) => (f.id === 'roof' || f.type !== 'room' ? 160 : 206);
+const tall = { roof: 58, studio: 142, podium: 35, ground: 14 }, sign = 9;
+const loft = 66; // The studio has two levels, drawn at twice the size of the rooms below.
+const heightOf = (f) => tall[f.id] ?? tall.podium;
+const half = (f) => (f.id === 'roof' || f.type !== 'room' ? 250 : 206);
 
-// Rows of the building, top first, in facade pixels from the top of the roof.
-export function layout(floors) {
-  const rows = new Map();
-  let y = 6;
-  for (const f of floors) if (!rows.has(f.level)) {
-    rows.set(f.level, y);
-    y += heightOf(f);
-  }
-  const rects = floors.map((f) => {
-    const w = half(f), h = heightOf(f), top = rows.get(f.level);
-    return { floor: f, x: f.side > 0 ? middle + shaft : middle - w, y: top, w: f.side ? w - shaft : 2 * w, h };
-  });
-  return { rects, rows, total: y + tall.ground };
-}
+// Rows of the building, top first, standing on the street at the foot of the view.
+const streetY = height - tall.ground, rows = new Map();
+let top = streetY;
+for (const f of floors.toReversed()) if (!rows.has(f.level)) rows.set(f.level, (top -= heightOf(f)));
+const rects = floors.map((f) => {
+  const w = half(f);
+  return { floor: f, x: f.side > 0 ? middle + shaft : middle - w, y: rows.get(f.level), w: f.side ? w - shaft : 2 * w, h: heightOf(f) };
+});
 
 const themes = {
   library: ['#8a4f46', '#5b343a'], ci: ['#3c7a7b', '#28505c'], git: ['#75557d', '#4a3557'], dock: ['#3b6f91', '#26486a'],
   exchange: ['#466596', '#2b3f69'], operations: ['#5b5491', '#393560'], archive: ['#a5624f', '#6d3f45'], studio: ['#d29a70', '#28636a'],
 };
-const walls = [['#a86a5c', '#6d4350'], ['#4d8780', '#2d5663'], ['#8b6fa0', '#54436f'], ['#b98652', '#74504a'], ['#5c86a8', '#38557a']];
 
 // A dozen pixels of somebody: their fur, their jacket and which way they face.
 function folk(g, x, y, a, t, dir) {
@@ -58,8 +55,16 @@ function folk(g, x, y, a, t, dir) {
     box(g, x - 1, top - 4, 2, 2, honey);
   }
 }
-// Just the figure drawn above, for the pointer.
-const body = (x, y, worker, floor) => ({ x: x - 5, y: y - 16, w: 10, h: 16, worker, floor, plate: { x, y: y - 22 } });
+// Just the figure drawn above, `k` times its size, for the pointer.
+const body = (x, y, worker, floor, k = 1) =>
+  ({ x: x - 5 * k, y: y - 16 * k, w: 10 * k, h: 16 * k, worker, floor, plate: { x, y: y - 22 * k } });
+function twice(g, x, y, paint) {
+  g.save();
+  g.translate(x, y);
+  g.scale(2, 2);
+  paint();
+  g.restore();
+}
 function desk(g, x, y, lit, t) {
   box(g, x - 9, y - 7, 19, 3, ink);
   box(g, x - 8, y - 7, 17, 2, oak);
@@ -73,13 +78,8 @@ function pot(g, x, y) {
   box(g, x - 2, y - 4, 5, 4, coral);
   for (const [dx, h] of [[-3, 8], [0, 11], [3, 9]]) line(g, x, y - 4, x + dx, y - h, 2, '#4fb386');
 }
-function cup(g, x, y, color) {
-  box(g, x - 2, y - 6, 5, 3, color);
-  box(g, x, y - 3, 1, 2, color);
-  box(g, x - 1, y - 1, 3, 1, color);
-}
 
-// Each floor keeps its furniture in the dark, so an idle project is still itself.
+// Each floor keeps its furniture in the dark.
 const scenes = {
   library(g, x, y, w, b, s) {
     for (let k = 0; k < 4; k++) {
@@ -199,41 +199,57 @@ const scenes = {
     for (let i = 0; i < 3; i++) box(g, x + w - 58, b - 13 - i * 2, 20, 1, i % 2 ? '#a9623f' : '#d9a06b');
     pot(g, x + w - 12, b);
   },
-  // Desks in the west wing, the chill annex for everyone off shift in the east.
+  // Every project's desks in the west wing, the chill annex for everyone off shift in the east.
   studio(g, x, y, w, b, s) {
-    for (let i = 0; i < 6; i++) desk(g, x + 13 + i * 23, b, s.desks[i], s.t + i);
-    for (let i = 0; i < 14; i++) box(g, x + 6 + i * 10, y + 2 + (i % 3), 2, 2, [honey, mint, coral][i % 3]);
-    const X = middle + shaft;
-    box(g, X, y, 160, b - y, '#4a6f86');
-    box(g, X, b - 5, 160, 5, '#8a4a5c');
-    for (const [d, color] of [[14, '#c55067'], [78, '#2f9c84']]) {
-      box(g, X + d, b - 13, 46, 9, color);
-      box(g, X + d - 3, b - 9, 52, 8, color);
-      box(g, X + d - 3, b - 9, 52, 1, paper + '88');
+    const wing = w / 2 - shaft, X = middle + shaft, up = b - loft;
+    box(g, X, y, wing, b - y, '#4a6f86');
+    for (const [left, floorColor] of [[x, '#28636a'], [X, '#8a4a5c']]) for (const level of [up, b]) {
+      // Tall windows with the same sky as outside.
+      for (let i = 0; i < 4; i++) {
+        const u = left + 10 + i * 57;
+        box(g, u, level - 60, 46, 27, ink);
+        box(g, u + 1, level - 59, 44, 25, s.sky.sky);
+        box(g, u + 1, level - 46, 44, 12, s.sky.horizon);
+        for (let j = 0; j < 6; j++) {
+          const h = 5 + (hash(`pane ${u} ${level} ${j}`) % 12);
+          box(g, u + 1 + j * 8, level - 34 - h, j < 5 ? 7 : 4, h, s.sky.mid);
+        }
+        box(g, u + 22, level - 60, 2, 27, ink);
+        box(g, u - 1, level - 33, 48, 2, oak);
+      }
+      box(g, left, level - 6, wing, 6, floorColor);
+      for (let i = 0; i < 22; i++) box(g, left + 5 + i * 11, level - 63 + (i % 3), 2, 2, [honey, mint, coral][i % 3]);
     }
-    box(g, X + 68, b - 22, 1, 22, ink);
-    box(g, X + 64, b - 25, 9, 5, honey);
-    box(g, X + 28, y + 4, 20, 10, ink);
-    box(g, X + 29, y + 5, 18, 8, '#8b6fa0');
-    disc(g, X + 41, y + 8, 2, 2, honey);
-    pot(g, x + w - 8, b);
+    for (let i = 0; i < 12; i++) twice(g, x + 20 + (i % 6) * 37, i < 6 ? b : up, () => desk(g, 0, 0, s.desks[i], s.t + i));
+    // Sofas and a reading lamp downstairs; futons, books and the arcade in the loft.
+    const sofa = (u, color) => twice(g, X + u, b, () => {
+      box(g, 3, -13, 46, 9, color);
+      box(g, 0, -9, 52, 8, color);
+      box(g, 0, -9, 52, 1, paper + '88');
+    });
+    sofa(4, '#c55067');
+    sofa(124, '#2f9c84');
+    box(g, X + 115, b - 44, 2, 44, ink);
+    box(g, X + 107, b - 50, 18, 10, honey);
+    for (const [i, color] of [coral, jade, '#8b6fa0'].entries()) {
+      box(g, X + 6 + i * 50, up - 9, 44, 7, color);
+      box(g, X + 6 + i * 50, up - 12, 12, 5, paper);
+    }
+    box(g, X + 160, up - 32, 38, 32, '#4a2a33');
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 8; i++)
+      box(g, X + 163 + i * 4, up - 29 + j * 10, 3, 8, [coral, honey, jade, '#567fb8', paper][(i + j * 2) % 5]);
+    box(g, X + 206, up - 34, 22, 34, ink);
+    box(g, X + 207, up - 33, 20, 32, '#93465c');
+    box(g, X + 210, up - 29, 14, 11, s.lit ? '#1b5a60' : '#262845');
+    box(g, X + 212, up - 14, 10, 2, honey);
+    // The loft floor and its rail stop at the elevator.
+    for (const left of [x, X]) {
+      box(g, left, up, wing, 5, oak);
+      box(g, left, up, wing, 1, honey);
+      box(g, left, up + 5, wing, 1, ink);
+    }
   },
 };
-function projectScene(g, x, y, w, b, s) {
-  const n = s.seed, art = x + 33 + (n % 2) * 36;
-  box(g, art, y + 4, 18, 12, ink);
-  box(g, art + 1, y + 5, 16, 10, ['#e8a45c', '#7fb8c9', '#d9738a', '#8fc48a'][n % 4]);
-  box(g, art + 3 + (n % 7), y + 8, 6, 4, paper);
-  box(g, x + 8 + (n % 3) * 4, y + 3, 10, 4, [coral, mint, honey][(n >> 4) % 3]);
-  box(g, x + w - 44, y + 12, 38, 2, oak);
-  for (let i = 0; i < min(5, s.trophies); i++) cup(g, x + w - 38 + i * 7, y + 12, honey);
-  if (n % 3) pot(g, x + w - 9, b);
-  else {
-    box(g, x + w - 15, b - 15, 11, 15, '#5d3437');
-    for (let i = 0; i < 6; i++) box(g, x + w - 13 + (i % 3) * 3, b - 13 + (i > 2 ? 7 : 0), 2, 5, [coral, honey, mint][i % 3]);
-  }
-  for (let i = 0; i < 3; i++) desk(g, x + 24 + i * 36, b, i < s.active, s.t + i);
-}
 
 function rooftop(g, x, b, s) {
   box(g, x, b - 5, 320, 5, '#8b5a68');
@@ -280,65 +296,85 @@ function rooftop(g, x, b, s) {
   line(g, D + 4, b - 22, D + 15, b - 48, 3, '#e0a267');
 }
 
-let backdrop;
-function city(g, scroll) {
-  if (!backdrop) {
-    backdrop = document.createElement('canvas');
+// The town under the office's own light: the same colors, sun, moon and share of lit
+// windows as behind the rooftop. Repainted only when the light has visibly moved.
+let backdrop, dressed, sky;
+function city(g, light, now) {
+  const day = round(clamp(light.day) * 12) / 12, night = round(clamp(light.night) * 12) / 12;
+  const key = [day, night, light.east, round(light.sun * 40), floor(now / 3_600_000)].join();
+  if (dressed !== key) {
+    dressed = key;
+    backdrop ??= document.createElement('canvas');
     backdrop.width = width;
-    backdrop.height = height + 80;
-    const c = backdrop.getContext('2d'), sky = c.createLinearGradient(0, 0, 0, height + 80);
-    for (const [k, color] of [[0, '#191737'], [0.45, '#383068'], [0.78, '#8a5385'], [1, '#d98a83']]) sky.addColorStop(k, color);
-    box(c, 0, 0, width, height + 80, sky);
+    backdrop.height = height;
+    sky = outdoors({ day, night });
+    const c = backdrop.getContext('2d'), shade = c.createLinearGradient(0, 0, 0, height);
+    for (const [k, color] of [[0, sky.zenith], [0.5, sky.sky], [1, sky.horizon]]) shade.addColorStop(k, color);
+    box(c, 0, 0, width, height, shade);
     const roll = (n) => hash(`star ${n}`);
-    for (let i = 0; i < 160; i++) box(c, roll(i) % width, roll(i + 500) % 250, 1 + (i % 11 === 0), 1, i % 3 ? '#a99ddb' : '#fff0d2');
-    disc(c, 72, 62, 21, 21, '#ffe9b5');
-    disc(c, 81, 56, 19, 19, '#24204c');
+    if (night) {
+      c.globalAlpha = night;
+      for (let i = 0; i < 160; i++) box(c, roll(i) % width, roll(i + 500) % 250, 1 + (i % 11 === 0), 1, i % 3 ? '#a99ddb' : '#fff0d2');
+      const phase = moonPhase(now), k = Math.cos(phase * 2 * Math.PI), r = 14;
+      disc(c, 36, 40, r, r, blend(sky.zenith, '#8f8fc0', 0.22));
+      for (let i = -r; i <= r; i++) {
+        const w = Math.sqrt(r * r - i * i), a = round(phase < 0.5 ? k * w : -w), b = round(phase < 0.5 ? w : -k * w);
+        if (b > a) box(c, 36 + a, 40 + i, b - a, 1, '#f6e9cb');
+      }
+      c.globalAlpha = 1;
+    }
+    if (night < 1) {
+      // Low in the east at dawn, high at noon, low in the west at dusk.
+      const x = light.east ? 36 : 604, y = round(200 - 165 * clamp(light.sun));
+      c.globalAlpha = 1 - night;
+      const halo = c.createRadialGradient(x, y, 4, x, y, 60);
+      halo.addColorStop(0, day > 0.5 ? '#fff0c088' : '#ffb27a99');
+      halo.addColorStop(1, '#ffb27a00');
+      box(c, x - 60, y - 60, 120, 120, halo);
+      disc(c, x, y, 14, 14, day > 0.5 ? '#f6ecc9' : '#ffd29a');
+      c.globalAlpha = 1;
+    }
     for (let z = 0; z < 3; z++) for (let i = 0; i < 30; i++) {
       const n = roll(i * 31 + z), w = 17 + (n % 11), x = i * 23 - 12 + z * 7, top = 235 + z * 34 - ((n >> 5) % (110 - z * 28));
-      box(c, x, top, w, 440 - top, ['#57427a', '#3a2f5d', '#262148'][z]);
-      box(c, x, top, 1, 440 - top, ['#7b5a93', '#4f3f77', '#352c5c'][z]);
-      for (let j = top + 5; j < 430; j += 7) for (let k = 3; k < w - 3; k += 5) if ((n + j * 5 + k * 3) % 7 < 2) box(c, x + k, j, 2, 3, z ? '#ffc983' : '#c98fa2');
+      box(c, x, top, w, height - top, [sky.far, sky.mid, sky.low][z]);
+      box(c, x, top, 1, height - top, [sky.farEdge, sky.midEdge, sky.mid][z]);
+      for (let j = top + 5; j < height; j += 7) for (let k = 3; k < w - 3; k += 5)
+        if ((n + j * 5 + k * 3) % 100 < 60 * sky.awake) box(c, x + k, j, 2, 3, z ? sky.lamp : blend(sky.lamp, sky.far, 0.5));
     }
   }
-  g.drawImage(backdrop, 0, -min(80, round(scroll * 0.25)));
+  g.drawImage(backdrop, 0, 0);
 }
 
-// `scroll` is how far the view has moved down. Returns hit boxes and where the car is.
-export function drawTower(g, tower, scroll, c) {
-  city(g, scroll);
-  const { rects, rows, total } = layout(tower.floors), dy = total <= height ? height - total : -scroll;
-  const streetY = total - tall.ground + dy;
-  box(g, 0, streetY, width, height, '#1a1a34');
-  box(g, 0, streetY, width, 2, '#8a6a7f');
+// Returns the hit boxes, backmost first.
+export function drawTower(g, tower, c) {
+  city(g, c.light, c.now);
+  const dusk = 1 - clamp(c.light.day);
+  box(g, 0, streetY, width, height, sky.low);
+  box(g, 0, streetY, width, 2, sky.trim);
   for (let x = 20; x < width; x += 92) {
     if (x > 95 && x < 545) continue;
     box(g, x, streetY - 30, 2, 30, ink);
-    disc(g, x + 1, streetY - 32, 3, 3, honey);
+    disc(g, x + 1, streetY - 32, 3, 3, dusk > 0.3 ? honey : steel);
   }
   const hits = [], lift = tower.lift(c.scene);
   const yOf = (level) => {
     const low = Math.floor(level), k = level - low, y = (n) => {
       const r = rects.find((r) => r.floor.level === n);
-      return r ? r.y + r.h - sign + dy : streetY;
+      return r ? r.y + r.h - sign : streetY;
     };
     return round(y(low) + (y(min(low + 1, rects[0].floor.level)) - y(low)) * k);
   };
 
-  // An odd number of projects leaves one bay empty, shutters down.
-  for (const { floor: f, y, h } of rects)
-    if (f.type === 'project' && f.side < 0 && !rects.some((r) => r.floor.level === f.level && r.floor.side > 0)) {
-      box(g, middle, y + dy, 163, h, ink);
-      box(g, middle, y + dy + 1, 160, h - sign, '#3a3158');
-      for (let i = 4; i < h - sign; i += 4) box(g, middle, y + dy + i, 160, 1, '#2b2546');
-      box(g, middle, y + dy + h - sign + 1, 163, sign - 2, '#4a3a58');
-    }
-  for (const { floor: f, x, y: top, w, h } of rects) {
-    const y = top + dy, facts = tower.facts(f.id), here = tower.on(f.id, c.scene), lit = c.lit(f);
-    const s = { t: c.p, lit, busy: facts.open.length > 0 && lit, ...c.sceneFor(f, facts) };
-    if (y > height || y + h < 0) continue;
-    if (f.id === 'roof') rooftop(g, x, y + h, s);
-    else {
-      const b = y + h - sign, [wallpaper, skirting] = themes[f.id] ?? walls[hash(f.name) % walls.length];
+  for (const { floor: f, x, y, w, h } of rects) {
+    const facts = tower.facts(f.id), here = tower.on(f.id, c.scene), lit = c.lit(f);
+    const s = { t: c.p, lit, sky, busy: facts.open.length > 0 && lit, ...c.sceneFor(f, facts) };
+    if (f.id === 'roof') {
+      box(g, x - 3, y + h - 5, w + 6, 5, '#6a4354');
+      box(g, x - 3, y + h - 6, w + 6, 1, honey);
+      for (const d of [14, 40, w - 40, w - 14]) pot(g, x + d, y + h - 6);
+      rooftop(g, middle - 160, y + h, s);
+    } else {
+      const b = y + h - sign, [wallpaper, skirting] = themes[f.id];
       box(g, x - 3, y, w + 6, h, ink);
       box(g, x, y + 1, w, h - sign, wallpaper);
       box(g, x, b - 5, w, 5, skirting);
@@ -346,11 +382,13 @@ export function drawTower(g, tower, scroll, c) {
       g.beginPath();
       g.rect(x, y + 1, w, h - sign);
       g.clip();
-      (scenes[f.id] ?? projectScene)(g, x, y + 1, w, b, s);
+      scenes[f.id](g, x, y + 1, w, b, s);
       g.restore();
       if (!lit) {
-        // Moonlight: the furniture stays, the people have gone.
-        box(g, x, y + 1, w, h - sign, '#171a3ac8');
+        // Nobody in: the furniture stays, in as much daylight as there is.
+        g.globalAlpha = 0.45 + 0.33 * dusk;
+        box(g, x, y + 1, w, h - sign, '#171a3a');
+        g.globalAlpha = 1;
         for (let i = 0; i < 9; i++) box(g, x + 10 + i * 2, y + 3 + i * 2, 14, 1, '#8fa3ea22');
       } else {
         const shine = g.createLinearGradient(0, y, 0, b);
@@ -361,41 +399,47 @@ export function drawTower(g, tower, scroll, c) {
       box(g, x - 3, b, w + 6, sign, ink);
       box(g, x - 3, b + 1, w + 6, sign - 2, lit ? '#8f5b52' : '#4a3a58');
       box(g, x - 3, b + 1, w + 6, 1, lit ? honey : '#7f6d92');
-      for (let i = x + 48; i < x + w - 8; i += 48) if (Math.abs(i - middle) > 24) {
+      if (f.type !== 'studio') for (let i = x + 48; i < x + w - 8; i += 48) if (Math.abs(i - middle) > 24) {
         box(g, i, y + 1, 2, h - sign, ink);
         box(g, i, y + 1, 1, h - sign, lit ? '#c98455' : '#4a4568');
       }
     }
     // The floor itself answers the pointer wherever nobody stands in front of it.
     hits.push({ x: x - 3, y, w: w + 6, h, floor: f.id });
-    const annex = f.type === 'studio', feet = y + h - (f.id === 'roof' ? 7 : sign), room = annex ? 8 : floor((w - 34) / 15);
+    const studio = f.type === 'studio', feet = y + h - (f.id === 'roof' ? 7 : sign);
     let shown = 0;
     for (const q of here) {
       const a = c.actor(q.id);
-      if (!a || q.slot >= room) continue;
-      // At a desk on a project floor, spread out along the others.
-      const side = f.side || (annex || q.slot % 2 ? 1 : -1), wing = (f.side ? w : w / 2 - 20) - 24, n = f.side ? q.slot : q.slot >> 1;
-      const seat = annex ? middle + 30 + q.slot * 15 : f.type === 'project' ? x + 12 + (q.slot * 36) % (w - 20) + floor(q.slot / 4) * 9
-        : (side > 0 && !f.side ? middle + 32 : x + 12) + ((30 + n * 53) % wing);
+      if (!a || q.slot >= (studio ? 12 : floor((w - 34) / 15))) continue;
+      // In the studio, at a desk or in the annex, downstairs first. Elsewhere, spread out.
+      const side = f.side || ((studio ? q.off : q.slot % 2) ? 1 : -1), wing = (f.side ? w : w / 2 - 20) - 24, n = f.side ? q.slot : q.slot >> 1;
+      const seat = !studio ? (side > 0 && !f.side ? middle + 32 : x + 12) + ((30 + n * 53) % wing)
+        : (q.off ? middle + shaft + 22 : x + 39) + (q.slot % 6) * 37;
       const gate = middle + 20 * side, k = q.phase === 'in' ? min(1, q.k) : q.phase === 'out' ? 1 - q.k : 1;
       const at = round(gate + (seat - gate) * k);
-      folk(g, at, feet, a, lit ? c.p : 0, (seat > gate) === (q.phase === 'in') ? 1 : -1);
-      hits.push(body(at, feet, q.id, f.id));
+      const facing = (seat > gate) === (q.phase === 'in') ? 1 : -1, size = studio ? 2 : 1,
+        stand = studio && q.slot > 5 ? feet - loft : feet;
+      if (studio) twice(g, at, stand, () => folk(g, 0, 0, a, lit ? c.p : 0, facing));
+      else folk(g, at, stand, a, lit ? c.p : 0, facing);
+      hits.push(body(at, stand, q.id, f.id, size));
       shown++;
     }
     if (here.length > shown) c.labels.push({ text: `+${here.length - shown}`, x: x + w - 14, y: y + 10, size: 6, color: paper, bg: ink });
     const chosen = c.hover === f.id;
     if (chosen) for (const [X, Y, W, H] of [[x - 4, y, w + 8, 1], [x - 4, y + h - 1, w + 8, 1], [x - 4, y, 2, h], [x + w + 2, y, 2, h]]) box(g, X, Y, W, H, '#ffe8a0');
-    c.labels.push({ text: `${f.number}  ${f.name}`, x: x + 4, y: y + h - sign / 2 + 0.3, size: 6.2, color: lit || chosen ? '#ffedc4' : '#a99bc0', width: w - 40, align: 'left' });
+    c.labels.push({ text: `${f.number}  ${f.name}`, x: x + 4, y: y + h - sign / 2 + 0.3, size: 6.2, color: lit || chosen || f.id === 'roof' ? '#ffedc4' : '#a99bc0', width: w - 40, align: 'left' });
   }
 
+  // Oak braces carry the studio where it reaches past the rooms below.
+  const under = rows.get(tower.floor('studio').level) + tall.studio;
+  for (const side of [-1, 1]) for (const d of [0, 22]) line(g, middle + side * (209 + d), under + 26 - d, middle + side * (232 + d / 2), under, 4, oak);
   // The glass shaft runs the whole height, with one car in it.
-  const above = rects[0].y + rects[0].h - 34 + dy;
+  const above = rects[0].y + rects[0].h - 34;
   box(g, middle - shaft, above, shaft * 2, streetY - above, ink);
   box(g, middle - shaft + 2, above, shaft * 2 - 4, streetY - above, '#2c4560');
   for (let y = above; y < streetY; y += 6) box(g, middle - 9, y, 18, 1, '#3d5b78');
   for (const d of [-9, 8]) box(g, middle + d, above, 1, streetY - above, honey);
-  for (const [level, y] of rows) if (level < rects[0].floor.level) box(g, middle - shaft, y + dy - 2, shaft * 2, 2, '#8f5b52');
+  for (const [level, y] of rows) if (level < rects[0].floor.level) box(g, middle - shaft, y - 2, shaft * 2, 2, '#8f5b52');
   const y = yOf(lift.level);
   box(g, middle, above, 1, max(0, y - 25 - above), paper);
   box(g, middle - 11, y - 25, 22, 26, ink);
@@ -409,5 +453,5 @@ export function drawTower(g, tower, scroll, c) {
   for (const X of [middle - 10, middle + 10 - leaf]) box(g, X, y - 24, leaf, 24, rider ? '#d58a4f66' : '#d58a4f');
   // Street door and awning.
   for (let i = 0; i < 8; i++) box(g, middle - 32 + i * 8, streetY - 4, 8, 5, i % 2 ? paper : coral);
-  return { hits, total };
+  return hits;
 }

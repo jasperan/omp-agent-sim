@@ -168,6 +168,25 @@ class TaskStats {
   }
 }
 
+// A session can take one task after another, so each is measured from where the last
+// one ended. Shares alone leave the server; what a worker consumed does not.
+const measured = ['saved', 'toolInput', 'chars', 'charsSaved', 'cost', 'avoided'];
+const tally = (counted) => Object.fromEntries(measured.map((key) => [key, counted[key] ?? 0]));
+function taskSavings(counted, done, at) {
+  if (!done) {
+    if (counted.end) counted.mark = counted.end;
+    counted.end = undefined;
+    return;
+  }
+  counted.end = tally(counted);
+  const spent = (key) => counted.end[key] - (counted.mark[key] ?? 0);
+  const share = (saved, whole) => (whole > 0 ? Number(((100 * saved) / whole).toPrecision(4)) : undefined);
+  const tokens = share(spent('saved'), spent('toolInput')),
+    chars = share(spent('charsSaved'), spent('chars') + spent('charsSaved')),
+    cost = share(spent('avoided'), spent('cost') + spent('avoided'));
+  if (tokens > 0 || chars > 0 || cost > 0) return { at, tokens, chars, cost };
+}
+
 // Follows one append-only session. The bytes before the offset reveal a file
 // that was replaced or rewritten in place.
 class Session {
@@ -412,7 +431,6 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
         if (signals.partial) counter.partialTasks = true;
       }
       if (vector && (!scope || scope.ids.has(who.id))) {
-        worker.vectorReduction = vector.reduction;
         if (vector.saved) {
           totals.saved += vector.saved;
           totals.toolInput += vector.toolInput;
@@ -447,6 +465,11 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
           }
         }
       }
+      // The office may open in the middle of a lead's session, whose earlier tasks aren't news.
+      counted.mark ??= who.parent ? {} : tally(counted);
+      const shares = taskSavings(counted, done, at);
+      // A lookup under way can still change them.
+      if (shares && state === 'finished' && vector?.retryAt !== Infinity) worker.savings = shares;
       if (signals.checklist) worker.checklist = signals.checklist;
       if (signals.report) worker.report = signals.report;
       if (session.marks.edits.length) worker.edits = session.marks.edits;

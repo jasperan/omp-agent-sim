@@ -142,6 +142,20 @@ beforeEach(() => {
   writeFileSync(pane, '0\n');
 });
 
+test('the page names one release of its files, which browsers may keep and nothing else', async () => {
+  const get = (path) => fetch(`http://127.0.0.1:${port}${path}`);
+  const page = await get('/'), html = await page.text();
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  const paths = [...html.matchAll(/(?:href|src)="([^"]+\.(?:js|css|svg))"/g)].map(([, path]) => path);
+  assert.ok(paths.length > 60 && paths.every((path) => /^v\/[0-9a-f]{16}\/[\w-]+\.\w+$/.test(path)));
+  const script = await get('/' + paths.find((path) => path.endsWith('/office.js')));
+  assert.match(script.headers.get('cache-control'), /immutable/);
+  assert.equal(script.headers.get('content-encoding'), 'gzip');
+  assert.equal(await script.text(), readFileSync(new URL('../office.js', import.meta.url), 'utf8'));
+  assert.equal((await get('/v/0000000000000000/office.js')).status, 404);
+  for (const path of ['/server.mjs', '/package.json', `/${paths[0].slice(0, 19)}index.html`]) assert.equal((await get(path)).status, 404);
+});
+
 test('a launch opens a fresh session in the folder of the chosen session', async () => {
   // Extra fields must not influence what runs or where.
   const { status, body } = await post('/launch', { id: sessionId(mainFile), cwd: '/', args: ['--resume'] });

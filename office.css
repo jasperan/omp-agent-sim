@@ -509,11 +509,9 @@ nav {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px;
-  background: var(--raised);
-  border: 2px solid var(--oak);
-  box-shadow:
-    inset 0 2px var(--edge),
-    0 6px var(--well);
+  background: var(--ink);
+  border: 6px solid var(--frame);
+  box-shadow: 0 0 0 4px var(--ink), inset 0 6px #ffc27266;
   font-size: 14px;
 }
 #menu label {
@@ -577,6 +575,11 @@ nav {
   place-self: center;
   width: 100%;
   aspect-ratio: 16/9;
+}
+/* Beside a panel the city fills whatever height the office leaves. */
+#stage:has(#inspector:not([hidden])) #frame {
+  height: 100%;
+  aspect-ratio: auto;
 }
 #room {
   width: 100%;
@@ -646,14 +649,6 @@ nav {
 }
 #subject:empty {
   display: none;
-}
-#return-floor {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 30%;
-  padding-inline: 8px;
-  color: var(--jade);
-  background: #3a3459;
 }
 #detail {
   min-width: 0;
@@ -872,11 +867,6 @@ nav {
     min-height: 28px;
     padding: 0;
   }
-  #return-floor {
-    grid-area: 3 / 1 / auto / -1;
-    max-width: 100%;
-    justify-self: start;
-  }
 }
 @media (max-height: 450px) and (orientation: landscape) {
   #office > :is(header, footer) {
@@ -895,10 +885,6 @@ nav {
     margin-left: auto;
     padding-left: 12px;
   }
-  #return-floor {
-    min-height: 26px;
-    padding-block: 0;
-  }
 }
 @media (pointer: coarse) {
   #office > header [data-icon],
@@ -909,12 +895,11 @@ nav {
   #menu :is(select, button) {
     min-height: 44px;
   }
-  /* The footer stays slim; these two reach a finger's height past their edges. */
-  #tape,
-  #return-floor {
+  /* The footer stays slim; the strip reaches a finger's height past its edges. */
+  #tape {
     position: relative;
   }
-  :is(#tape, #return-floor)::after {
+  #tape::after {
     content: '';
     position: absolute;
     inset: -14px -4px 0;
@@ -938,12 +923,9 @@ nav {
 @media (max-width: 720px) and (orientation: portrait) {
   #office > header {
     --keys: 176px;
-    --paused: 0px;
+    flex-wrap: wrap;
     row-gap: 8px;
     padding-block: 8px 12px;
-  }
-  #office > header:has(#resume:not([hidden])) {
-    --paused: 44px;
   }
   #conditions {
     display: flex;
@@ -974,20 +956,15 @@ nav {
   #office > header nav [data-icon][data-icon] > span {
     display: inline;
   }
-  #office > header nav > #resume {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    min-height: 40px;
-  }
   #team[hidden] ~ #full {
     grid-column: span 2;
   }
   #office > header nav #menu#menu {
     left: 8px;
     right: 8px;
-    top: calc(var(--keys) + var(--paused) - 4px);
+    top: calc(var(--keys) - 4px);
     width: auto;
-    max-height: calc(100dvh - var(--keys) - var(--paused));
+    max-height: calc(100dvh - var(--keys));
   }
   #menu select {
     flex: none;

@@ -5,7 +5,7 @@ import { fixtureAt } from './fixtures.js';
 import { drawCity } from './city.js';
 import { lighting } from './atmosphere.js';
 import { createSignage, createTrails } from './signage.js';
-import { databaseSigns } from './server-room.js';
+import { databaseSigns, neonPulse } from './server-room.js';
 
 const closest = 205;
 // The nearest a directed shot comes, and the room it leaves around people. The
@@ -430,8 +430,8 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       oy = Math.round(oy);
     }
     // The room keeps the office's own pace, by its clock, while the camera travels at full rate.
-    const { board, floor, layout, project, selected } = options,
-      parts = [board, floor, layout?.desks, layout?.rugs, project];
+    const { board, layout, selected } = options,
+      parts = [board, layout?.desks, layout?.rugs];
     if (strayed() || (fresh && (still || parts.some((part, i) => part !== painted[i]) || time - stageAt >= 0.032))) {
       painted = parts;
       paintRoom();
@@ -474,7 +474,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     // Test against this frame, not the agent that was under the last mousemove.
     const hover = pointer && !drag && characterAt(pointer)?.id;
     const placed = signs.draw(room.actors, { W, H, s, px, X, Y, body, options, hover, focus, reserved: words?.box });
-    if (options.database) databaseSigns(ctx, options.database, packetLabels, { X, Y, W, H, px, s }, placed);
+    if (options.database) databaseSigns(ctx, options.database, packetLabels, { X, Y, W, H, px, s, pulse: neonPulse(time, still) }, placed);
     options.clouds?.(ctx, room.actors, body, X, Y, px, time, placed);
     words?.paint();
     dirty = false;

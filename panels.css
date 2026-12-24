@@ -1,0 +1,36 @@
+/* Every panel hangs in the same oak frame as the whiteboard. Each keeps its own contents. */
+:root {
+  --plank: 8px;
+  --frame: #a85f3c;
+  --framed:
+    0 0 0 4px var(--ink), inset 0 0 0 4px var(--ink), inset 0 8px #ffc27266,
+    0 12px 0 4px #201c3780;
+}
+.logbook,
+.controls,
+.ah-tower,
+.ah-triage,
+.sb-book,
+.ah-inspector {
+  color: #f8deb4;
+  background: var(--ink);
+  border: var(--plank) solid var(--frame);
+  border-radius: 0;
+  box-shadow: var(--framed);
+}
+/* Beside the office, the frame's outer edge needs room of its own. */
+.ah-inspector {
+  --plank: 6px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  margin: 4px;
+  box-shadow: 0 0 0 4px var(--ink), inset 0 6px #ffc27266;
+}
+:is(.logbook, .controls, .ah-tower, .ah-triage, .scrapbook)::backdrop {
+  background: #0b1020b8;
+}
+@media (max-width: 720px) {
+  :root {
+    --plank: 5px;
+  }
+}

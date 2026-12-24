@@ -4,14 +4,6 @@
   max-height: 95dvh;
   padding: 0;
   overflow: hidden;
-  color: #f8deb4;
-  background: #1d2138;
-  border: 2px solid #201c37;
-  outline: 2px solid #c98455;
-  border-radius: 4px;
-}
-.ah-tower::backdrop {
-  background: #0d0f22cc;
 }
 .ah-tower[open] {
   display: flex;
@@ -73,7 +65,6 @@
   width: min(100%, calc((95dvh - 170px) * 16 / 9));
   aspect-ratio: 16 / 9;
   margin-inline: auto;
-  touch-action: pan-x;
 }
 
 /* The brass plate beside the elevator doors. */
@@ -83,7 +74,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px 8px;
-  background: #3a2843;
+  background: var(--raised);
   border-left: 2px solid #c98455;
   scrollbar-width: thin;
   scrollbar-color: #c98455 transparent;
@@ -132,18 +123,13 @@
   color: #c3b2cc;
 }
 .tower-panel button:hover {
-  background: #513a5a;
+  background: var(--hover);
 }
 .tower-panel button[aria-current] {
   background: #28636a;
 }
 .tower-panel button[aria-current] small {
   color: #b9efdc;
-}
-.tower-panel p {
-  margin: 8px;
-  font-size: 12px;
-  color: #c3b2cc;
 }
 
 .tower-caption {
@@ -188,10 +174,10 @@
   min-height: 32px;
   padding: 3px 10px;
   font-size: 13px;
-  background: #3a2843;
+  background: var(--raised);
 }
 .tower-people button:hover {
-  background: #513a5a;
+  background: var(--hover);
 }
 .tower-record li {
   display: flex;
@@ -216,12 +202,10 @@
     height: 100dvh;
     max-height: none;
     border: 0;
-    outline: 0;
-    border-radius: 0;
   }
   .tower-body {
     flex: 1;
-    grid-template: auto minmax(0, 1.2fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   }
   .tower-canvas {
     width: min(100%, calc(48dvh * 16 / 9));
@@ -232,7 +216,7 @@
     border-top: 2px solid #c98455;
   }
   .tower-caption {
-    max-height: none;
+    max-height: 30dvh;
     border-top: 2px solid #201c37;
   }
 }

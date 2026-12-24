@@ -1,15 +1,15 @@
 // The office tower: a cutaway of the whole building, an elevator to every floor
-// and the special floors themselves. The main studio and the project floors are
-// the office's own rooms, so choosing one hands over through focusProject.
+// and the shared rooms themselves. Every project works in the main studio, which is
+// the office's own room, so choosing it hands over through showStudio.
 import { box, disc, line } from './workbench.js';
-import { createTower, describe, roomInfo } from './tower-model.js';
-import { drawTower, layout } from './tower-facade.js';
+import { createTower, describe, floors, roomInfo } from './tower-model.js';
+import { drawTower } from './tower-facade.js';
 import { drawRoom, height, width } from './tower-rooms.js';
 import { providerIcon } from './badges.js';
-import { hash } from './profiles.js';
 import { palette } from './infrastructure.js';
 import { openWork, results, rests } from './work-log.js';
 import { isRead } from './server-room.js';
+import { lighting } from './atmosphere.js';
 
 const { ink, paper, oak, honey, mint } = palette;
 const { round, min, max } = Math;
@@ -75,12 +75,12 @@ function elevatorDoors(g, closed, dial) {
   disc(g, 320, 42, 4, 3, paper);
 }
 
-export function createBuilding({ focusProject, select, clouds }) {
+export function createBuilding({ showStudio, select, clouds }) {
   const tower = createTower();
   let view = { workers: [], actors: [], memory: {}, now: Date.now() },
     actors = new Map(), scene = 0, updatedAt = 0;
   let place = 'tower', ride = null, hover = null, pointer = null, hits = [];
-  let scroll = 0, aim = 0, total = height, raf = 0, sized = 0, ratio = 1;
+  let raf = 0, sized = 0, ratio = 1;
   tower.update(view);
 
   const stage = document.createElement('canvas');
@@ -133,34 +133,36 @@ export function createBuilding({ focusProject, select, clouds }) {
     }
     return [...found.values()].sort((a, b) => !a.provider - !b.provider || b.workers - a.workers);
   }
+  // For the displays in the operations room: busiest first, then the longest record.
   function projects() {
-    return tower.floors.filter((f) => f.type === 'project').map(({ project }) => {
-      const crew = view.workers.filter((w) => w.project === project);
-      let last;
-      for (const w of crew) for (const r of results(w)) if (r.kind === 'test' && r.result !== 'ended' && !(last?.at > r.at)) last = r;
-      return { name: project, active: crew.filter((w) => !rests(w)).length, test: last && (last.result === 'done' ? 'passed' : 'failed') };
-    }).sort((a, b) => b.active - a.active);
+    const found = new Map(), memory = view.memory ?? {};
+    const entry = (name) => {
+      if (!found.has(name)) found.set(name, { name, active: 0, last: undefined, completed: memory[name]?.completed ?? 0 });
+      return found.get(name);
+    };
+    for (const w of view.workers) {
+      const q = entry(w.project);
+      if (!rests(w)) q.active++;
+      for (const r of results(w)) if (r.kind === 'test' && r.result !== 'ended' && !(q.last?.at > r.at)) q.last = r;
+    }
+    for (const name of Object.keys(memory)) entry(name);
+    return [...found.values()]
+      .sort((a, b) => b.active - a.active || b.completed - a.completed || a.name.localeCompare(b.name))
+      .map(({ name, active, last }) => ({ name, active, test: last && (last.result === 'done' ? 'passed' : 'failed') }));
   }
   const oracle = () => working().flatMap((w) => (w.oracle ?? []).filter((op) => op.phase === 'running'));
   function lit(f) {
     if (f.id === 'operations') return working().length > 0;
     if (f.type === 'studio') return working().length > 0 || tower.on(f.id, scene).length > 0;
-    if (f.type === 'project') return working().some((w) => w.project === f.project);
     const { open, log } = tower.facts(f.id);
     return tower.on(f.id, scene).length > 0 || (connected() && (open.length > 0 || (!!log[0] && now() - log[0].at < glowing)));
   }
   const tally = (log, kind, result = 'done') => log.filter((r) => r.kind === kind && r.result === result).length;
   function sceneFor(f, { open, log }) {
-    if (f.type === 'project')
-      return {
-        seed: hash(f.project),
-        trophies: view.memory?.[f.project]?.completed ?? 0,
-        active: tower.on(f.id, scene).filter((q) => q.phase === 'at').length,
-      };
     switch (f.id) {
       case 'studio': {
-        const desks = Array(6).fill(false);
-        for (const a of actors.values()) if (a.seat < 6 && !a.walk && !rests(a)) desks[a.seat] = true;
+        const desks = Array(12).fill(false);
+        for (const q of tower.on('studio', scene)) if (!q.off && q.phase === 'at' && q.slot < 12) desks[q.slot] = true;
         return { desks };
       }
       case 'ci': return { pass: tally(log, 'test'), fail: tally(log, 'test', 'failed') };
@@ -178,9 +180,8 @@ export function createBuilding({ focusProject, select, clouds }) {
   function paintPlace(id) {
     const labels = [], p = view.still ? 0 : scene, still = !!view.still;
     if (id === 'tower') {
-      const drawn = drawTower(g, tower, round(scroll), { p, scene, hover, labels, lit, sceneFor, actor: (id) => actors.get(id) });
-      total = drawn.total;
-      hits = drawn.hits;
+      hits = drawTower(g, tower, { p, scene, hover, labels, lit, sceneFor, actor: (id) => actors.get(id),
+        light: view.light ?? lighting(), now: view.now });
     } else {
       const here = tower.on(id, scene), moving = here.find((q) => q.phase !== 'at');
       const doors = !moving ? 0 : moving.phase === 'in' ? clamp(3 - moving.k * 6, 0, 1) : clamp(moving.k * 6 - 4.6, 0, 1);
@@ -190,7 +191,7 @@ export function createBuilding({ focusProject, select, clouds }) {
       });
       hits = drawRoom(g, id, people, tower.facts(id), {
         now: now(), p, still, doors, labels, providers: providers(), projects: projects(), oracle: oracle().length,
-        floors: tower.floors.map(({ level, side, id: floor }) => ({ level, side, lit: lit(tower.floor(floor)) })),
+        floors: floors.map((f) => ({ level: f.level, side: f.side, lit: lit(f) })),
       });
       hits.unshift({ x: 108, y: 92, w: 58, h: 84, back: true });
     }
@@ -237,8 +238,6 @@ export function createBuilding({ focusProject, select, clouds }) {
   function draw() {
     if (!dialog.open || !measure()) return;
     const at = performance.now(), scale = sized / width, px = sized / canvas.clientWidth;
-    aim = clamp(aim, 0, max(0, total - height));
-    scroll = view.still || Math.abs(aim - scroll) < 1 ? aim : scroll + (aim - scroll) * 0.3;
     smooth();
     if (!ride) {
       const labels = paintPlace(place);
@@ -248,7 +247,7 @@ export function createBuilding({ focusProject, select, clouds }) {
     const age = at - ride.start, { closeAt, rideFor } = ride, arrive = closeAt + shut + rideFor;
     if (age >= closeAt + shut && !ride.changed) {
       ride.changed = true;
-      if (ride.to !== 'tower' && !roomInfo.has(ride.to)) return enter(ride.to);
+      if (ride.to === 'studio') return enter();
       place = ride.to;
       refresh();
     }
@@ -268,20 +267,19 @@ export function createBuilding({ focusProject, select, clouds }) {
     const cx = 320 + (x + w / 2 - 320) * k, cy = 180 + (y + h / 2 - 180) * k;
     out.drawImage(stage, clamp(cx - sw / 2, 0, width - sw), clamp(cy - sh / 2, 0, height - sh), sw, sh, 0, 0, sized, canvas.height);
   }
-  // Rides and scrolling run at the display's own rate; everything else waits for the office.
+  // Rides run at the display's own rate; everything else waits for the office.
   function animate() {
     raf = 0;
     draw();
-    if (dialog.open && (ride || Math.abs(aim - scroll) >= 1)) raf = requestAnimationFrame(animate);
+    if (dialog.open && ride) raf = requestAnimationFrame(animate);
   }
   const wake = () => (raf ||= requestAnimationFrame(animate));
 
   // ——— Getting around ———
-  const dial = (id) => (id === 'tower' ? 0 : (tower.floor(id)?.level ?? 0) / (tower.floors[0]?.level || 1));
-  function enter(id) {
-    const { project } = tower.floor(id) ?? {};
+  const dial = (id) => (id === 'tower' ? 0 : tower.floor(id).level / floors[0].level);
+  function enter() {
     dialog.close();
-    focusProject(project ?? null);
+    showStudio();
   }
   function go(id) {
     if (ride && !ride.changed && ride.to === id) return;
@@ -289,7 +287,7 @@ export function createBuilding({ focusProject, select, clouds }) {
     const f = tower.floor(id);
     status.textContent = id === 'tower' ? 'The whole tower' : `Going to ${f.name}`;
     if (view.still) {
-      if (id !== 'tower' && f.type !== 'room') return enter(id);
+      if (id === 'studio') return enter();
       place = id;
       ride = null;
       refresh();
@@ -304,10 +302,7 @@ export function createBuilding({ focusProject, select, clouds }) {
   }
   function reveal(id) {
     hover = id;
-    const rect = id && layout(tower.floors).rects.find((r) => r.floor.id === id);
-    if (rect && place === 'tower') aim = clamp(aim, rect.y + rect.h - height + 20, max(0, rect.y - 10));
     draw();
-    if (place === 'tower') wake();
   }
   function pick(id) {
     dialog.close();
@@ -332,10 +327,6 @@ export function createBuilding({ focusProject, select, clouds }) {
       const busy = working().length, off = view.workers.length - busy;
       return [busy && `${busy} at work`, off && `${off} resting`].filter(Boolean).join(', ') || 'Quiet';
     }
-    if (f.type === 'project') {
-      const n = working().filter((w) => w.project === f.project).length;
-      return n ? `${n} at work` : 'Dark';
-    }
     const { open } = tower.facts(f.id), here = tower.on(f.id, scene).length;
     if (open.length) return describe(open.at(-1).kind);
     return here ? people(here) : f.id === 'operations' ? 'Displays' : 'Nobody here';
@@ -346,6 +337,13 @@ export function createBuilding({ focusProject, select, clouds }) {
     node.dataset.key = key;
     return node;
   }
+  panel.append(...floors.map(({ id, number, name }) => {
+    const node = button([make('b', { textContent: number }), make('span', { textContent: name }), make('small', {})], id, () => go(id));
+    node.onpointerenter = node.onfocus = () => place === 'tower' && !ride && reveal(id);
+    node.onpointerleave = node.onblur = () => hover === id && !ride && reveal(null);
+    plates.set(id, node);
+    return node;
+  }));
   function refresh() {
     const goal = ride ? ride.to : place, f = tower.floor(place);
     const mode = view.replay ? 'Replay' : view.demo ? 'Demo' : view.online ? 'Live' : 'Last seen';
@@ -353,37 +351,24 @@ export function createBuilding({ focusProject, select, clouds }) {
     source.dataset.mode = mode.toLowerCase();
     back.hidden = goal === 'tower';
 
-    const rows = tower.floors.map((floor) => ({ floor, text: state(floor), lit: lit(floor) }));
-    fill(panel, JSON.stringify([tower.hidden, rows.map((r) => [r.floor.id, r.floor.number])]), () => {
-      plates.clear();
-      const buttons = rows.map(({ floor }) => {
-        const node = button([make('b', { textContent: floor.number }), make('span', { textContent: floor.name }), make('small', {})], floor.id, () => go(floor.id));
-        node.onpointerenter = node.onfocus = () => place === 'tower' && !ride && reveal(floor.id);
-        node.onpointerleave = node.onblur = () => hover === floor.id && !ride && reveal(null);
-        plates.set(floor.id, node);
-        return node;
-      });
-      if (tower.hidden) buttons.push(make('p', { textContent: `${tower.hidden} more quiet ${tower.hidden === 1 ? 'project has' : 'projects have'} no floor at the moment.` }));
-      return buttons;
-    });
+    const rows = floors.map((floor) => ({ floor, text: state(floor), lit: lit(floor) }));
     for (const { floor, text, lit } of rows) {
-      const node = plates.get(floor.id), small = node.lastChild,
-        shown = floor.type === 'room' || (view.project ?? undefined) !== floor.project ? text : `${text}, open now`;
-      if (small.textContent !== shown) small.textContent = shown;
+      const node = plates.get(floor.id), small = node.lastChild;
+      if (small.textContent !== text) small.textContent = text;
       node.dataset.lit = lit;
       if (floor.id === goal) node.setAttribute('aria-current', 'true');
       else node.removeAttribute('aria-current');
     }
 
     if (!f) {
-      const active = working().length, floors = rows.filter((r) => r.lit).length;
+      const active = working().length, bright = rows.filter((r) => r.lit).length;
       const text = !connected() ? 'No live feed. Everyone is shown where they were last seen: off shift.'
-        : active ? `${active} at work, ${floors} of ${rows.length} floors lit.` : 'All quiet tonight.';
+        : active ? `${active} at work, ${bright} of ${rows.length} floors lit.` : 'All quiet tonight.';
       canvas.setAttribute('aria-label', `Cutaway of the office tower. ${text}`);
       for (const key of ['running', 'here', 'record']) fill(parts[key], '', () => []);
       return fill(parts.intro, `tower|${text}`, () => [
         make('h3', { textContent: text }),
-        make('p', { textContent: 'Choose a floor to ride there. People take the elevator to where their latest recorded work belongs; the ride is staged, the work is not. Idle workers rest in the chill annex, then head home after five minutes.' }),
+        make('p', { textContent: 'Every project works together in the main studio. People take the elevator to a shared room while their latest recorded work belongs there; the ride is staged, the work is not. Idle workers rest in the chill annex, then head home after five minutes.' }),
       ]);
     }
     const { open, log } = tower.facts(f.id), here = tower.on(f.id, scene).map((q) => worker(q.id)).filter(Boolean);
@@ -427,19 +412,11 @@ export function createBuilding({ focusProject, select, clouds }) {
     const r = canvas.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * width, y: ((e.clientY - r.top) / r.height) * height };
   }
-  let drag = null, touched;
+  let touched;
   canvas.addEventListener('pointermove', (e) => {
     // A finger has no hover.
     pointer = e.pointerType === 'touch' ? null : locate(e);
     if (ride) return;
-    if (drag) {
-      drag.far ||= Math.abs(e.clientY - drag.y) > 5;
-      if (drag.far && place === 'tower') {
-        scroll = aim = clamp(drag.from + ((drag.y - e.clientY) * height) / canvas.clientHeight, 0, max(0, total - height));
-        draw();
-      }
-      return;
-    }
     const hit = under(locate(e)), next = hit?.floor ?? null;
     canvas.style.cursor = hit ? 'pointer' : 'default';
     canvas.title = hit?.back ? 'Back to the whole tower' : hit?.floor && !hit.worker ? tower.floor(hit.floor)?.name ?? '' : '';
@@ -449,32 +426,18 @@ export function createBuilding({ focusProject, select, clouds }) {
     hover = next;
     draw();
   });
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.button || ride) return;
-    drag = { y: e.clientY, from: scroll, far: false };
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointerup', (e) => {
-    const { far } = drag ?? { far: true };
-    drag = null;
-    if (far || ride) return;
+  canvas.addEventListener('click', (e) => {
+    if (ride) return;
     const hit = under(locate(e));
     if (hit?.floor) go(hit.floor);
     else if (hit?.back) go('tower');
     else if (hit?.worker) pick(hit.worker);
   });
-  canvas.addEventListener('pointercancel', () => (drag = null));
   canvas.addEventListener('pointerleave', () => {
     pointer = null;
     touched = undefined;
     if (!ride) reveal(null);
   });
-  canvas.addEventListener('wheel', (e) => {
-    if (place !== 'tower' || ride || total <= height) return;
-    e.preventDefault();
-    aim = clamp(aim + e.deltaY * [0.6, 18, 300][e.deltaMode], 0, total - height);
-    wake();
-  }, { passive: false });
   back.onclick = () => {
     go('tower');
     title.focus({ preventScroll: true });
@@ -499,7 +462,7 @@ export function createBuilding({ focusProject, select, clouds }) {
   dialog.addEventListener('close', () => {
     cancelAnimationFrame(raf);
     raf = 0;
-    ride = drag = hover = pointer = null;
+    ride = hover = pointer = null;
     place = 'tower';
   });
   new ResizeObserver(() => !ride && draw()).observe(canvas);
@@ -512,7 +475,6 @@ export function createBuilding({ focusProject, select, clouds }) {
     open(floor) {
       if (dialog.open) return floor && go(floor);
       place = roomInfo.has(floor) ? floor : 'tower';
-      scroll = aim = 0;
       tower.settle();
       refresh();
       dialog.showModal();

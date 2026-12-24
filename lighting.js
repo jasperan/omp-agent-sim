@@ -4,6 +4,7 @@
 import { strength, clarity, overcast, swell, lighting, mood } from './atmosphere.js';
 import { box, disc, line, slab, stripe } from './workbench.js';
 import { door, floorDepth, floorWidth, originX, originY, project } from './campus.js';
+import { neonPulse } from './server-room.js';
 import { lamps as lanterns } from './lounge.js';
 import { W, H, seats, seatAt } from './studio.js';
 
@@ -293,7 +294,7 @@ function shine(g, paint, m, actors, screens, p, opts) {
   const playing = !m.still && actors.some((a) => a.action === 'arcade');
   paint(g, 310, 78, 50, 46, '#7ef6ce', playing ? 0.65 : 0.28);
   paint(g, 831, 290, 116, 84, '#5a9ad8', 0.34);
-  const pulse = m.still || !opts.database?.active ? 1 : 0.92 + 0.08 * sin(p * 3);
+  const pulse = neonPulse(p, m.still);
   paint(g, 831, 300, 176, 122, neon, 0.75 * pulse);
   paint(g, 726, 306, 74, 46, neon, 0.35 * pulse);
   if (opts.gap) {
@@ -477,13 +478,13 @@ function details(ctx, m, actors, screens, p, opts) {
       const tip = dir > 0 ? x + 43 : x - 62;
       stripe(ctx, tip, dir > 0 ? y - 3 : y - 12, 19, 1, '#ffc65e', -dir);
     }
-  // The glass reflects the neon continuously; traffic adds a travelling glint.
+  // The glass reflects the neon as it breathes; traffic adds a travelling glint.
   if (opts.database?.active) {
     const at = m.still ? 40 : floor(p * 17) % 96;
     ctx.globalAlpha = 0.7;
     stripe(ctx, 694 + at, 310 + (at >> 1), 11, 2, '#a4fbff');
   }
-  ctx.globalAlpha = 0.3;
+  ctx.globalAlpha = 0.3 * neonPulse(p, m.still);
   stripe(ctx, 696, 312, 104, 1, neon);
   stripe(ctx, 803, 364, 136, 1, neon, -1);
   for (const dx of [-12, 0, 12]) line(ctx, 831 + dx, 352, 831 + dx, 362, 2, neon);

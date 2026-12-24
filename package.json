@@ -13,6 +13,8 @@
     "start": "node server.mjs",
     "oracle:install": "node plugins/oracle-vector-agent/install.mjs install",
     "oracle:doctor": "node plugins/oracle-vector-agent/install.mjs doctor",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:visual": "node integration/visual.mjs",
+    "record": "node integration/record.mjs"
   }
 }

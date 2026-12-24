@@ -1,5 +1,6 @@
 import { box, line, slab, stripe, disc } from './workbench.js';
 import { displayFont } from './typeface.js';
+import { popup, popupSize, popupWidth } from './clouds.js';
 
 import { floorWidth, project } from './campus.js';
 
@@ -10,11 +11,12 @@ const ink = '#191e34', steel = '#536583', silver = '#96acc0', cream = '#fff4d6';
 const neon = '#71ffff', amber = '#ffbd58', coral = '#ff6352';
 const cx = cornerX - 3, base = cornerY + 65, cy = base - 73;
 const flightTime = 1400;
-const savingsTime = 4000;
-const duration = flight => flight.reduction ? savingsTime : flightTime;
 export function inFlight(flights, now) {
-  return flights.some(f => now >= f.start && now - f.start < duration(f));
+  return flights.some(f => now >= f.start && now - f.start < flightTime);
 }
+// The neon breathes at one steady pace, busy or idle, around its resting glow.
+const breath = 2.4, swell = 0.2;
+export const neonPulse = (seconds, still) => still ? 1 : 1 + swell * Math.sin((seconds / breath) * 2 * Math.PI);
 const burst = 300; // Packets of one worker that leave closer together travel as one.
 
 // Names come from these lists alone, never from the text of a record.
@@ -27,11 +29,20 @@ export function callName(op) {
   const name = connections.get(op.path) ?? 'unknown connection';
   return actions.has(op.action) ? `${name} ${op.action}` : name;
 }
-function packetLabel(op) {
-  if (op.path === 'container') return 'LOCAL';
-  if (!connections.has(op.path)) return 'ORACLE';
-  return `${callName(op)}${op.path === 'driver' && isRead(op) ? ' read' : ''}`.toUpperCase();
-}
+// What a call set out to do, and what came of it once it succeeded.
+const messages = {
+  read: ['Reading Oracle', 'Oracle answered'],
+  query: ['Querying Oracle', 'Query answered'],
+  execute: ['Running SQL', 'SQL finished'],
+  rerank: ['Ranking results', 'Results ranked'],
+  embed: ['Making embeddings', 'Embeddings ready'],
+  store: ['Saving to Oracle', 'Saved to Oracle'],
+  recall: ['Recalling memories', 'Memories recalled'],
+  call: ['Calling Oracle', 'Oracle replied'],
+};
+const calling = { edge: '#4d2a12', fill: '#ffd28a', text: '#4d2a12' },
+  replying = { edge: '#0a3a49', fill: '#93f6ff', text: '#0a3a49' };
+const purpose = (op) => (isRead(op) ? 'read' : actions.has(op.action) ? op.action : 'call');
 
 function rack(g, x, y, d) {
   g.save();
@@ -165,7 +176,18 @@ export function serverRoom(g) {
   }
 }
 
-export function databaseLights(g, t, count = 0) {
+export function databaseLights(g, t, count = 0, still = false) {
+  const lift = (neonPulse(t, still) - 1) / swell;
+  if (lift > 0) {
+    // Above its resting glow, the light spills a little further.
+    const halo = g.createRadialGradient(cx, base - 23, 8, cx, base - 23, 84);
+    halo.addColorStop(0, '#4ef9ff70');
+    halo.addColorStop(1, '#18afff00');
+    g.save();
+    g.globalAlpha = lift;
+    box(g, cx - 84, base - 107, 168, 168, halo);
+    g.restore();
+  }
   const beat = Math.floor(t * (count ? 6 : 1));
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
     box(g, cx + 5 + j * 4, base - 8 - i * 13, 2, 3, (beat + i) % 3 === j ? cream : neon);
@@ -219,10 +241,9 @@ export function createTraffic() {
 }
 
 function burstLabel(group) {
-  const [first] = group, label = first.returning ? 'RESULT' : packetLabel(first);
-  if (group.length === 1) return label;
-  if (first.returning || group.every((f) => packetLabel(f) === label)) return `${label} ×${group.length}`;
-  return `${group.length} ${group.every(isRead) ? 'READS' : 'CALLS'}`;
+  const [{ returning }] = group, what = purpose(group[0]), count = group.length;
+  if (group.some((f) => purpose(f) !== what)) return `${count} ${returning ? 'Oracle replies' : 'calls to Oracle'}`;
+  return messages[what][Number(returning)] + (count > 1 ? ` ×${count}` : '');
 }
 
 // Coalesce acknowledged saves until the first walking frame out of a desk.
@@ -231,15 +252,13 @@ export function restUploads() {
   const shown = new Map();
   let flights = [];
   return (actors, workers, database, now) => {
-    if (flights.length) flights = flights.filter(f => now - f.start < duration(f));
+    if (flights.length) flights = flights.filter(f => now - f.start < flightTime);
     for (const actor of actors) {
       if (!actor.leavingDesk || actor.absent || actor.state === 'offline') continue;
-      const worker = workers.find(w => w.id === actor.id);
-      const saved = worker?.savedAt;
+      const saved = workers.find(w => w.id === actor.id)?.savedAt;
       if (!saved || saved <= (shown.get(actor.id) ?? 0)) continue;
       shown.set(actor.id, saved);
-      flights.push({ worker: actor.id, start: now, path: 'driver', action: 'store', returning: false,
-        reduction: worker.vectorReduction });
+      flights.push({ worker: actor.id, start: now, path: 'driver', action: 'store', returning: false });
     }
     return flights.length ? { ...database, flights: database.flights.concat(flights) } : database;
   };
@@ -309,14 +328,13 @@ function packet(g, x, y, returning, t) {
 export function transfers(g, flights, actors, seatAt, now) {
   const groups = new Map(), labels = [];
   for (const flight of flights) {
-    const ms = duration(flight);
-    if (now < flight.start || now - flight.start >= ms) continue;
-    const key = `${flight.returning}:${flight.start}:${flight.worker}:${ms}`, group = groups.get(key);
+    if (now < flight.start || now - flight.start >= flightTime) continue;
+    const key = `${flight.returning}:${flight.start}:${flight.worker}`, group = groups.get(key);
     if (group) group.push(flight);
     else groups.set(key, [flight]);
   }
   for (const group of groups.values()) {
-    const [flight] = group, t = (now - flight.start) / duration(flight);
+    const [flight] = group, t = (now - flight.start) / flightTime;
     const a = actors.find((a) => a.id === flight.worker);
     if (!a || a.absent || a.state === 'offline') continue;
     // A departing worker cannot drag an upload along behind them. Results,
@@ -336,20 +354,15 @@ export function transfers(g, flights, actors, seatAt, now) {
       }
     }
     const [u, v] = packet(g, x, y, flight.returning, t);
-    const pct = flight.reduction;
-    const saved = pct > 0 && pct <= 100 && Number.isFinite(pct)
-      ? pct < 0.1 ? '<0.1% saved' : `${Number(pct.toFixed(1))}% saved`
-      : '';
-    labels.push({ x: u, y: v, label: burstLabel(group), returning: flight.returning, saved });
+    labels.push({ x: u, y: v, label: burstLabel(group), returning: flight.returning });
   }
   return labels;
 }
 
 // The pixels of the packet belong to the room. Its lettering belongs to the
 // display, so even the wide view gets full-resolution type, just like speech.
-export function databaseSigns(g, { active, calls }, labels, { X, Y, W, H, px, s }, placed) {
+export function databaseSigns(g, { active, calls }, labels, { X, Y, W, H, px, s, pulse = 1 }, placed) {
   const unit = Math.max(1, Math.round(px)), pad = Math.round(4 * px);
-  const title = displayFont(20 * px), small = displayFont(15 * px);
   g.save();
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
@@ -363,39 +376,27 @@ export function databaseSigns(g, { active, calls }, labels, { X, Y, W, H, px, s 
   if (x >= 0 && x < W && y >= 0 && y < H) {
     const status = active ? `${active} ${calls ? 'CALL' : 'READ'}${active > 1 ? 'S' : ''}` : 'IDLE';
     g.save();
-    if (active) g.font = small;
-    else {
-      g.font = `700 ${Math.round(15 * px)}px system-ui, sans-serif`;
-      g.letterSpacing = `${1.5 * px}px`;
-    }
+    g.font = displayFont(15 * px);
     const w = Math.ceil(g.measureText(status).width) + 4 * pad, h = Math.round(23 * px);
     const left = Math.max(0, Math.min(W - w, x - (w >> 1)));
     const top = Math.min(H - h, y);
     plate(left, top, w, h, neon);
     g.fillStyle = neon;
-    if (!active) {
-      g.shadowColor = '#41faff80';
-      g.shadowBlur = 3 * px;
-    }
+    g.shadowColor = '#41faff80';
+    g.shadowBlur = (3 + 12 * (pulse - 1)) * px;
     g.fillText(status, left + (w >> 1), top + Math.round(16 * px));
     g.restore();
   }
-  for (const packet of labels) {
-    const u = X(packet.x), v = Y(packet.y);
+  // The same popups as the agents' receipts, riding above their packets.
+  const size = popupSize(g), { h } = size;
+  g.font = size.font;
+  for (const { x, y, label, returning } of labels) {
+    const u = X(x), v = Y(y);
     if (u < 0 || u >= W || v < 0 || v >= H) continue;
-    const { label, saved, returning } = packet, color = returning ? neon : amber;
-    g.font = small;
-    let width = g.measureText(label).width;
-    if (saved) {
-      g.font = title;
-      width = Math.max(width, g.measureText(saved).width);
-    }
-    const w = Math.ceil(width) + 3 * pad, h = Math.round((saved ? 42 : 21) * px);
-    const left = Math.max(0, Math.min(W - w, u - (w >> 1))), mid = left + (w >> 1);
-    const lift = Math.ceil(9 * s) + pad;
-    let top = v - lift - h;
-    // Keep a receipt and its operation together. Route around other signs
-    // and reserve the whole line before token popups choose their positions.
+    const w = popupWidth(g, size, label), left = Math.max(0, Math.min(W - w, u - (w >> 1)));
+    const lift = Math.ceil(9 * s) + 2 * size.pad, near = v - lift - h;
+    let top = near;
+    // Route around other signs, and reserve the place before token popups choose theirs.
     const taken = () => placed.some(b => left < b.x + b.w + unit && left + w + unit > b.x &&
       top < b.y + b.h + unit && top + h + unit > b.y);
     while (top >= 0 && taken()) top -= h + pad;
@@ -404,18 +405,8 @@ export function databaseSigns(g, { active, calls }, labels, { X, Y, W, H, px, s 
       while (top + h <= H && taken()) top += h + pad;
       if (top + h > H) continue;
     }
-    plate(left, top, w, h, color);
-    g.font = small;
-    g.fillStyle = color;
-    g.fillText(label, mid, top + h - Math.round(6 * px));
-    if (saved) {
-      const rainbow = g.createLinearGradient(left, 0, left + w, 0);
-      ['#ff829a', '#ffbc77', '#ffeb84', '#83ffa9', '#77dcff', '#c4a0ff', '#ff9ae3']
-        .forEach((stop, i) => rainbow.addColorStop(i / 6, stop));
-      g.fillStyle = rainbow;
-      g.font = title;
-      g.fillText(saved, mid, top + Math.round(18 * px));
-    }
+    popup(g, size, left, top, w, returning ? replying : calling, label, top === near ? u : undefined);
+    placed.push({ x: left, y: top, w, h });
   }
   g.restore();
 }

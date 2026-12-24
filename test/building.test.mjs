@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTower, floorOf, whereabouts } from '../tower-model.js';
+import { createTower, floors, whereabouts } from '../tower-model.js';
 
 const now = 1_800_000_000_000;
 const event = (artifact, outcome, at) => ({ at, tool: 'bash', state: 'running', outcome, artifact });
 const worker = (id, events = [], extra) => ({ id, name: id, project: 'mail', role: 'coder', state: 'thinking', tool: '', at: now, events, ...extra });
 const view = (workers, extra) => ({ workers, memory: {}, now, online: true, scene: 0, ...extra });
-const where = (tower, id, scene) => tower.floors.filter((f) => tower.on(f.id, scene).some((q) => q.id === id)).map((f) => f.id);
+const where = (tower, id, scene) => floors.filter((f) => tower.on(f.id, scene).some((q) => q.id === id)).map((f) => f.id);
 
-test('people are on the floor of their open work, stay briefly after a result, then go home', () => {
+test('people are in the shared room of their open work, stay briefly after a result, then return to the studio', () => {
   const running = worker('a', [event('test', 'start', now)], { state: 'running', openTools: [{ tool: 'bash', at: now, background: false }] });
   assert.equal(whereabouts(running, now), 'ci');
   const done = worker('a', [event('push', 'ok', now)]);
   assert.equal(whereabouts(done, now + 14_000), 'git');
-  assert.equal(whereabouts(done, now + 16_000), floorOf('mail'));
-  assert.equal(whereabouts(worker('a', [event('push', 'unknown', now)]), now), floorOf('mail'), 'an unknown outcome sends nobody anywhere');
+  assert.equal(whereabouts(done, now + 16_000), 'studio');
+  assert.equal(whereabouts(worker('a', [event('push', 'unknown', now)]), now), 'studio', 'an unknown outcome sends nobody anywhere');
   for (const state of ['finished', 'offline', 'quiet']) assert.equal(whereabouts({ ...running, state }, now), 'studio');
   assert.equal(whereabouts(worker('a', [], { absent: true, state: 'quiet' }), now), 'studio');
   assert.equal(whereabouts(worker('a', [event('compact', 'ok', now)]), now), 'archive', 'the archive is for compactions only');
@@ -52,17 +52,17 @@ test('no rides with motion paused, on a change of source or after winding a repl
   assert.deepEqual(where(wound, 'a', 5.05), ['ci']);
 });
 
-test('projects keep their floor when others move in, and idle ones are capped, not lost', () => {
-  const tower = createTower(), at = (p) => tower.floor(floorOf(p))?.number;
-  tower.update(view([worker('a', [], { project: 'pear' }), worker('b', [], { project: 'quince' })]));
-  const before = [at('pear'), at('quince')];
-  tower.update(view([worker('a', [], { project: 'pear' }), worker('b', [], { project: 'quince' }), worker('c', [], { project: 'apple' })]));
-  assert.deepEqual([at('pear'), at('quince')], before);
-  assert.ok(at('apple'));
-  const memory = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`old-${i}`, { completed: i }]));
-  tower.update(view([worker('a', [], { project: 'pear' })], { memory }));
-  assert.ok(at('old-19'));
-  assert.equal(tower.floors.filter((f) => f.type === 'project').length + tower.hidden, 21);
+test('every project works in the one studio, with desks counted apart from the annex', () => {
+  const tower = createTower(), crew = ['pear', 'quince', 'apple'].map((project) => worker(project, [], { project }));
+  const slots = (t) => tower.on('studio', t).map((q) => [q.id, q.slot, q.off]).sort();
+  tower.update(view([...crew, worker('napper', [], { project: 'fig', state: 'quiet' })]));
+  tower.step(0, now);
+  assert.deepEqual(slots(0), [['apple', 2, false], ['napper', 0, true], ['pear', 0, false], ['quince', 1, false]]);
+  // Going off shift moves someone to the annex without an elevator ride or a shared spot.
+  tower.update(view([{ ...crew[0], state: 'quiet' }, crew[1], crew[2], worker('napper', [], { project: 'fig', state: 'quiet' })]));
+  tower.step(1, now);
+  assert.equal(tower.lift(1).rider, undefined);
+  assert.deepEqual(slots(1), [['apple', 2, false], ['napper', 0, true], ['pear', 1, true], ['quince', 1, false]]);
 });
 
 test('someone leaving the feed mid-ride frees the elevator for the next', () => {

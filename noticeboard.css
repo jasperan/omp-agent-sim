@@ -2,7 +2,7 @@
 .shelves {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  border-bottom: 1px solid #335168;
+  border-bottom: 1px solid var(--edge);
   margin: 0 8px 8px;
 }
 .shelves button { min-width: 0; padding: 2px; font-size: 12px; color: var(--muted); }
@@ -12,7 +12,7 @@
 .board-line { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 .board-line time { margin-left: auto; }
 .board-link { font-weight: bold; color: #99edd7; text-align: left; min-width: 0; padding: 4px; min-height: 28px; }
-#board-body > .board-link { display: block; width: 100%; padding: 9px; margin-top: 8px; background: #18374a; }
+#board-body > .board-link { display: block; width: 100%; padding: 9px; margin-top: 8px; background: var(--raised); }
 #board-body > .board-link[aria-pressed=true] { background: #235357; box-shadow: inset 3px 0 #92f1cc; }
 #board-body small { display: block; margin-top: 4px; }
 #board-body [data-file] + .board-line, #board-body .board-line + .board-line { margin-top: 2px; padding-left: 12px; }
@@ -28,9 +28,8 @@
   width: calc(100% - 2 * var(--gap));
   height: calc(100% - 2 * var(--gap));
   margin: var(--gap);
-  border: 8px solid #a85f3c;
-  border-radius: 0;
-  box-shadow: 0 0 0 4px #201c37, inset 0 0 0 4px #201c37, inset 0 8px #ffc27266, 0 12px 0 4px #201c3780;
+  border-width: 8px;
+  box-shadow: var(--framed);
   animation: unfold 0.4s 0.25s steps(10) backwards; /* The camera leaves for the wall first. */
 }
 #bulletin[data-wide] .shelves { grid-template-columns: repeat(5, minmax(0, 120px)); }

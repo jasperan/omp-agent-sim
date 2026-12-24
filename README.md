@@ -10,13 +10,13 @@ Six oak desks, a late train, the soft hum of servers. Across the bridge, someone
 
 <p align="center"><img src="assets/rooftop.png" width="1000" alt="The studio at dusk with its blue database wing and separate chill annex."></p>
 
-[![Midnight shift](assets/evening.png)](assets/office.mp4)
+[![Midnight shift](assets/evening.png)](https://github.com/jasperan/omp-agent-sim/releases/download/media/office.mp4)
 
-<p align="center"><a href="assets/office.mp4">Midnight in the office · 26s</a> · <a href="assets/desk.mp4">At the desks · 14s</a> · <a href="assets/shift.mp4">Every demo turn · 64s at 2.5×</a> · <a href="assets/evening.png">Full-size still</a></p>
+<p align="center"><a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/office.mp4">Midnight in the office · 26s</a> · <a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/desk.mp4">At the desks · 14s</a> · <a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/shift.mp4">Every demo turn · 64s at 2.5×</a> · <a href="assets/evening.png">Full-size still</a></p>
 
 After Hours turns the activity in your [Oh My Pi](https://github.com/can1357/oh-my-pi) sessions into a shared, isometric office. Leave it on a second screen, or zoom in when someone raises a hand. Both recordings use the built-in demo, not anyone’s private work.
 
-**Filmed during implementation:** [Live office · 22s](assets/implementation-live.mp4) · [Accelerated view · 34s](assets/implementation-lapse.mp4) · [Tool results · 24s](assets/implementation-upgraded.mp4) · [Chill annex · 18s](assets/implementation-annex.mp4). These are real work sessions from this project, filtered to show activity without prompts, arguments, file contents or other projects.
+**Filmed during implementation:** [Live office · 22s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-live.mp4) · [Accelerated view · 34s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-lapse.mp4) · [Tool results · 24s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-upgraded.mp4) · [Chill annex · 18s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-annex.mp4). These are real work sessions from this project, filtered to show activity without prompts, arguments, file contents or other projects.
 
 ## Come on in
 
@@ -51,6 +51,7 @@ Hover over a character to see their nameplate. It disappears when the pointer le
 
 - **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
 - **Green `+1,234` is output, blue `+86` is input.** Each tool result, including errors and background completions, shows its own counts and elapsed seconds above the worker. After Hours prefers reported counts and otherwise counts the returned text and tool arguments locally with `o200k_base`. These are per-action counts, not the model’s full context or a bill. Missing measurements aren’t guessed. The live feed sends numbers and counting methods, not arguments or results. It doesn’t replay old popups.
+- **Rainbow lettering is what a finished task saved.** Up to three popups rise above the worker: **Tool tokens** on blue, **Tool output** on green and **Task cost** on plum. They compare the same things as the stats bar below, for that one task. A measure nobody took is left out, and a task that saved nothing shows none.
 - **Typing means output is arriving.** The plugin listens for live assistant deltas. Faster measured or estimated output moves the paws faster. A running command, saved session log or demo alone never triggers typing.
 - **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
 - **The stats bar** totals model input (including cache) and output. **Oracle savings** compares cumulative totals, not averages of individual percentages. Workers leaving the office don’t erase their contributions. Shared viewers see aggregates only. **≥** and **~** mark incomplete coverage; **—** means pending or unavailable.
@@ -74,8 +75,8 @@ If your browser requests reduced motion, the office starts paused. Click **Resum
 ### Getting back to work
 
 - **Needs you** groups outstanding approvals, questions and unresolved failures. A worker can be running **and** awaiting approval. Press `N` for the next request, or open **Crew** and press `/` to search by name, project, role or model. Failed results get a 30-second grace period for retries. Browser notifications are opt-in under settings and require an open page.
-- **Shift** (`S`) lists observed changes, passes after failures, shared edits, open requests, tools running for a minute or more, and measured model rates and usage. After 30 minutes away it opens on return. A coverage warning means some records may be missing. The last 14 active days of totals stay in this browser; demo and replay don’t contribute.
-- **Building** (`E`) opens the floor directory. Enter a project to isolate its residents, or visit the rooftop garden and infrastructure rooms. Work artifacts such as a package, stamp or packet illustrate observed activity, not the status of an entire deployment. Use the floor button at the bottom to return. **Office layout** exchanges workstation designs and changes rug colours without moving walkways.
+- **Shift** (`S`) opens a time card with a portrait and stamps for everyone who finished, failed or passed tests. Below it are shared edits, open requests, tools running for a minute or more, and measured model rates and usage. After 30 minutes away it opens on return. A coverage warning means some records may be missing. The last 14 active days of totals stay in this browser; demo and replay don’t contribute. **Oracle savings by day** charts tool tokens, tool output and task cost over the last 14 UTC days. It counts what arrives while this browser has the office open, plus anything the same server recorded since your last visit. A day without measurements stays blank.
+- **Building** (`E`) opens the floor directory: the main studio, where every project works together, plus the rooftop garden and shared infrastructure rooms. The sky outside follows your light setting. Choose the studio to go back to the crew. Work artifacts such as a package, stamp or packet illustrate observed activity, not the status of an entire deployment. **Settings → Arrange the office** exchanges workstation designs and changes rug colours without moving walkways.
 - **Scrapbook** (`K`) collects portraits and shared history. **Personalize** includes seasonal layers, desk accessories, presets and a project uniform. Appearance codes share the look, not the resident’s name or session. These choices and keepsakes live in your browser.
 
 ### Watching a team
@@ -91,7 +92,7 @@ If your browser requests reduced motion, the office starts paused. Click **Resum
 
 ### At the whiteboard
 
-<p align="center"><a href="assets/board.mp4"><img src="assets/board.png" width="900" alt="The office whiteboard with the demo crew’s checklist beside the floor."></a><br><a href="assets/board.mp4">Watch the whiteboard · 12 seconds</a></p>
+<p align="center"><a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/board.mp4"><img src="assets/board.png" width="900" alt="The office whiteboard with the demo crew’s checklist beside the floor."></a><br><a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/board.mp4">Watch the whiteboard · 12 seconds</a></p>
 
 Click the sticky notes on the wall or open **Board** in the toolbar.
 Use **Fold** to keep the room visible. In replay, use the coloured marks to jump between failures, handoffs, approvals, questions and test passes. **Skip quiet** compresses long gaps without issuing any commands.
@@ -108,13 +109,13 @@ Saved recordings, scrubbed note text and file basenames are for the direct local
 
 ### The server room
 
-Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. The turquoise neon stays on even when the sign reads **IDLE**. The sign counts open operations. Gold requests arc up to the cloud; cyan **RESULT** packets take a lower path back to the worker only after a confirmed success. A failure, lost connection or missing result never generates a return packet.
+Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. The turquoise neon pulses slowly and steadily, even when the sign reads **IDLE**. The sign counts open operations. Gold requests arc up to the cloud under a message such as **Reading Oracle** or **Saving to Oracle**; cyan replies such as **Oracle answered** take a lower path back to the worker only after a confirmed success. A failure, lost connection or missing result never generates a return packet.
 
-[![Oracle room at midnight](assets/oracle.png)](assets/oracle.mp4)
+[![Oracle room at midnight](assets/oracle.png)](https://github.com/jasperan/omp-agent-sim/releases/download/media/oracle.mp4)
 
-<p align="center"><a href="assets/oracle.mp4">Local reads and vector reranking · 14s demo</a> · <a href="assets/oracle.png">Server room still</a></p>
+<p align="center"><a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/oracle.mp4">Local reads and vector reranking · 14s demo</a> · <a href="assets/oracle.png">Server room still</a></p>
 
-The demo shows **LOCAL** container reads, **DRIVER RERANK** calls and returning results. Live **DSN** connections use the database’s TCP listener. The cloud is a visual destination, not a claim about where the database is hosted. No SQL, rows or credentials are displayed.
+The demo shows container reads (**Reading Oracle**), driver calls (**Ranking results**) and their replies. Several calls from one worker travel together with a count, such as **×3**. Select a worker to see which connection a call used. The cloud is a visual destination, not a claim about where the database is hosted. No SQL, rows or credentials are displayed.
 
 **Oracle detection is on by default.** The watcher recognizes visible inline reads through Python `oracledb`, SQL*Plus and SQLcl. It doesn’t poll your database, inspect other processes or infer traffic just because a client is installed or a container is running. SQL hidden in an external script isn’t visible without instrumentation. `node --test integration/oracle.mjs` checks the installed Python driver and both SQL*Plus paths with a local `oracle-agent-db` container, `FREEPDB1` and a valid internal `ORACLE_PWD`.
 
@@ -141,9 +142,9 @@ The Oracle memory transcript plugin saves conversation messages, not a tool audi
 
 After installing the Oracle dependencies above, configure the local `~/.oracle-memory/config.json` with Oracle Memory. To opt in, start the **server** with `AFTER_HOURS_REPORTS=1 npm start`. Use the direct loopback page, then **Crew → an agent → Activity report**. Refresh for new results. Shared links cannot access reports.
 
-To limit logging to one checkout, run `AFTER_HOURS_REPORT_PROJECT="$PWD" AFTER_HOURS_REPORTS=1 npm start` from that checkout. Only OMP sessions with that exact working directory qualify, including symlink aliases. Missing directory information is excluded. Without the project setting, logging covers all OMP projects. Actions are saved as they happen. Only when an agent walks away from their desk to rest do viewers see one **DRIVER STORE** upload for the confirmed writes, without seeing the saved rows.
+To limit logging to one checkout, run `AFTER_HOURS_REPORT_PROJECT="$PWD" AFTER_HOURS_REPORTS=1 npm start` from that checkout. Only OMP sessions with that exact working directory qualify, including symlink aliases. Missing directory information is excluded. Without the project setting, logging covers all OMP projects. Actions are saved as they happen. Only when an agent walks away from their desk to rest do viewers see one **Saving to Oracle** upload for the confirmed writes, without seeing the saved rows.
 
-A rainbow percentage above that upload shows Oracle Vector Agent’s measured token savings across tool results in that session: total tokens saved divided by total tokens before shaping. Without positive session measurements there’s no percentage. Activity reporting alone never counts as savings.
+The rainbow **Tool tokens** popup of a finished task shows Oracle Vector Agent’s measured savings: tokens saved divided by tokens before shaping, across that task’s tool results. Activity reporting alone never counts as savings.
 
 - This saves completed OMP tool actions observed **while enabled**, even with no viewer. No earlier logs are imported. Calls without results, time offline and other runtimes aren’t covered. A long database outage or a restart with queued actions can leave gaps.
 - The separate `AFTERHOURS` store holds opaque session and parent IDs, a deduplication key, timestamp, fixed tool category, outcome, available counts, counting methods and duration. No prompts, commands, arguments, result text, paths, names or summaries. Session IDs are stable and timings can reveal work patterns. Anyone with database access to this store can see that metadata.
@@ -174,7 +175,7 @@ https://github.com/user-attachments/assets/4a959a2a-ead4-4a6f-a655-b40b18b7e49f
 
 <p align="center"><img src="assets/evening.png" width="800" alt="The woodland crew shares one isometric studio, with a café, arcade, reading nook and a long rug for extra teammates."></p>
 
-After Hours discovers concurrent OMP sessions automatically, including multiple sessions in the same project. Each boss has a crown, their own team in **Crew** and separate activity. The team map follows parent links, not worker names. Open the main studio to see all projects at once. The extension announces an open session by opaque ID even before its first log entry. The watcher follows saved logs for activity. Breaks, weather and screen pixels are illustrations.
+After Hours discovers concurrent OMP sessions automatically, including multiple sessions in the same project. Each boss has a crown, their own team in **Crew** and separate activity. The team map follows parent links, not worker names. Workers from every project share the main studio; **Crew** groups them by project, and its search narrows the list. The extension announces an open session by opaque ID even before its first log entry. The watcher follows saved logs for activity. Breaks, weather and screen pixels are illustrations.
 
 Start a new OMP session after installing or updating the plugin to enable live typing where supported. The typing signal contains timing, an opaque session ID and optional rate data, never the generated text. Without the live signal, workers still show tool activity from the logs.
 
@@ -200,4 +201,6 @@ Set these before launching OMP. Use a separate port for a second session store o
 
 Run `npm start`, then open `http://127.0.0.1:4317/?demo&at=0&motion=off&scene=crowd&light=day`. `at` is seconds into the demo. Try `scene=sleep`, `incident` or `server`, or omit `scene` for the regular shift. To follow 50 workers across the bridge and back, open `?demo&scene=changeover&at=0` with motion on. At 45 seconds everyone is on break. Demo tool counts are illustrative, never measured usage.
 
-Run `npm test` for the Node checks. `node integration/visual.mjs` compares ten demo views against saved pixel samples in a temporary Chrome profile. Set `CHROME` to the browser executable or `SHOTS` to a directory for full screenshots. Use `--accept` only after reviewing intended art changes.
+Run `npm test` for the Node checks. `npm run test:visual` compares ten demo views against saved pixel samples in a temporary Chrome profile. Set `CHROME` to the browser executable or `SHOTS` to a directory for full screenshots. Use `npm run test:visual -- --accept` only after reviewing intended art changes. GitHub runs both checks on every pull request.
+
+`npm run record` films the demo again for this page, using Chrome and `ffmpeg`. Add names to record only some, such as `npm run record -- desk.mp4 board.png`. Pictures go to `assets/`. Films go to `media/`, which Git ignores; they are published on the [media release](https://github.com/jasperan/omp-agent-sim/releases/tag/media).

@@ -77,7 +77,7 @@ const query = new URLSearchParams(location.search);
 let demo = query.has('demo');
 const scenario = query.get('scene');
 const clouds = createClouds();
-let project = null, floorWorld, roster, everyone, cast, previousDemo, hadCloud = false;
+let cast, previousDemo, hadCloud = false;
 let world, liveWorld, book, season, pageKind,
   view,
   room,
@@ -114,7 +114,7 @@ const player = projector((frame, reset) => {
   recorded = { workers: frame.workers, memory: {}, connectedIds: [] };
   if (reset) {
     world = createWorld({ replay: true });
-    clearFloor();
+    clearScene();
   }
   updateLight();
   sync(reset);
@@ -170,7 +170,6 @@ const desk = createConsole(el('console'), { select, board: openBoard, team: show
 const inspector = createInspector(el('people'), {
   select,
   close: closePanel,
-  focusProject,
   follow(id) {
     manual();
     camera.track(id);
@@ -194,36 +193,19 @@ const chromeUI = initChrome(delta => {
 });
 const legacy = createLegacy();
 const attention = createAttention({ select });
-const tower = createBuilding({ select, focusProject, clouds });
+const tower = createBuilding({ select, showStudio, clouds });
 const shift = createShift({ select, storage: saved });
 const layout = createLayout({ storage: saved, redraw: () => { dirty = true; } });
-const back = document.createElement('button');
-back.id = 'return-floor';
-back.hidden = true;
-back.onclick = () => focusProject(null);
-el('detail').before(back);
 
-function clearFloor() {
-  project = floorWorld = null;
-  back.hidden = true;
+function clearScene() {
   previousDemo = undefined;
   clouds.clear();
 }
-function focusProject(name) {
+function showStudio() {
   manual();
-  clearFloor();
-  if (name) {
-    project = name;
-    // A separate seating plan, never a second set of saved preferences.
-    floorWorld = createWorld({ replay: true });
-    back.textContent = `← ${project}`;
-    back.title = `Leave ${project} · return to the main studio`;
-    back.hidden = false;
-  }
   closePanel();
   camera.fit();
-  sync(true);
-  announce(project ? `${project} floor` : 'Main studio');
+  announce('Main studio');
 }
 function openFromMenu(fn) {
   return () => { el('more').open = false; fn(); };
@@ -273,15 +255,8 @@ function sync(initial = false) {
     returned = true;
     residence.remember(feed.workers);
   }
-  const full = [...view.workers, ...world.residents()];
-  everyone = { ...view, workers: full.map(world.display) };
-  view = everyone;
-  if (project) {
-    const memory = Object.hasOwn(view.memory, project) ? { [project]: view.memory[project] } : {};
-    const workers = full.filter(w => w.project === project);
-    floorWorld.sync(workers, memory, now(), initial);
-    view = { ...view, memory, workers: workers.map(world.display) };
-  }
+  // Every project shares this one room, whoever is at work or resting.
+  view = { ...view, workers: [...view.workers, ...world.residents()].map(world.display) };
   if (demo && !recorded) {
     if (!initial && previousDemo !== undefined)
       for (const w of view.workers) for (const e of w.events)
@@ -289,11 +264,12 @@ function sync(initial = false) {
           clouds.add({ id: w.id, input: e.input, output: e.output, elapsedMs: e.durationMs });
     previousDemo = now();
   }
-  layout.load(project, recorded ? 'replay' : demo ? 'demo' : 'live');
-  [roster] = world.floors(now(), scene, still);
-  cast = new Map(roster.actors.map(a => [a.id, a]));
-  legacy.update({ ...everyone, actors: roster.actors, now: now(), online: online(), demo, replay: player.active });
-  for (const a of roster.actors) decorate(a);
+  clouds.settle(view.workers, initial || returning || document.hidden);
+  layout.load(recorded ? 'replay' : demo ? 'demo' : 'live');
+  [room] = world.floors(now(), scene, still);
+  cast = new Set(room.actors.map(a => a.id));
+  legacy.update({ ...view, actors: room.actors, now: now(), online: online(), demo, replay: player.active });
+  for (const a of room.actors) decorate(a);
   board = bulletins(view.workers);
   flying = deliveries(board.letters, now(), initial || still || (!demo && !recorded && !online()));
   database = traffic(current || recorded || demo ? view.workers : [], now(), initial || still || !(current || recorded || demo));
@@ -307,7 +283,7 @@ function sync(initial = false) {
   refresh();
 }
 function updateDesk() {
-  panel.update(board, view.workers, demo, player.active, roster.actors);
+  panel.update(board, view.workers, demo, player.active, room.actors);
   desk.update({ ...view, demo, replay: player.active, online: online() });
   book = null;
 }
@@ -315,22 +291,10 @@ function decorate(a) {
   a.legacy = legacy.get(a.id);
 }
 function paint(synced = false) {
-  if (!synced) [roster] = world.floors(now(), scene, still);
-  if (floorWorld) {
-    [room] = floorWorld.floors(now(), scene, still);
-    for (const a of room.actors) {
-      const original = cast.get(a.id);
-      if (original) {
-        for (const field of ['nickname', 'look', 'outfit', 'garment', 'accessory', 'decor', 'pastime', 'legacy', 'lookExtras'])
-          a[field] = original[field];
-      } else decorate(a);
-    }
-  } else {
-    room = roster;
-    for (const a of room.actors) if (!cast.has(a.id)) {
-      cast.set(a.id, a);
-      decorate(a);
-    }
+  if (!synced) [room] = world.floors(now(), scene, still);
+  for (const a of room.actors) if (!cast.has(a.id)) {
+    cast.add(a.id);
+    decorate(a);
   }
   if (!book) {
     book = almanac(view.memory, { crew: room.actors, demo });
@@ -345,8 +309,6 @@ function paint(synced = false) {
   const at = now();
   const trafficFrame = !still && !demo && !recorded && online() ? uploads(room.actors, view.workers, database, at) : database;
   moving = camera.draw(room, scene, {
-    floor: project || 'studio',
-    project,
     layout: layout.value,
     legacy: legacy.draw,
     desk: legacy.desk,
@@ -446,11 +408,11 @@ function refresh() {
   );
   text('mode', demo || player.active ? 'Go live' : 'Play demo');
 
-  const shared = { ...everyone, project, actors: roster.actors, still, selected, online: online(), demo,
+  const shared = { ...view, light, actors: room.actors, still, selected, online: online(), demo,
     replay: player.active, scene, now: now(), rates: !demo && !recorded && online() ? meter.samples(now()) : undefined };
   attention.update(shared);
   // Keep history and session controls in Crew, but only draw people still here.
-  tower.update(roster.home.size ? { ...shared, workers: shared.workers.filter(w => !roster.home.has(w.id)) } : shared);
+  tower.update(room.home.size ? { ...shared, workers: shared.workers.filter(w => !room.home.has(w.id)) } : shared);
   shift.update(shared);
   chromeUI({ ...shared, view, screen: el('screen').value, weather: el('weather').value, light });
   const { workers } = view;
@@ -509,7 +471,6 @@ function updatePanel() {
     workers: view.workers,
     actors: room.actors,
     home: room.home,
-    project,
     still,
     memory: view.memory,
     connectedIds: view.connectedIds,
@@ -661,7 +622,6 @@ function closePanel() {
 }
 function visit(id) {
   manual();
-  if (project && !person(id) && everyone.workers.some(w => w.id === id)) focusProject(null);
   selected = id;
   mapTeam();
   camera.show(id);
@@ -865,10 +825,7 @@ function connect() {
     if (demo || recorded || !online()) return;
     const pulse = JSON.parse(e.data);
     meter.pulse(pulse, Date.now() + clockOffset);
-    if (!still) {
-      world.generation(pulse, now());
-      floorWorld?.generation(pulse, now());
-    }
+    if (!still) world.generation(pulse, now());
   });
   stream.onmessage = (e) => {
     heard();
@@ -889,7 +846,7 @@ function connect() {
 }
 
 function start() {
-  clearFloor();
+  clearScene();
   world = demo ? createWorld() : (liveWorld ??= createWorld({ live: true }));
   camera.fit();
   selected = null;

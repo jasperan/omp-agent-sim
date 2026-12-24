@@ -3,11 +3,6 @@
   max-height: min(760px, calc(100dvh - 24px));
   padding: 0;
   overflow: hidden;
-  color: #f8deb4;
-  background: #201c37;
-  border: 2px solid #d9a05b;
-  border-radius: 0;
-  box-shadow: 0 6px #0c1929;
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -15,9 +10,6 @@
 .controls[open] {
   display: flex;
   flex-direction: column;
-}
-.controls::backdrop {
-  background: #0c1929b8;
 }
 .controls header {
   display: flex;

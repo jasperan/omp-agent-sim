@@ -38,13 +38,13 @@ async function play(element, name) {
   element.classList.remove(name);
 }
 
-function snapshot() {
+export function snapshot() {
   const canvas = node('canvas', 'mugshot');
   canvas.width = canvas.height = 32;
   canvas.setAttribute('aria-hidden', 'true');
   return canvas;
 }
-function pose(canvas, actor, name) {
+export function pose(canvas, actor, name) {
   const key = actor ? JSON.stringify([actor.look, actor.outfit, actor.role, actor.accessory, actor.lookExtras]) : name;
   if (canvas.dataset.key === key) return;
   canvas.dataset.key = key;

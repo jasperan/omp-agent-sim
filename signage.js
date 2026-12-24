@@ -3,6 +3,7 @@
 // distance; the shapes keep to whole pixels like the office below.
 import { providerIcon } from './badges.js';
 import { projectTape } from './bulletins.js';
+import { displayFont } from './typeface.js';
 
 const ink = '#201c37',
   paper = '#fff3cd',
@@ -102,7 +103,7 @@ export function createSignage(ctx) {
   let targets = [];
 
   function setFont(size) {
-    const next = `600 ${Math.round(size)}px system-ui, sans-serif`;
+    const next = displayFont(size);
     if (next !== font) widths.clear();
     ctx.font = font = next;
     ctx.textBaseline = 'middle';
@@ -153,7 +154,7 @@ export function createSignage(ctx) {
     const { W, H, s, px, X, Y, body, options, hover, focus, reserved } = env;
     const { selected } = options;
     const scale = s / px,
-      size = clamp(7 * scale, 13, 15) * px,
+      size = (scale >= 2.4 ? 20 : 15) * px,
       unit = Math.max(1, Math.round((scale >= 2.4 ? 1.5 : 1) * px)),
       big = Math.max(2, Math.round(1.7 * px)),
       gap = Math.round(4 * px);
@@ -331,7 +332,7 @@ export function createSignage(ctx) {
 
   // The caption of a cinema shot: where it goes, and how to paint it over everything else.
   function caption({ title, text, project }, alpha, { W, H, px }) {
-    const size = 14 * px,
+    const size = 15 * px,
       pad = Math.round(12 * px),
       bar = Math.max(2, Math.round(3 * px)),
       row = Math.round(20 * px),

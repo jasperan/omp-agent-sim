@@ -11,12 +11,11 @@ import { designs } from './desks.js';
 const fabrics = ['Harbour', 'Ember', 'Iris', 'Fern'];
 const order = [0, 1, 2, 3, 4, 5];
 const stations = designs.map(d => d.name.slice(4));
-function restore(value, project) {
+function restore(value) {
   const valid = Array.isArray(value?.desks) && value.desks.length === 6 && order.every(i => value.desks.includes(i));
-  const hash = [...(project ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0);
   return {
     desks: valid ? [...value.desks] : [...order],
-    rugs: colors[value?.rug] ?? colors[hash % colors.length],
+    rugs: colors[value?.rug] ?? colors[0],
   };
 }
 export function createLayout({ storage, redraw }) {
@@ -34,7 +33,7 @@ export function createLayout({ storage, redraw }) {
   const feedback = document.createElement('p');
   feedback.setAttribute('role', 'status');
   dialog.append(title, help, desks, palette, feedback, controls);
-  let key, floor, draft, current, picked;
+  let key, draft, current, picked;
   const office = hash(location.pathname.replace(/[^/]*$/, ''));
   function button(parent, label, action) {
     const b = document.createElement('button');
@@ -68,7 +67,7 @@ export function createLayout({ storage, redraw }) {
     const b = button(palette, fabrics[i], () => { draft.rugs = rug; render(); });
     b.style.borderBottom = `4px solid ${rug[0]}`;
   }
-  button(controls, 'Reset', () => { draft = restore(null, floor); picked = null; render(); });
+  button(controls, 'Reset', () => { draft = restore(null); picked = null; render(); });
   button(controls, 'Cancel', () => dialog.close());
   button(controls, 'Save layout', () => {
     current = draft;
@@ -77,18 +76,17 @@ export function createLayout({ storage, redraw }) {
     dialog.close();
   });
   dialog.onclose = () => { draft = null; redraw(); };
-  function load(project, mode) {
-    const next = `afterHours.layout.1.${office}.${mode}.${project ? hash(project) : 'studio'}`;
+  function load(mode) {
+    const next = `afterHours.layout.1.${office}.${mode}.studio`;
     if (key === next) return;
     if (dialog.open) dialog.close();
     key = next;
-    floor = project;
     let value;
-    try { value = JSON.parse(storage[key]); } catch { /* Start from the floor's own colours. */ }
-    current = restore(value, project);
+    try { value = JSON.parse(storage[key]); } catch { /* Start from the house colours. */ }
+    current = restore(value);
   }
   function open() {
-    title.textContent = floor || 'Main studio';
+    title.textContent = 'Main studio';
     feedback.textContent = 'Back row 1–3 · front row 4–6';
     picked = null;
     draft = { ...current, desks: current.desks.slice() };

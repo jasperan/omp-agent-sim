@@ -42,9 +42,9 @@ function wornBy(actor, extras = actor.lookExtras) {
 }
 
 export function createLegacy() {
-  const live = { book: openBook(storeName()), met: new Set(), walls: new Map() },
+  const live = { book: openBook(storeName()), met: new Set() },
     // The demo keeps its scripted history in memory, apart from the real one.
-    demo = { book: openBook(), met: new Set(), walls: new Map(), days: new Map() };
+    demo = { book: openBook(), met: new Set(), days: new Map() };
   let side = live,
     replay = false,
     now = Date.now(),
@@ -206,13 +206,7 @@ export function createLegacy() {
     };
   }
   // The parts of the history that hang in the room, as few numbers as it takes.
-  // The floor of one project shows only what belongs to that project.
-  function exhibit({ plant, album, projects, anniversary }, name) {
-    if (name) {
-      projects = projects.filter((p) => p.name === name);
-      anniversary = '';
-      plant = steps(projects[0]?.days ?? 0, plantSteps);
-    }
+  function exhibit({ plant, album, projects, anniversary }) {
     return {
       plant,
       album: steps(album, albumSteps),
@@ -226,15 +220,13 @@ export function createLegacy() {
     };
   }
   // The art is painted once and kept until something in it changes.
-  function wallOf(name = '') {
-    const { office, walls } = side;
-    let hung = walls.get(name);
+  function keepsakes() {
+    const { office, hung } = side;
     if (hung?.office === office) return hung.wall;
-    const wall = exhibit(office, name),
+    const wall = exhibit(office),
       key = JSON.stringify(wall);
-    hung = { office, key, wall: hung?.key === key ? hung.wall : wall };
-    walls.set(name, hung);
-    return hung.wall;
+    side.hung = { office, key, wall: hung?.key === key ? hung.wall : wall };
+    return side.hung.wall;
   }
 
   function update(next) {
@@ -316,16 +308,14 @@ export function createLegacy() {
       for (const [resident, who] of present) if (who === id) key = resident;
       page.open(key);
     },
-    // Wall and shelf keepsakes, between the furniture and the people. `project`
-    // names the floor on show, if it is not the shared one.
-    draw(ctx, actors, p, { still = false, project } = {}) {
-      if (!replay && side.office) drawKeepsakes(ctx, wallOf(project), p, still);
+    // Wall and shelf keepsakes, between the furniture and the people.
+    draw(ctx, actors, p, { still = false } = {}) {
+      if (!replay && side.office) drawKeepsakes(ctx, keepsakes(), p, still);
     },
     // The memory post beside desk `index`, in the station's own mirrored coordinates.
-    // Desks people have left are those of the shared floor.
-    desk(ctx, index, owner, p, { still = false, project } = {}) {
+    desk(ctx, index, owner, p, { still = false } = {}) {
       if (replay) return;
-      const legacy = owner ? known.get(owner.id) : project ? undefined : vacant[index];
+      const legacy = owner ? known.get(owner.id) : vacant[index];
       if (legacy) drawPost(ctx, legacy, p, still);
     },
   };

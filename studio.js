@@ -347,6 +347,29 @@ export function studio(canvas) {
     }
     person(x, y, dir, a, 2, p);
   }
+  // In a crowd, everyone on a cushion keeps a picture of themselves. A third are redrawn
+  // each time, or whoever has just changed what they are doing.
+  const cushions = new Map(), crowd = 12;
+  let turn = 0;
+  function cushion(a, p, x, y, dir, i) {
+    let own = cushions.get(a.id);
+    if (!own) {
+      const sprite = document.createElement('canvas');
+      sprite.width = 160;
+      sprite.height = 152;
+      cushions.set(a.id, (own = { sprite, g: sprite.getContext('2d') }));
+    }
+    const doing = `${a.state}|${a.beat}|${a.action}|${a.cue}|${dir}|${a.seat}`;
+    if (own.doing !== doing || (turn + i) % 3 === 0) {
+      const { g } = own;
+      own.doing = doing;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, 160, 152);
+      g.setTransform(dir, 0, 0, 1, 80, 112);
+      drawCircleSeat(g, a, p, false);
+    }
+    c.drawImage(own.sprite, x - 80, y - 112);
+  }
   let afternoon = false, rugs;
   return function render(actors, t, opts = {}) {
     const { still = false, phase = 0, light = lighting() } = opts,
@@ -395,7 +418,7 @@ export function studio(canvas) {
     windows(city, drift);
     c.drawImage(furnishings, 0, 0);
     indoor(c, p, opts.season ?? 'summer', snowDepth(t, opts.weather), { ...opts, light, time: t });
-    databaseLights(c, p, opts.database?.active);
+    databaseLights(c, p, opts.database?.active, still);
     if (opts.board) fixtures(c, opts.board, opts.book, opts.now, actors);
     // The brass gate slides shut behind the last person in the doorway.
     let gap = 0;
@@ -434,6 +457,9 @@ export function studio(canvas) {
       const [x, y] = seatAt(a.seat);
       return visible(x, y);
     });
+    const crowded = !still && free.length > crowd;
+    if (crowded) turn++;
+    if (cushions.size > free.length + crowd) cushions.clear();
     free.push(cat);
     const depth = (a) => a.walk?.y ?? seatAt(a.seat)[1];
     free.sort((a, b) => depth(a) - depth(b));
@@ -444,10 +470,11 @@ export function studio(canvas) {
       else if (a.walk) walker(a, p, still);
       else {
         const [x, y, dir] = seatAt(a.seat);
+        if (crowded) cushion(a, p, x, y, dir, next);
         c.save();
         c.translate(x, y);
         c.scale(dir, 1);
-        drawCircleSeat(c, a, p, still);
+        if (!crowded) drawCircleSeat(c, a, p, still);
         if (a.action === 'smoke') smoke(a.actionAge);
         c.restore();
       }

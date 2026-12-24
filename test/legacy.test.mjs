@@ -114,19 +114,18 @@ test('days away, wardrobe changes and damaged storage', () => {
   }
 });
 
-test('a desk keeps the mementos of whoever left it, on the shared floor only', () => {
+test('a desk keeps the mementos of whoever left it', () => {
   storage();
   sync(createLegacy(), [worker('a', 'Ada', { events: [{ at: now, outcome: 'tests-passed' }] })]);
   const legacy = createLegacy();
   sync(legacy, [], { online: false });
-  const drawn = (index, opts) => {
+  const drawn = (index) => {
     let n = 0;
-    legacy.desk({ fillRect: () => n++ }, index, undefined, 0, opts);
+    legacy.desk({ fillRect: () => n++ }, index, undefined, 0);
     return n;
   };
   assert.ok(drawn(0) > 0);
   assert.equal(drawn(1), 0);
-  assert.equal(drawn(0, { project: 'grove' }), 0);
   sync(legacy, [], { replay: true });
   assert.equal(drawn(0), 0);
 });

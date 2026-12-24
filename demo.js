@@ -238,6 +238,9 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
     events.push({ at, state, tool, intent, outcome: 'finished' });
   }
   const worker = { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
+  // Illustrative, like the demo's tool counts.
+  if (state === 'finished' && !quiet)
+    worker.savings = { at, tokens: 58 + (leaves % 23), chars: 41 + (leaves % 31), cost: 9 + (leaves % 13) };
   // Props in the scripted story use only steps already reached in this loop.
   if (tool && state !== 'error') worker.openTools = [{ tool, at, intent }];
   const run = events.findLast((e) => e.state === 'checking' && e.tool === 'bash' && e.outcome !== 'start');
@@ -340,5 +343,13 @@ export function showcase(seconds, nowMs = Date.now(), scenario) {
     w.provider = ['anthropic', 'openai', 'google'][i % 3];
     if (w.state === 'waiting') w.waitingFor = workers.filter(t => t.parent === w.id && t.state !== 'finished').map(t => t.id);
   }
-  return { workers, memory, connectedIds: [], available: true };
+  // Two illustrative weeks for the Shift report, with a quiet day in each.
+  const savingsDays = {};
+  for (let i = 0; i < 14; i++) if (i % 7 !== 3) {
+    const toolInput = 9000 + ((i * 37) % 11) * 700, chars = toolInput * 4, cost = 2 + (i % 5) * 0.4;
+    const saved = Math.round(toolInput * (0.42 + ((i * 5) % 7) * 0.05)), charsSaved = Math.round(chars * (0.5 + ((i * 3) % 5) * 0.12));
+    savingsDays[new Date(nowMs - i * 86400000).toISOString().slice(0, 10)] =
+      { saved, toolInput, charsSaved, chars, avoided: cost * (0.08 + ((i * 2) % 6) * 0.03), cost };
+  }
+  return { workers, memory, connectedIds: [], available: true, savingsDays };
 }
