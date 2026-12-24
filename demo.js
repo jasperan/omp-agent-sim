@@ -162,9 +162,9 @@ const cast = [
   lead(
     'paper-lantern',
     [
-      step(-460, 8, 'read', 'Reading the lantern sketches'),
-      step(-445, 12, 'edit', 'Folding the frame'),
-      step(-425, 9, 'test', 'Running the fold tests'),
+      step(-300, 8, 'read', 'Reading the lantern sketches'),
+      step(-285, 12, 'edit', 'Folding the frame'),
+      step(-265, 9, 'test', 'Running the fold tests'),
     ],
     { quiet: true },
   ),
@@ -223,7 +223,8 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
       events.push({ at, ...call, outcome: s.state === 'blocked' ? 'input' : 'start' });
       if (end > clock) break;
       at = stamp(end);
-      events.push({ at, ...call, outcome: s.outcome, tokens: 4 + (s.end * 131 + s.intent.length) % 791 });
+      events.push({ at, ...call, outcome: s.outcome, durationMs: (end - start) * 1000,
+        input: 12 + s.intent.length, output: 4 + (s.end * 131 + s.intent.length) % 791 });
       if (s.outcome === 'failed') state = 'error';
       else {
         state = 'thinking';
@@ -304,7 +305,9 @@ export function showcase(seconds, nowMs = Date.now(), scenario) {
       const record = (n, kind, outcome) => {
         if (at(n) > nowMs) return;
         const event = { at: at(n), artifact: kind, outcome, tool: 'bash', state: kind === 'test' ? 'checking' : 'running' };
-        if (outcome !== 'start') event.tokens = 24 + i * 17 + n;
+        if (outcome !== 'start') Object.assign(event, {
+          input: 10 + i * 5, output: 24 + i * 17 + n, durationMs: event.at - events.at(-1).at,
+        });
         events.push(event);
       };
       record(0, 'test', 'start');
@@ -326,7 +329,7 @@ export function showcase(seconds, nowMs = Date.now(), scenario) {
       if (scenario === 'server') {
         const since = Math.floor((clock + i) / 8) * 8 - i;
         const done = clock - since >= 5;
-        w.oracle = [{ id: `${i}-${since}`, path: i % 2 ? 'network' : 'container', phase: done ? 'success' : 'running',
+        w.oracle = [{ id: `${i}-${since}`, path: i % 2 ? 'driver' : 'container', ...(i % 2 && { action: 'rerank' }), phase: done ? 'success' : 'running',
           startedAt: origin + since * 1000, at: origin + (since + (done ? 5 : 0)) * 1000 }];
       }
       workers.push(w);

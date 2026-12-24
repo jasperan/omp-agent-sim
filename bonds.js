@@ -54,8 +54,6 @@ export const teammates = (a, b) => a.project === b.project || a.parent === b.id 
 // Whom `p` calls on next, as { kind, host }, or nothing. `free` tells who can be visited.
 export function visit(p, crowd, now, bonds, free) {
   const { actor } = p;
-  // The minimalist keeps to themselves.
-  if (actor.personality === 4) return;
   let busy = 0,
     host,
     score = -1;
@@ -65,8 +63,8 @@ export function visit(p, crowd, now, bonds, free) {
   for (const q of crowd) {
     if (q === p || !free(q)) continue;
     const bond = bonds.between(actor, q.actor) + Number(teammates(actor, q.actor));
-    // Let them have a proper nap first, and leave strangers in bed.
-    if (q.trip.activity === 'nap' && (!bond || now - q.trip.start < (q.trip.arrives + 14) * 1000)) continue;
+    // Only close friends may interrupt a long nap, never a favorite one.
+    if (q.trip.activity === 'nap' && (q.actor.pastime === 'nap' || bond < friendly || now - q.trip.start < (q.trip.arrives + 180) * 1000)) continue;
     const close = bond + ((q.hash + p.outings * 7919) % 97) / 97;
     if (close > score) [host, score] = [q, close];
   }

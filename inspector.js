@@ -1,9 +1,10 @@
 import { wardrobe } from './wardrobe.js';
 import { providerIcon } from './badges.js';
 import { createDispatch } from './dispatch.js';
-import { resultLabel } from './activity.js';
+import { duration, resultLabel } from './activity.js';
 import { button, elapsed, h, isLong, kinds, mark, queue, reconcile, setText } from './attention.js';
 import { createPortrait, matches, recentFiles, timeline } from './crew-file.js';
+import { callName, isRead } from './server-room.js';
 
 const states = {
   reading: 'Reading',
@@ -25,7 +26,11 @@ const states = {
 };
 const inactive = new Set(['finished', 'stopped', 'quiet', 'offline']);
 const shortHistory = 5,
-  shownFiles = 6;
+  shownFiles = 6,
+  reportPage = 50, // Rows the server sends at a time.
+  reportPatience = 30_000;
+const reportTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }),
+  reportWindow = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function ago(at, now) {
   const seconds = Math.max(0, Math.floor((now - at) / 1000));
@@ -58,7 +63,8 @@ export function createInspector(
   let worker,
     needs = new Map(), // Worker id -> their open requests.
     historyKey = '',
-    wholeHistory = false;
+    wholeHistory = false,
+    report; // The open activity report: { id, offset, data, failed, request }.
   const drafts = new Map();
   const personal = wardrobe(h, customize);
   const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
@@ -102,7 +108,8 @@ export function createInspector(
     }),
     changesButton = act('Changes', changes),
     replayButton = button('Replay', '', () => replayWorker(leadOf(worker).id)),
-    scrapbookButton = act('Scrapbook', scrapbook);
+    scrapbookButton = act('Scrapbook', scrapbook),
+    reportButton = button('Activity report', 'ah-report-open', openReport);
   const actions = h(
     'div',
     'ah-tools',
@@ -112,6 +119,7 @@ export function createInspector(
     changesButton,
     replayButton,
     scrapbookButton,
+    reportButton,
   );
   actions.setAttribute('role', 'group');
   actions.setAttribute('aria-label', 'Agent actions');
@@ -151,6 +159,39 @@ export function createInspector(
       wholeHistory = !wholeHistory;
       paintHistory();
     });
+
+  // Saved tool activity, only read when someone asks for it.
+  const reportTitle = h('h3', '', 'Activity report'),
+    reportRefresh = button('Refresh', '', () => loadReport(report.offset)),
+    reportClose = button('Close', '', () => {
+      closeReport();
+      paintReport();
+      reportButton.focus();
+    }),
+    reportStatus = h('p', 'ah-notice'),
+    reportTotals = h('dl', 'ah-facts'),
+    reportNote = h('p', 'ah-muted'),
+    reportRows = h('ol', 'ah-history ah-timeline'),
+    reportRange = h('p', 'ah-muted'),
+    newer = button('Newer', '', () => loadReport(Math.max(0, report.offset - reportPage))),
+    older = button('Older', '', () => loadReport(report.offset + reportPage)),
+    pager = h('div', 'ah-report-pages', newer, reportRange, older),
+    reportResult = h('div', '', reportTotals, reportNote, reportRows, pager),
+    reportBox = h(
+      'section',
+      'ah-report',
+      h('div', 'ah-report-head', reportTitle, reportRefresh, reportClose),
+      reportStatus,
+      reportResult,
+    );
+  reportTitle.id = 'ah-report-title';
+  reportTitle.tabIndex = -1;
+  reportBox.setAttribute('aria-labelledby', reportTitle.id);
+  reportStatus.setAttribute('role', 'status');
+  reportClose.setAttribute('aria-label', 'Close activity report');
+  reportRefresh.setAttribute('aria-label', 'Refresh activity report');
+  newer.setAttribute('aria-label', 'Newer actions');
+  older.setAttribute('aria-label', 'Older actions');
 
   const message = h('textarea');
   message.rows = 3;
@@ -228,6 +269,7 @@ export function createInspector(
     history,
     moreHistory,
     historyEmpty,
+    reportBox,
     taskDesk,
     personal.root,
     technical,
@@ -273,7 +315,9 @@ export function createInspector(
 
   function link(w) {
     const node = button('', 'ah-link', () => go(w.id));
-    node.append(h('span'), h('canvas', 'ah-mark'), h('small'));
+    const boss = h('strong', 'ah-boss', 'Boss');
+    boss.hidden = true;
+    node.append(h('span'), boss, h('canvas', 'ah-mark'), h('small'));
     return node;
   }
   function paintName(node, w) {
@@ -290,14 +334,15 @@ export function createInspector(
     image.getContext('2d').drawImage(icon.canvas, 0, 0, 48, 48);
     node.prepend(image);
   }
+  const whereabouts = (w) => view.home.has(w.id) ? 'At home' : (states[w.state] ?? w.state);
   function paintLink(node, w) {
-    const [name, icon, state] = node.children,
+    const [name, , icon, state] = node.children,
       open = needs.get(w.id) ?? [];
     paintName(name, w);
     mark(icon, open[0]?.kind);
     const what = open.length
       ? open.map((r) => kinds[r.kind].label).join(' and ') + (open[0].at ? ` · ${elapsed(view.now - open[0].at)}` : '')
-      : (states[w.state] ?? w.state);
+      : whereabouts(w);
     setText(state, `${what}${dispatch.canSend(w.id) ? ' · linked' : ''}`);
     node.dataset.state = w.state;
     node.dataset.need = open[0]?.kind ?? '';
@@ -312,7 +357,17 @@ export function createInspector(
   function paintCrew() {
     const query = search.value.trim(),
       shown = view.workers.filter((w) =>
-        matches(w, query, [states[w.state], ...(needs.get(w.id) ?? []).map((r) => kinds[r.kind].label)].join(' ')),
+        matches(
+          w,
+          query,
+          [
+            whereabouts(w),
+            w.role === 'lead' && 'Boss',
+            ...(needs.get(w.id) ?? []).map((r) => kinds[r.kind].label),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        ),
       );
     const departments = new Map();
     for (const w of shown) {
@@ -342,14 +397,20 @@ export function createInspector(
         for (const w of workers) children.get(w.parent)?.push(w);
         const ordered = [],
           seen = new Set();
-        function add(w, depth) {
+        function add(w, depth, session) {
           if (seen.has(w.id)) return;
           seen.add(w.id);
-          ordered.push({ ...w, depth });
-          for (const child of children.get(w.id)) add(child, depth + 1);
+          const divided = ordered.length > 0 && ordered.at(-1).session !== session;
+          ordered.push({ ...w, depth, session, divided });
+          for (const child of children.get(w.id)) add(child, depth + 1, session);
         }
-        for (const w of workers) if (!children.has(w.parent)) add(w, 0);
-        if (ordered.length < workers.length) for (const w of workers) add(w, 0);
+        // A search can hide the lead, so its team is kept together by session.
+        const sessions = Map.groupBy(
+          workers.filter((w) => !children.has(w.parent)),
+          (w) => leadOf(w).id,
+        );
+        for (const [session, members] of sessions) for (const w of members) add(w, 0, session);
+        if (ordered.length < workers.length) for (const w of workers) add(w, 0, leadOf(w).id);
         reconcile(
           node.lastChild,
           ordered,
@@ -358,6 +419,8 @@ export function createInspector(
             paintLink(row, w);
             row.style.setProperty('--level', Math.min(4, w.depth));
             row.classList.toggle('ah-child', w.depth > 0);
+            row.classList.toggle('ah-session', w.divided);
+            row.children[1].hidden = w.role !== 'lead';
           },
           title,
         );
@@ -513,6 +576,121 @@ export function createInspector(
     historyEmpty.hidden = !history.hidden;
   }
 
+  const reportable = () => view.reports === true && local && !view.demo && !view.replay;
+  function openReport() {
+    if (!report) {
+      report = { id: worker.id, offset: 0 };
+      loadReport(0);
+    }
+    reportBox.scrollIntoView({ block: 'start' });
+    reportTitle.focus({ preventScroll: true });
+  }
+  function closeReport() {
+    report?.request?.abort();
+    report = undefined;
+    reportTotals.replaceChildren();
+    reportRows.replaceChildren();
+  }
+  async function loadReport(offset) {
+    const current = report;
+    if (current.request || !reportable() || !view.online) return;
+    const request = (current.request = new AbortController());
+    paintReport();
+    let data;
+    try {
+      const response = await fetch(`./activity-report?id=${current.id}&offset=${offset}`, {
+        cache: 'no-store',
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(reportPatience)]),
+      });
+      if (response.ok) data = await response.json();
+    } catch {
+      // Without data the report says that it could not be loaded.
+    }
+    // It was closed, or someone else was selected, in the meantime.
+    if (report !== current) return;
+    current.request = undefined;
+    current.failed = !data;
+    if (data) {
+      // Older rows can expire between two pages.
+      if (offset && !data.rows.length) {
+        const last = Math.max(0, Math.floor((data.total - 1) / reportPage) * reportPage);
+        if (last < offset) return loadReport(last);
+      }
+      const turned = pager.contains(document.activeElement);
+      current.offset = offset;
+      current.data = data;
+      fillReport(data);
+      paintReport();
+      if (turned) reportTitle.focus();
+    } else paintReport();
+  }
+  function fillReport({ total, failed, input, output, elapsedMs, firstAt, lastAt, retentionDays, rows }) {
+    if (!total) return;
+    const totals = [
+      ['Actions', total.toLocaleString()],
+      ['Failed', failed.toLocaleString()],
+      ['Output tokens', output.toLocaleString()],
+      ['Input tokens', input.toLocaleString()],
+      ['Tool time', elapsedMs < 60_000 ? duration(elapsedMs) : elapsed(elapsedMs)],
+      ['Period', reportWindow.formatRange(firstAt, lastAt)],
+    ];
+    reportTotals.replaceChildren(...totals.map(([name, value]) => h('div', '', h('dt', '', name), h('dd', '', value))));
+    setText(
+      reportNote,
+      'Totals add up recorded values only. Tool time counts overlapping calls separately. ' +
+        `“est.” marks tokens counted with o200k_base, not reported by the session. Kept for ${retentionDays} days.`,
+    );
+    const tokens = (name, n, source) =>
+      Number.isFinite(n) && `${name} ${n.toLocaleString()}${source === 'o200k_base' ? ' est.' : ''}`;
+    reportRows.replaceChildren(
+      ...rows.map((row) => {
+        const time = h('time', '', reportTime.format(row.at)),
+          outcome = h('span', 'ah-outcome', resultLabel({ outcome: row.outcome, durationMs: row.elapsedMs })),
+          counts = [tokens('Output', row.output, row.outputSource), tokens('Input', row.input, row.inputSource)]
+            .filter(Boolean)
+            .join(' · ');
+        time.dateTime = new Date(row.at).toISOString();
+        outcome.dataset.outcome = row.outcome;
+        const item = h('li', '', h('span', 'ah-action', row.tool), h('small', '', outcome, ' · ', time));
+        if (counts) item.append(h('p', 'ah-muted', `${counts} tokens`));
+        item.dataset.outcome = row.outcome;
+        return item;
+      }),
+    );
+  }
+  function paintReport() {
+    reportButton.hidden = !reportable();
+    reportBox.hidden = !report;
+    reportButton.disabled = !view.online && !report;
+    reportButton.title = reportButton.disabled ? 'Watcher offline' : 'Saved tool activity of this agent';
+    if (!report) return;
+    const { data, offset, failed, request } = report,
+      total = data?.total ?? 0;
+    reportBox.setAttribute('aria-busy', !!request);
+    reportRefresh.disabled = !view.online;
+    reportResult.hidden = !total;
+    setText(
+      reportStatus,
+      request
+        ? 'Loading…'
+        : failed
+          ? data
+            ? 'Could not load the report. Showing what was loaded before.'
+            : 'Could not load the report. Refresh to try again.'
+          : data && !total
+            ? `No saved actions for this agent. Actions are kept for ${data.retentionDays} days.`
+            : '',
+    );
+    pager.hidden = total <= reportPage;
+    newer.disabled = !view.online || !offset;
+    older.disabled = !view.online || offset + reportPage >= total;
+    if (total)
+      setText(
+        reportRange,
+        `${(offset + 1).toLocaleString()}–${(offset + data.rows.length).toLocaleString()} of ${total.toLocaleString()}`,
+      );
+  }
+
   // Why this page cannot reach the selected session, if it cannot.
   function unreachable() {
     if (view.demo) return 'Demo only. Assign tasks in a linked local session.';
@@ -584,8 +762,9 @@ export function createInspector(
     );
   }
   function paintFacts(stale) {
-    const reads = stale || worker.absent ? [] : (worker.oracle ?? []);
-    const read = reads.findLast((op) => op.phase === 'running') ?? reads.at(-1);
+    const calls = stale || worker.absent ? [] : (worker.oracle ?? []);
+    const call = calls.findLast((op) => op.phase === 'running') ?? calls.at(-1);
+    const oracle = call && `${callName(call)} · ${call.phase}`;
     const { usage } = worker;
     setFact('Session', worker.id);
     setFact('Model', worker.model);
@@ -598,10 +777,8 @@ export function createInspector(
         `${usage.partial ? 'At least ' : ''}${usage.input.toLocaleString()} in, ${usage.cached.toLocaleString()} of them cached · ` +
           `${usage.output.toLocaleString()} out${usage.mixed ? ' · several models' : ''}`,
     );
-    setFact(
-      'Oracle read',
-      read && `${read.path === 'dsn' ? 'DSN' : read.path === 'mcp' ? 'MCP' : 'container'} · ${read.phase}`,
-    );
+    setFact('Oracle read', call && isRead(call) && oracle);
+    setFact('Oracle call', call && !isRead(call) && oracle);
   }
   function paintWorker() {
     const stale = !view.demo && !view.online,
@@ -616,6 +793,7 @@ export function createInspector(
     });
     photo.setAttribute('aria-label', `Portrait of ${worker.name}`);
     personal.update(view, worker.role);
+    followButton.disabled = view.home.has(worker.id);
     setText(place, `${capital(worker.role)} · ${worker.project}`);
     const maker = worker.model ?? providerIcon(worker.provider)?.name;
     model.hidden = !maker;
@@ -626,9 +804,9 @@ export function createInspector(
         ? 'Offline, last seen'
         : worker.approval
           ? 'Waiting for your approval'
-          : worker.absent
+          : worker.absent && !view.home.has(worker.id)
             ? `Last seen · ${states[worker.state]}`
-            : (states[worker.state] ?? worker.state),
+            : whereabouts(worker),
     );
     status.dataset.state = stale ? 'offline' : worker.approval ? 'approval' : worker.state;
     setTime(statusTime, worker.at, view.now);
@@ -669,6 +847,7 @@ export function createInspector(
     paintLinks(friends, known(actor?.legacy?.friends));
     paintFiles();
     paintHistory();
+    paintReport();
     paintFacts(stale);
     paintMemory();
   }
@@ -681,6 +860,10 @@ export function createInspector(
     for (const w of view.workers) names.set(w.name, (names.get(w.name) ?? 0) + 1);
     needs = Map.groupBy(queue(view), (r) => r.id);
     worker = view.workers.find((w) => w.id === view.selected);
+    if (report && (report.id !== worker?.id || !reportable())) {
+      if (reportBox.contains(document.activeElement)) title.focus({ preventScroll: true });
+      closeReport();
+    }
     legend.hidden = !view.team;
     setText(
       legend,

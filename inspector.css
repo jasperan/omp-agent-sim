@@ -205,6 +205,22 @@
   align-self: center;
   margin-top: -6px;
 }
+.ah-boss {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+/* The first row of another session in the same project. */
+.ah-department .ah-session {
+  margin-top: 6px;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+}
 .ah-inspector .ah-legend {
   padding: 6px 0 12px;
   color: #a1e2ca;
@@ -475,7 +491,11 @@
   gap: 6px;
   margin-top: 16px;
 }
+.ah-inspector .ah-tools .ah-report-open {
+  grid-column: 1 / -1;
+}
 .ah-inspector .ah-tools button,
+.ah-inspector .ah-report button,
 .ah-inspector .ah-more,
 .ah-project button,
 .ah-focus button {
@@ -486,13 +506,13 @@
   color: #ffe0a6;
   font-size: 12px;
 }
-.ah-inspector .ah-tools button:not(:disabled):hover,
+.ah-inspector :is(.ah-tools, .ah-report) button:not(:disabled):hover,
 .ah-inspector .ah-more:hover,
 .ah-project button:hover,
 .ah-focus button:hover {
   background: var(--hover);
 }
-.ah-inspector .ah-tools button:disabled {
+.ah-inspector :is(.ah-tools, .ah-report) button:disabled {
   opacity: 0.55;
 }
 .ah-mark,
@@ -623,6 +643,43 @@
 }
 .ah-inspector .ah-more {
   margin: 4px 0 0 22px;
+}
+
+.ah-report {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+.ah-report-head,
+.ah-report-pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ah-inspector .ah-report h3 {
+  flex: 1;
+  margin: 0;
+  outline: 0;
+}
+.ah-inspector .ah-report-head button {
+  padding-inline: 10px;
+}
+.ah-report .ah-facts {
+  margin: 12px 0 8px;
+}
+.ah-report .ah-facts dd {
+  font-variant-numeric: tabular-nums;
+}
+.ah-report .ah-timeline {
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.ah-report-pages {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.ah-inspector .ah-report-pages button {
+  min-width: 72px;
 }
 
 .ah-technical {
@@ -875,13 +932,13 @@
   }
   .ah-inspector .ah-link {
     min-height: 36px;
-    padding: 8px 0;
+    padding-block: 8px;
   }
   .ah-search {
     font-size: 16px;
   }
   .ah-inspector :is(.ah-close, .ah-send),
-  .ah-inspector .ah-tools button,
+  .ah-inspector :is(.ah-tools, .ah-report) button,
   .ah-inspector :is(.ah-more, .ah-search),
   .ah-project button,
   .ah-focus button,

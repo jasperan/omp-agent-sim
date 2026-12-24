@@ -47,6 +47,13 @@ function headOf(content) {
     end = /^Output:$/m.exec(text)?.index;
   return end === undefined ? '' : text.slice(0, end);
 }
+// How long a call took, as Codex printed it or recorded it.
+function printedMs(head) {
+  const seconds = /^Wall time:? (\d+(?:\.\d+)?) seconds$/m.exec(head)?.[1];
+  return seconds === undefined ? undefined : Number(seconds) * 1000;
+}
+const lasted = (duration) =>
+  Number.isFinite(duration?.secs) ? { elapsedMs: duration.secs * 1000 + (duration.nanos ?? 0) / 1e6 } : {};
 const kinds = { add: 'create', delete: 'delete', update: 'update' };
 const patched = (changes) => ({
   perFileResults: Object.entries(changes ?? {}).map(([path, change]) => ({
@@ -70,8 +77,10 @@ function translator({ cwd, agent, host }) {
   const custom = (timestamp, customType, data) => ({ type: 'custom', timestamp, customType, data });
   const start = (timestamp, toolCallId, toolName, args) =>
     custom(timestamp, 'tool_execution_start', { toolCallId, toolName, args });
+  // An output can prove that a call was started, but not when.
+  const started = (...call) => ({ ...start(...call), derived: true });
 
-  function* asked({ name, namespace, call_id: id, arguments: text }, timestamp) {
+  function* asked({ name, namespace, call_id: id, arguments: text, input }, timestamp) {
     if (!id || typeof name !== 'string') return;
     const args = parsed(text) ?? {};
     const server = typeof namespace === 'string' && namespace.startsWith('mcp__') ? namespace.replace(/_*$/, '__') : '';
@@ -82,6 +91,7 @@ function translator({ cwd, agent, host }) {
       id,
       name: server ? server + name : poll ? 'wait' : (tools.get(name) ?? name),
       arguments: server ? args : command === undefined ? {} : { command },
+      input: text ?? input, // Only to be counted. Nothing else may use it.
       targets: name === 'wait_agent' ? [args.targets ?? args.ids ?? args.target ?? []].flat().map(String) : undefined,
       source: { name, plan: args.plan, handle: args.session_id ?? args.cell_id },
     });
@@ -103,6 +113,7 @@ function translator({ cwd, agent, host }) {
     reports.delete(id);
     const value = { role: 'toolResult', toolCallId: id, toolName: call.name, content };
     value.outputTokens = payload.output_tokens ?? payload.outputTokens ?? payload.usage?.output_tokens;
+    value.elapsedMs = printedMs(head);
     const running = /^(?:Process running with session ID|Script running with cell ID) (\S+)$/m.exec(head)?.[1];
     // A later look at work that is still running.
     if (handle !== undefined) {
@@ -114,13 +125,13 @@ function translator({ cwd, agent, host }) {
     if (running && !known) {
       jobs.set(id, call.name);
       handles.set(running, id);
-      yield start(timestamp, id, call.name, call.arguments);
+      yield started(timestamp, id, call.name, call.arguments);
       return yield message(timestamp, { ...value, isError: false, details: { async: { state: 'running', type: 'bash' } } });
     }
     if (name === 'spawn_agent') {
       const { agent_id: thread, task_name: path } = parsed(content[0]?.text) ?? {};
       if (!thread && !path) return yield message(timestamp, { ...value, isError: true });
-      yield start(timestamp, id, 'task');
+      yield started(timestamp, id, 'task');
       return yield message(timestamp, { ...value, isError: false, details: { async: { state: 'completed' } } });
     }
     const result = known ?? outcome(call.name, content, head);
@@ -150,14 +161,14 @@ function translator({ cwd, agent, host }) {
     if (seen.size > keepSeen) seen.delete(seen.values().next().value);
   }
 
-  function* settled(id, { isError, details }, timestamp, output) {
+  function* settled(id, { isError, details, elapsedMs }, timestamp, output) {
     if (!jobs.has(id)) return;
     const toolName = jobs.get(id);
     jobs.delete(id);
     for (const [handle, call] of handles) if (call === id) handles.delete(handle);
     const state = details.status === 'cancelled' || isError === undefined ? 'cancelled' : isError ? 'failed' : 'completed';
     // The output already came back through the call that asked for it.
-    const result = { content: blocks(output ?? ''), isError, details: { ...details, async: { state } } };
+    const result = { content: blocks(output ?? ''), isError, elapsedMs, details: { ...details, async: { state } } };
     yield { ...custom(timestamp, 'job_result', { toolCallId: id, toolName, result }), derived: true };
   }
 
@@ -174,9 +185,9 @@ function translator({ cwd, agent, host }) {
     const value = { role: 'toolResult', toolCallId: id, toolName: tool, content: blocks(output ?? ''), ...result };
     yield { ...message(timestamp, value), derived: true };
   }
-  function* executed({ exit_code: exit, status, command, aggregated_output: output }, id, timestamp, began) {
+  function* executed({ exit_code: exit, status, command, aggregated_output: output, duration }, id, timestamp, began) {
     const result = Number.isInteger(exit) ? ended(exit) : { isError: status === 'failed' ? true : undefined, details: {} };
-    yield* recorded(id, 'bash', { command: commandOf(command) }, result, output, timestamp, began);
+    yield* recorded(id, 'bash', { command: commandOf(command) }, { ...result, ...lasted(duration) }, output, timestamp, began);
   }
   function* edited({ changes, status, success, stdout }, id, timestamp, began) {
     const ok = success ?? status === 'completed';
@@ -216,7 +227,7 @@ function translator({ cwd, agent, host }) {
     else if (type === 'mcp_tool_call_end') {
       const { server, tool, arguments: args } = payload.invocation ?? {},
         { Ok: ok } = payload.result ?? {};
-      const result = { isError: !ok || ok.isError === true || ok.is_error === true, details: {} };
+      const result = { isError: !ok || ok.isError === true || ok.is_error === true, details: {}, ...lasted(payload.duration) };
       yield* recorded(payload.call_id, `mcp__${server}__${tool}`, args, result, ok?.content, timestamp);
     } else if (type === 'exited_review_mode' && payload.review_output) yield { type: 'review', timestamp };
     else if (type === 'item_completed' && payload.item) yield* item(payload.item, payload, timestamp);

@@ -17,7 +17,8 @@ export function duration(ms) {
 export function resultLabel(event) {
   if (event.cue === 'compact') return 'Context compacted';
   const [name] = stamps[event.outcome] ?? stamps.unknown;
-  return Number.isFinite(event.durationMs) ? `${name} · ${duration(event.durationMs)}` : name;
+  const ms = event.elapsedMs ?? event.durationMs;
+  return Number.isFinite(ms) ? `${name} · ${duration(ms)}` : name;
 }
 function stamp(canvas, event) {
   const [, color, rows] = stamps[event.outcome] ?? stamps.unknown;

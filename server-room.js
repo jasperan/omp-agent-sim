@@ -9,6 +9,23 @@ const ink = '#191e34', steel = '#536583', silver = '#96acc0', cream = '#fff4d6';
 const neon = '#71ffff', amber = '#ffbd58', coral = '#ff6352';
 const cx = cornerX - 3, base = cornerY + 65, cy = base - 73;
 const flightTime = 1400;
+const burst = 300; // Packets of one worker that leave closer together travel as one.
+
+// Names come from these lists alone, never from the text of a record.
+const connections = new Map([['container', 'container'], ['dsn', 'DSN'], ['mcp', 'MCP'], ['driver', 'driver']]);
+const actions = new Set(['query', 'execute', 'rerank', 'embed', 'store', 'recall']);
+
+// A call that names its action may write. One without was recognized as a read.
+export const isRead = (op) => !op.action;
+export function callName(op) {
+  const name = connections.get(op.path) ?? 'unknown connection';
+  return actions.has(op.action) ? `${name} ${op.action}` : name;
+}
+function packetLabel(op) {
+  if (op.path === 'container') return 'LOCAL';
+  if (!connections.has(op.path)) return 'ORACLE';
+  return `${callName(op)}${op.path === 'driver' && isRead(op) ? ' read' : ''}`.toUpperCase();
+}
 
 function rack(g, x, y, d) {
   g.save();
@@ -139,7 +156,8 @@ export function serverRoom(g) {
   }
 }
 
-export function databaseLights(g, t, count) {
+// `calls` is how many of the `count` running operations may not be reads.
+export function databaseLights(g, t, count, calls = 0) {
   const halo = g.createRadialGradient(cx, base - 23, 4, cx, base - 23, 66);
   halo.addColorStop(0, '#4ef9ffbd');
   halo.addColorStop(1, '#18afff00');
@@ -154,32 +172,38 @@ export function databaseLights(g, t, count) {
   g.fillStyle = neon;
   g.font = 'bold 9px monospace';
   g.textAlign = 'center';
-  g.fillText(`${count} READ${count > 1 ? 'S' : ''}`, cx, base + 23);
+  g.fillText(`${count} ${calls ? 'CALL' : 'READ'}${count > 1 ? 'S' : ''}`, cx, base + 23);
 }
 
 // The neon is a level from this snapshot. Flights are edges, never timers
 // that manufacture a successful result when an operation stops or disappears.
 export function createTraffic() {
   let previous = new Map(), flights = [];
+  function launch(route, start, returning) {
+    const near = flights.find((f) => f.worker === route.worker && f.returning === returning && Math.abs(f.start - start) < burst);
+    flights.push({ ...route, start: near?.start ?? start, returning });
+  }
   return (workers, now, reset = false) => {
     const next = new Map();
-    let active = 0;
+    let active = 0, calls = 0;
     flights = reset ? [] : flights.filter((f) => now - f.start < flightTime);
     for (const worker of workers) {
       if (worker.state === 'offline' || worker.absent) continue;
       for (const op of worker.oracle ?? []) {
         const key = `${worker.id}:${op.id}`;
         next.set(key, op.phase);
-        if (op.phase === 'running') active++;
+        if (op.phase === 'running') {
+          active++;
+          if (!isRead(op)) calls++;
+        }
         if (reset || previous.get(key) === op.phase || op.at > now || now - op.at > 5000) continue;
-        const route = { key, worker: worker.id, path: op.path };
+        const route = { key, worker: worker.id, path: op.path, action: op.action };
         if (op.phase === 'running' || (!previous.has(key) && op.phase === 'success' && op.startedAt)) {
-          flights.push({ ...route, start: now, returning: false });
+          launch(route, now, false);
         }
         if (op.phase === 'success') {
           const outbound = flights.find((f) => f.key === key && !f.returning);
-          const start = outbound ? outbound.start + flightTime : now;
-          flights.push({ ...route, start, returning: true });
+          launch(route, outbound ? outbound.start + flightTime : now, true);
         }
       }
     }
@@ -187,14 +211,28 @@ export function createTraffic() {
     // trip in order, without extending the neon past the recorded result.
     flights = flights.filter((f) => next.get(f.key) === 'success' || (!f.returning && next.get(f.key) === 'running'));
     previous = next;
-    return { active, flights };
+    return { active, calls, flights };
   };
 }
 
+function burstLabel(group) {
+  const [first] = group, label = first.returning ? 'RESULT' : packetLabel(first);
+  if (group.length === 1) return label;
+  if (first.returning || group.every((f) => packetLabel(f) === label)) return `${label} ×${group.length}`;
+  return `${group.length} ${group.every(isRead) ? 'READS' : 'CALLS'}`;
+}
+
 export function transfers(g, flights, actors, seatAt, now) {
+  const groups = new Map();
   for (const flight of flights) {
     const t = (now - flight.start) / flightTime;
     if (t < 0 || t >= 1) continue;
+    const key = `${flight.returning}:${flight.start}:${flight.worker}`, group = groups.get(key);
+    if (group) group.push(flight);
+    else groups.set(key, [flight]);
+  }
+  for (const group of groups.values()) {
+    const [flight] = group, t = (now - flight.start) / flightTime;
     const a = actors.find((a) => a.id === flight.worker);
     if (!a || a.absent || a.state === 'offline') continue;
     const [x, y] = seatAt(a.seat);
@@ -217,8 +255,8 @@ export function transfers(g, flights, actors, seatAt, now) {
       box(g, u - 7, v + j, 2, 2, ink);
       box(g, u - 3, v + j, 10, 2, ink);
     }
-    const label = up ? 'RESULT' : flight.path === 'dsn' ? 'DSN' : flight.path === 'mcp' ? 'MCP' : 'LOCAL';
-    box(g, u - 19, v - 21, 39, 12, ink);
+    const label = burstLabel(group), wide = Math.max(39, label.length * 6 + 3);
+    box(g, u - (wide >> 1), v - 21, wide, 12, ink);
     g.fillStyle = color;
     g.font = 'bold 9px monospace';
     g.textAlign = 'center';

@@ -1,7 +1,7 @@
 // Turns worker snapshots into people with desks, looks and walks.
 // Real events drive every action. Breaks, briefings and folders are staged around
-// them. Nobody leaves: whoever is done, or no longer in the feed, rests in the chill
-// annex and comes back when there is work.
+// them. Idle workers rest in the annex, then take the elevator home. Their profiles
+// and work history stay available when they are away.
 import { capacity, chair, desks, door, floorDepth, lobby, originX, originY } from './campus.js';
 import { chillEntry, chillSpot } from './chill.js';
 import { inAnnex, inOffice, openFloor, route, sidestep } from './navigation.js';
@@ -21,6 +21,9 @@ const recent = 15_000,
 const restBeforeLeaving = 2_000,
   straggling = 1_500,
   lostBeforeLeaving = 10_000;
+// Inactivity is measured from real events, never staged walks or conversations.
+const idleLimit = 5 * 60_000,
+  exitSpacing = 600;
 // Tokens can arrive shortly before the state that explains them, or after it.
 const typingGrace = 1_500;
 // How long a finished subagent waits for the lead to be free to take the folder.
@@ -75,7 +78,7 @@ const greeting = 34;
 // two visits by the same person: at least the first, up to the sum of both.
 const visits = { toast: 7, cheer: 7.5, notebook: 3.4, coffee: 1.9, wake: 1.8 + wakeTime },
   stayingUp = 12,
-  visitWait = [15_000, 35_000];
+  visitWait = [60_000, 75_000];
 // How long a lead celebrates and a gift stays with somebody.
 const celebrating = 2_800,
   giftTime = 90_000;
@@ -172,6 +175,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     number: 1,
     phase: 0,
     actors: [],
+    home: new Set(),
     stats: { completed: 0, passed: 0, peak: 0 },
   };
   const places = Array(deskCount).fill(null);
@@ -179,7 +183,8 @@ export function createWorld({ replay = false, live = false } = {}) {
   // and briefings use visible scene time; event freshness stays on the feed clock.
   let visibleMs = 0,
     lastSeconds = 0,
-    lastEntry = -Infinity;
+    lastEntry = -Infinity,
+    lastExit = -Infinity;
   function nextEntry(at) {
     lastEntry = Math.max(at, lastEntry + 700);
     return lastEntry;
@@ -312,7 +317,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     for (const p of movers) {
       const to = p.profile.seat,
         q = places[to];
-      if (p.actor.absent || to < 0 || q === p) {
+      if (p.actor.absent || floor.home.has(p.actor.id) || p.trip?.kind === 'exit' || to < 0 || q === p) {
         movers.delete(p);
         continue;
       }
@@ -399,7 +404,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     legs.push(leg(path, start, start + Math.min(most, distance(path) / speed), { hide }));
     return legs;
   }
-  function goHome(p, now, pace = returning) {
+  function backToDesk(p, now, pace = returning) {
     const here = locate(p, now);
     // Someone back from the annex may have lost their place. Whoever has not even got up
     // is still in it.
@@ -417,6 +422,12 @@ export function createWorld({ replay = false, live = false } = {}) {
   }
   const reserve = (p) => (p.chill ??= choose(p, takenSlots()));
   function pause(p, from) {
+    // Sleepers never get up to run a social errand. Some prefer a whole break
+    // to themselves; use a stable trait rather than rolling again every frame.
+    if (p.trip.activity === 'nap' || solitary(p)) {
+      p.nextVisit = Infinity;
+      return;
+    }
     const [least, more] = visitWait;
     p.nextVisit = from + least + ((p.hash + p.outings * 9973) % more);
   }
@@ -451,19 +462,58 @@ export function createWorld({ replay = false, live = false } = {}) {
     const wait = p.actor.state === 'offline' ? lostBeforeLeaving : restBeforeLeaving + (p.hash % straggling);
     return now >= p.restingSince + wait;
   }
-  // Sends those without work to the annex and gets those with work back to their desks.
+  const offShift = (p, now) => resting(p, now) && now - p.lastActivity > idleLimit;
+  function arriveHome(p) {
+    if (seated(p)) {
+      places[p.actor.seat] = null;
+      trim();
+    }
+    movers.delete(p);
+    floor.home.add(p.actor.id);
+    p.actor.seat = -1;
+    p.chill = undefined;
+    p.trip = p.wave = null;
+    p.delivery = false;
+    p.stance.now = '';
+    p.aside.u = p.aside.v = 0;
+  }
   function tendRest(now) {
     for (const p of people.values()) {
-      const kind = p.trip?.kind;
-      if (resting(p, now)) {
-        if (kind !== 'chill' && mayLeave(p, now)) depart(p, now);
-      } else if (kind === 'chill' || kind === 'handoff') goHome(p, now);
+      const { trip, actor } = p,
+        kind = trip?.kind;
+      if (floor.home.has(actor.id)) {
+        if (offShift(p, now)) continue;
+        floor.home.delete(actor.id);
+        settle(p);
+        if (resting(p, now)) depart(p, now, { at: door, hide: true });
+        else enter(p, now);
+      } else if (!resting(p, now)) {
+        if (kind === 'chill' || kind === 'handoff' || kind === 'exit') backToDesk(p, now);
+      } else if (kind === 'exit') {
+        if (!offShift(p, now)) depart(p, now);
+        else if (tripAge(trip, now) >= trip.legs.at(-1).to) arriveHome(p);
+      } else if (offShift(p, now) && !trip?.meeting && mayLeave(p, now)) {
+        // Skip missed departures after a suspended tab. Stagger a team clocking
+        // out together so they don't all walk through the doorway as one.
+        if (now - p.lastActivity > idleLimit + 60_000) arriveHome(p);
+        else if (now - lastExit >= exitSpacing) {
+          const plan = journey(p, locate(p, now), leaving).go(door);
+          p.trip = { kind: 'exit', start: now, legs: plan.legs };
+          lastExit = now;
+        }
+      } else if (kind !== 'chill' && mayLeave(p, now)) depart(p, now);
     }
   }
   // With motion off, or after a jump in a recording, everybody is where they belong.
   function rearrange(now) {
     meetings.length = 0;
+    lastExit = -Infinity;
     for (const p of people.values()) {
+      if (offShift(p, now)) {
+        if (!floor.home.has(p.actor.id)) arriveHome(p);
+        continue;
+      }
+      floor.home.delete(p.actor.id);
       if (resting(p, now)) lounge(p, now);
       else stayPut(p);
     }
@@ -550,7 +600,7 @@ export function createWorld({ replay = false, live = false } = {}) {
       if (trip?.kind === 'handoff' && !trip.received && trip.host.trip !== trip.hostTrip) depart(p, now);
       if (!p.delivery) continue;
       const host = people.get(p.actor.parent),
-        gone = !host || host.actor.absent || host.actor.state === 'offline';
+        gone = !host || host.actor.absent || host.actor.state === 'offline' || floor.home.has(host.actor.id);
       if (gone || now - p.restingSince > deliveryPatience) p.delivery = false;
       else if (host.trip && (!settled(host, now) || host.trip.errand)) continue;
       else if (!p.trip) deliver(p, host, now);
@@ -611,8 +661,9 @@ export function createWorld({ replay = false, live = false } = {}) {
     for (const { trip } of people.values()) if (trip?.visiting === host || trip?.host === host) return true;
     return false;
   }
+  const solitary = (p) => p.actor.personality === 4 || ((p.hash >>> 8) & 3) === 0;
   const receptive = (q, now) =>
-    settled(q, now) && !q.trip.errand && !q.trip.woken && q.actor.state !== 'offline' && !q.delivery && !visited(q);
+    settled(q, now) && !solitary(q) && !q.trip.errand && !q.trip.woken && q.actor.state !== 'offline' && !q.delivery && !visited(q);
   function callOn(p, { kind, host }, now) {
     const { spot, full } = visitorSpot(host, p);
     if (full) return;
@@ -678,13 +729,13 @@ export function createWorld({ replay = false, live = false } = {}) {
   const attends = (p, m) => p.trip?.meeting === m;
   function disband(m, now, briefed = false) {
     meetings.splice(meetings.indexOf(m), 1);
-    if (attends(m.host, m)) goHome(m.host, now, { speed: 90, most: 6 });
+    if (attends(m.host, m)) backToDesk(m.host, now, { speed: 90, most: 6 });
     let n = 0;
     for (const p of m.hires) {
       if (!attends(p, m)) continue;
       if (rests(p.actor) && !p.delivery) depart(p, now);
       else if (p.trip.kind === 'held') enter(p, now);
-      else goHome(p, now, { speed: 95, most: 6, pause: briefed ? 0.3 * n++ : 0 });
+      else backToDesk(p, now, { speed: 95, most: 6, pause: briefed ? 0.3 * n++ : 0 });
     }
   }
   function hold(kind, m, legs, to, dir, start) {
@@ -741,6 +792,7 @@ export function createWorld({ replay = false, live = false } = {}) {
       p.stroke = null;
       return;
     }
+    p.lastActivity = Math.max(p.lastActivity, at);
     const previous = p.stroke;
     // A burst without a token count gives one key contact, not a synthetic rate.
     const phase =
@@ -810,6 +862,7 @@ export function createWorld({ replay = false, live = false } = {}) {
         const p = people.get(to);
         if (!p || p.actor.parent !== from || at <= p.calledAt) continue;
         p.calledAt = at;
+        p.lastActivity = Math.max(p.lastActivity, at);
         if (initial || now - at > recent || p.actor.state === 'offline') continue;
         if (p.trip?.kind === 'chill') rouse(p, now);
         else if (rests(p.actor)) p.restingSince = now;
@@ -853,6 +906,7 @@ export function createWorld({ replay = false, live = false } = {}) {
           // The place in the annex: from setting off until the bridge on the way back.
           chill: undefined,
           restingSince: undefined,
+          lastActivity: w.at,
           newborn: false,
           trip: null,
           delivery: false,
@@ -932,6 +986,8 @@ export function createWorld({ replay = false, live = false } = {}) {
       if (initial || !pensive(w)) p.beat = null;
       else if (beat) p.beat = { name: beat, at: now };
 
+      // Losing the feed isn't evidence that a previously busy worker was idle.
+      p.lastActivity = Math.max(p.lastActivity, w.state === 'offline' && !wasIdle ? now : w.at);
       p.restingSince = rests(w) ? (p.restingSince ?? now) : undefined;
       p.newborn = fresh && !initial && !w.absent && now - (w.events[0]?.at ?? w.at) < newborn;
       // Only a finish we witnessed brings a folder.
@@ -945,10 +1001,13 @@ export function createWorld({ replay = false, live = false } = {}) {
       introduce(p);
     // People at work choose first, and among them those with a desk of their own.
     for (const p of people.values())
-      if (p.trip?.kind === 'chill' && !resting(p, now)) goHome(p, now);
+      if (p.trip?.kind === 'chill' && !resting(p, now)) backToDesk(p, now);
     const claimOf = ({ profile }) => (profile.seat >= 0 ? 2 : Number(profile.desk >= 0));
     arrivals.sort((a, b) => active(b.actor) - active(a.actor) || claimOf(b) - claimOf(a));
-    for (const p of arrivals) settle(p);
+    for (const p of arrivals) {
+      if (offShift(p, now)) arriveHome(p);
+      else settle(p);
+    }
     balance(now);
     const fromStart = initial && !live;
     for (const p of arrivals) {
@@ -956,7 +1015,7 @@ export function createWorld({ replay = false, live = false } = {}) {
         host = p.newborn && people.get(actor.parent);
       // An initial feed suppresses historical cues, not the walk into a live office.
       // Those who had finished long before we saw them have been here all along.
-      if (fromStart) continue;
+      if (fromStart || floor.home.has(actor.id)) continue;
       if (rests(actor) && (initial || actor.absent || now - actor.at > recent)) lounge(p, now);
       else if (rests(actor) && !p.delivery) depart(p, now, { at: door, hide: true });
       else if (host && !rests(actor) && !rests(host.actor)) invite(p, host, now);
@@ -966,7 +1025,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     // After a lost connection, those who stopped long ago are not seen leaving.
     else if (initial)
       for (const p of people.values())
-        if (!p.trip && resting(p, now) && now - p.actor.at > recent) lounge(p, now);
+        if (!p.trip && !floor.home.has(p.actor.id) && resting(p, now) && now - p.actor.at > recent) lounge(p, now);
     const entering = arrivals.filter(({ trip }) => trip?.kind === 'enter');
     for (let i = 1; i < entering.length; i += 2) holdDoor(entering[i - 1], entering[i]);
     for (const w of workers) {
@@ -1244,6 +1303,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     }
     for (const p of people.values()) {
       const a = p.actor;
+      if (floor.home.has(a.id)) continue;
       a.walk = null;
       a.action = '';
       a.actionAge = 0;

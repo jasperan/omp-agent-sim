@@ -33,6 +33,14 @@ SH`;
 // The database has to assemble this value; the command does not contain it.
 const good = `select 'ah' || 'proof' || (6 * 7) || '-' || sys_context('userenv', 'network_protocol') as probe from dual;`;
 const bad = 'select no_such_column from dual;';
+const viaDriver = query => `$HOME/.local/share/after-hours/oracle-vector-agent/venv/bin/python - <<'PY'
+import oracledb
+from oracle_vector_agent.oracle.config import OracleConfig
+config = OracleConfig.from_env()
+with oracledb.connect(user=config.user, password=config.password, dsn=config.dsn) as conn, conn.cursor() as cur:
+    cur.execute("${query.slice(0, -1)}")
+    print(cur.fetchone()[0])
+PY`;
 const proof = /ahproof42-(\w*)/;
 
 const intent = 'Running select no_such_column from dual as system/not-a-real-password@//127.0.0.1:1521/FREEPDB1';
@@ -177,6 +185,7 @@ before(async () => {
 for (const [path, build] of [
   ['container', viaContainer],
   ['dsn', viaDsn],
+  ['driver', viaDriver],
 ])
   test(`a real ${path} read runs then succeeds, and a rejected one fails`, async (t) => {
     const { operate } = session(t);
@@ -185,7 +194,7 @@ for (const [path, build] of [
     assert.equal(read.code, 0, `the read failed: ${codes(read.output)}`);
     const protocol = proof.exec(read.output)?.[1];
     assert.notEqual(protocol, undefined, 'the database did not return the computed value');
-    assert.equal(protocol === 'tcp', path === 'dsn', 'the connection did not use the intended path');
+    assert.equal(protocol === 'tcp', path !== 'container', 'the connection did not use the intended path');
     assert.deepEqual(read.running, { id: read.running.id, path, phase: 'running', at: read.startedAt });
     assert.deepEqual(read.ended, {
       id: read.running.id,

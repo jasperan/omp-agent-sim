@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listenAs, sessionId } from './relay.mjs';
 import { launchSession } from './launch.mjs';
@@ -7,12 +8,15 @@ import { registerGeneration } from './generation.mjs';
 
 // Main sessions share one listener. The OS arbitrates simultaneous launches;
 // the winner stays alive while any main session or browser is still present.
-async function ensureOffice() {
+async function ensureOffice(presence) {
   const port = Number(process.env.OMP_AGENT_SIM_PORT || 4317);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid OMP_AGENT_SIM_PORT');
   const url = `http://127.0.0.1:${port}/`;
   const probe = async () => {
-    const response = await fetch(url + 'health', { redirect: 'manual', signal: AbortSignal.timeout(1500) });
+    const response = await fetch(url + 'health', {
+      headers: presence ? { 'x-omp-session': presence } : undefined,
+      redirect: 'manual', signal: AbortSignal.timeout(1500),
+    });
     await response.body?.cancel();
     if (response.headers.get('x-omp-agent-sim') !== '1') throw new Error(`Port ${port} is already in use`);
   };
@@ -40,28 +44,52 @@ async function ensureOffice() {
 }
 
 export default function afterHours(pi) {
-  let pending;
-  const start = () =>
-    (pending ??= ensureOffice().finally(() => {
-      pending = undefined;
-    }));
+  let pending, presence, timer;
+  const port = Number(process.env.OMP_AGENT_SIM_PORT || 4317);
+  function leave() {
+    if (!presence) return;
+    void fetch(`http://127.0.0.1:${port}/health`, {
+      headers: { 'x-omp-leave': presence }, redirect: 'error', signal: AbortSignal.timeout(350),
+    }).catch(() => {});
+    presence = undefined;
+  }
+  function start(ctx) {
+    // The session log may be lazy until the first turn. Announce only digests,
+    // never a path, and never open a control channel for read-only sessions.
+    if (ctx.agent.kind === 'main') {
+      const file = ctx.sessionManager.getSessionFile();
+      const next = file && `${sessionId(dirname(dirname(file)))}:${sessionId(file)}`;
+      if (next !== presence) {
+        leave();
+        presence = next;
+        pending = undefined;
+      }
+    }
+    return pending ??= ensureOffice(presence).finally(() => { pending = undefined; });
+  }
   pi.registerCommand('office', {
     description: 'Start After Hours and show the local office URL',
     async handler(_args, ctx) {
       try {
-        ctx.ui.notify(`After Hours · ${await start()}`, 'info');
+        ctx.ui.notify(`After Hours · ${await start(ctx)}`, 'info');
       } catch (error) {
         ctx.ui.notify(`After Hours: ${error.message}`, 'error');
       }
     },
   });
-  pi.on('session_start', (_event, ctx) => {
+  function enter(_event, ctx) {
     if (ctx.agent.kind !== 'main' || process.env.OMP_AGENT_SIM_AUTOSTART === '0') return;
-    const refresh = () => start().catch((error) => pi.logger.warn(`After Hours: ${error.message}`));
-    ctx.setInterval(refresh, 30000);
+    if (timer) ctx.clearTimer(timer);
+    const refresh = () => start(ctx).catch((error) => pi.logger.warn(`After Hours: ${error.message}`));
+    timer = ctx.setInterval(refresh, 30000);
     return refresh();
+  }
+  for (const event of ['session_start', 'session_switch', 'session_branch']) pi.on(event, enter);
+  pi.on('session_shutdown', (_event, ctx) => {
+    if (timer) ctx.clearTimer(timer);
+    timer = undefined;
+    leave();
   });
-  const port = Number(process.env.OMP_AGENT_SIM_PORT || 4317);
   registerGeneration(pi, (pulse) => {
     // Best effort, never block generation or replay buffered activity after a disconnect.
     void fetch(`http://127.0.0.1:${port}/generation`, {

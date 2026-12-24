@@ -1,0 +1,75 @@
+// Opt-in: use the configured Oracle Vector Agent schema. Only test-generated
+// text is sent; remove just this unique session's rows on exit.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import vectorAgent from '../plugins/oracle-vector-agent/extension.mjs';
+import { python } from '../plugins/oracle-vector-agent/runtime.mjs';
+import { Signals } from '../signals.mjs';
+
+const session = `after-hours-test-${randomUUID()}`;
+const output = Array.from({ length: 120 }, (_, i) => i === 73 ? 'ERROR token refresh failed: 401 unauthorized' :
+  `2026-12-21 INFO request ${i} served in ${i % 7} ms`).join('\n');
+
+test('an enabled OMP session reranks, preserves the original and reports real Oracle operations', async t => {
+  const handlers = {}, entries = [], notices = [], signals = new Signals(true);
+  let original;
+  vectorAgent({
+    on(name, fn) { handlers[name] = fn; },
+    registerCommand(name, command) { handlers[name] = command.handler; },
+    logger: console,
+    appendEntry(customType, data) {
+      entries.push(data);
+      signals.push({ type: 'custom', timestamp: new Date().toISOString(), customType, data });
+    },
+  });
+  t.after(() => {
+    handlers.session_shutdown();
+    execFileSync(python, ['-I', '-c', `
+import sys
+from oracle_vector_agent.oracle.config import OracleConfig
+with OracleConfig.from_env().connect() as conn:
+    cur = conn.cursor()
+    for table in ('vector_agent_events', 'vector_agent_artifacts'):
+        cur.execute('delete from ' + table + ' where session_id = :1', [sys.argv[1]])
+    conn.commit()`, session]);
+  });
+  const ctx = { sessionManager: {
+    getSessionId: () => session,
+    async saveArtifact(text) { original = text; return 'omp-42'; },
+  }, ui: { notify: text => notices.push(text) } };
+  const event = { toolName: 'bash', toolCallId: 'private-test-call', input: { command: 'cat app.log', i: 'diagnose token refresh failure' },
+    content: [{ type: 'text', text: output }] };
+  const command = args => handlers['oracle-vector-agent'](args, ctx);
+  await command('off');
+  assert.equal(await handlers.tool_result(event, ctx), undefined);
+  assert.deepEqual(entries, []);
+  await command('on');
+  assert.match(notices.at(-1), /on · 0 results/);
+  entries.length = 0;
+  const response = await handlers.tool_result(event, ctx);
+  assert.equal(original, output);
+  const summary = response.content[0].text;
+  assert.ok(summary.length < output.length / 2);
+  assert.match(summary, /token refresh failed/);
+  assert.match(summary, /Full output: local:\/\/omp-42\.log$/);
+  for (const data of entries) {
+    assert.deepEqual(Object.keys(data).sort(), ['action', 'id', 'phase']);
+    assert.match(data.id, /^[a-f0-9]{16}$/);
+    assert.match(data.action, /^(query|execute|embed|recall|rerank|store)$/);
+    assert.match(data.phase, /^(running|success)$/);
+  }
+  for (const action of ['rerank', 'store']) {
+    const start = entries.find(e => e.action === action && e.phase === 'running');
+    assert.ok(start && entries.some(e => e.id === start.id && e.phase === 'success'), `${action}: ${entries.map(e => e.action)}`);
+  }
+  assert.ok(signals.oracle?.some(op => op.action === 'store' && op.phase === 'success'));
+  assert.equal(signals.oracleExpiry(Date.now()), Infinity);
+  await command('');
+  assert.match(notices.at(-1), /1 results · [1-9]\d* tokens saved/);
+  await command('off');
+  const n = entries.length;
+  assert.equal(await handlers.tool_result(event, ctx), undefined);
+  assert.equal(entries.length, n);
+});

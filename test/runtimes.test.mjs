@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { recordings, replay } from '../replay.mjs';
 import { runtimeSources } from '../runtimes.mjs';
-import { resultPayload } from '../result-tokens.mjs';
+import { Actions, resultPayload } from '../result-tokens.mjs';
 import { sharedWorker } from '../visibility.mjs';
 import { watchOffice } from '../watcher.mjs';
 
@@ -245,6 +245,70 @@ test('reported counts travel with individual tool results, not with the whole tu
       .find(r => r.message?.role === 'toolResult');
     assert.deepEqual(resultPayload(receipt.message), { count: 817 });
   }
+});
+
+test('receipts count the whole request, and tell a duration only where the runtime logged one', (t) => {
+  const finished = (p, file, rows) => {
+    const source = p.sources[0],
+      actions = new Actions(),
+      translate = source.open(join(source.root, file)).translator();
+    return rows
+      .flatMap((row, i) => translate({ ...row, timestamp: new Date(i * 1000).toISOString() }))
+      .map((record) => actions.push(record))
+      .filter(Boolean)
+      .map(({ input, output, elapsedMs }) => [input?.texts[0], output.texts.join('|'), elapsedMs]);
+  };
+  const claude = place(t, 'claude');
+  claude.write(lead, [prompt]);
+  const edit = { file_path: '/srv/a', old_string: 'x', new_string: 'y' },
+    make = { command: 'make', description: 'Build' };
+  const notice = '<task-notification>\n<task-id>job1</task-id>\n<status>completed</status>';
+  assert.deepEqual(
+    finished(claude, lead, [
+      prompt,
+      reply([use('a', 'Edit', edit), use('b', 'WebSearch', { query: 'q' })], { id: 'r' }),
+      back('a', 'edited', { filePath: '/srv/a' }),
+      back('b', 'found', { durationSeconds: 1.5 }),
+      reply([use('c', 'Bash', make)]),
+      back('c', 'moved', { backgroundTaskId: 'job1' }),
+      reply([{ type: 'text', text: 'ok' }], { stop: 'end_turn' }),
+      { type: 'queue-operation', operation: 'enqueue', content: notice },
+    ]),
+    [
+      [edit, 'edited', undefined],
+      [{ query: 'q' }, 'found', 1500],
+      [make, `moved|${notice}`, 2000],
+    ],
+  );
+
+  const codex = place(t, 'codex');
+  codex.write(rollout(1), [meta(1), context]);
+  const patch = { type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'p', name: 'apply_patch', input: '*** Begin Patch' } };
+  const done = 'Exit code: 0\nWall time: 0.2 seconds\nOutput:\nSuccess.',
+    running = 'Wall time: 1.5 seconds\nProcess running with session ID 7\nOutput:\n',
+    polled = 'Wall time: 3 seconds\nProcess exited with code 0\nOutput:\nbuilt';
+  const child = JSON.stringify({ agent_id: thread(2) });
+  assert.deepEqual(
+    finished(codex, rollout(1), [
+      meta(1),
+      event('task_started'),
+      patch,
+      output('p', done),
+      ask('a', 'exec_command', { cmd: 'make', yield_time_ms: 1500 }),
+      output('a', running),
+      ask('w', 'write_stdin', { session_id: 7, chars: '' }),
+      output('w', polled),
+      ask('s', 'spawn_agent', { message: 'go' }),
+      output('s', child),
+    ]),
+    [
+      ['*** Begin Patch', done, 200],
+      ['{"session_id":7,"chars":""}', polled, 3000],
+      // The poll returned the output; the command itself still began and ended.
+      ['{"cmd":"make","yield_time_ms":1500}', running, 3500],
+      ['{"message":"go"}', child, undefined],
+    ],
+  );
 });
 
 test('results are told once, only when logged after the office opened', async (t) => {

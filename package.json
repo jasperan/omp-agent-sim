@@ -8,9 +8,11 @@
   "engines": { "node": ">=22" },
   "keywords": ["omp-package", "omp-extension", "pixel-art", "agents"],
   "omp": { "extensions": ["./after-hours-extension.mjs"] },
-  "files": ["/*.mjs", "/*.js", "/*.css", "/favicon.svg", "/index.html", "/encoding"],
+  "files": ["/*.mjs", "/*.js", "/*.css", "/favicon.svg", "/index.html", "/encoding", "/plugins/oracle-vector-agent"],
   "scripts": {
     "start": "node server.mjs",
+    "oracle:install": "node plugins/oracle-vector-agent/install.mjs install",
+    "oracle:doctor": "node plugins/oracle-vector-agent/install.mjs doctor",
     "test": "node --test test/*.test.mjs"
   }
 }

@@ -280,7 +280,8 @@ function sync(initial = false) {
   if (demo && !recorded) {
     if (!initial && previousDemo !== undefined)
       for (const w of view.workers) for (const e of w.events)
-        if (e.at > previousDemo && e.tokens !== undefined) clouds.add({ id: w.id, tokens: e.tokens });
+        if (e.at > previousDemo && e.output !== undefined)
+          clouds.add({ id: w.id, input: e.input, output: e.output, elapsedMs: e.durationMs });
     previousDemo = now();
   }
   layout.load(project, recorded ? 'replay' : demo ? 'demo' : 'live');
@@ -309,6 +310,7 @@ function decorate(a) {
   a.legacy = legacy.get(a.id);
 }
 function paint(synced = false) {
+  if (!synced) [roster] = world.floors(now(), scene, still);
   if (floorWorld) {
     [room] = floorWorld.floors(now(), scene, still);
     for (const a of room.actors) {
@@ -319,7 +321,6 @@ function paint(synced = false) {
       } else decorate(a);
     }
   } else {
-    if (!synced) [roster] = world.floors(now(), scene, still);
     room = roster;
     for (const a of room.actors) if (!cast.has(a.id)) {
       cast.set(a.id, a);
@@ -399,7 +400,8 @@ function refresh() {
   const shared = { ...everyone, project, actors: roster.actors, still, selected, online: online(), demo,
     replay: player.active, scene, now: now(), rates: !demo && !recorded && online() ? meter.samples(now()) : undefined };
   attention.update(shared);
-  tower.update(shared);
+  // Keep history and session controls in Crew, but only draw people still here.
+  tower.update(roster.home.size ? { ...shared, workers: shared.workers.filter(w => !roster.home.has(w.id)) } : shared);
   shift.update(shared);
   chromeUI({ ...shared, view, screen: el('screen').value, weather: el('weather').value, light });
   const { workers } = view;
@@ -415,7 +417,7 @@ function refresh() {
     const name = document.createElement('strong'),
       parent = person(worker.parent);
     name.textContent = parent ? `${parent.name} / ${worker.name}` : worker.name;
-    const line = ` · ${description[worker.state]}${worker.intent && active(worker) ? ` · ${worker.intent}` : ''}`;
+    const line = ` · ${room.home.has(worker.id) ? 'At home' : description[worker.state]}${worker.intent && active(worker) ? ` · ${worker.intent}` : ''}`;
     if (detail.textContent !== name.textContent + line) detail.replaceChildren(name, line);
     text('fresh', ago(worker.at));
   } else {
@@ -457,10 +459,12 @@ function updatePanel() {
   inspector.update({
     workers: view.workers,
     actors: room.actors,
+    home: room.home,
     project,
     still,
     memory: view.memory,
     connectedIds: view.connectedIds,
+    reports: view.reports,
     selected,
     profile: !recorded && selected && world.profile(selected),
     seat: selected && room.actors.find((a) => a.id === selected)?.seat,
@@ -513,7 +517,7 @@ function drawStationPage() {
     add('p', 'Select a worker or monitor to see their session. The red phone opens messaging; the brass tray shows confirmed changes.');
     for (const [label, kind] of guide) link(label, kind, () => useFixture(kind === 'replay' ? kind : { kind }));
     add('p', 'Gold crowns mark leads. A flag means permission is pending; a question light means OMP asked for input. A brief check marks a successful result.');
-    add('p', 'Green +X tokens clouds count individual tool results, including errors. Counts come from the runtime or local o200k_base tokenization of the returned text, not model generation or billing.');
+    add('p', 'Each tool result shows output tokens in green, input tokens in blue and elapsed seconds when known. The live tok/s counter measures model generation separately.');
     add('p', 'Press N for the next request. Team map: dashed lines link teams; solid cyan arrows point to recorded wait targets.');
     add('p', 'Greetings, games and naps are scenery, not activity reports. The lobby briefing marks a new delegation, not a recorded conversation.');
     add('h3', 'Worker trays');
@@ -832,7 +836,7 @@ function connect() {
   stream.onmessage = (e) => {
     heard();
     const initial = !feed.connected;
-    Object.assign(feed, JSON.parse(e.data), { connected: true, lost: false });
+    Object.assign(feed, { reports: false }, JSON.parse(e.data), { connected: true, lost: false });
     if (feed.available) buffer.add(feed.workers, Date.now() + clockOffset, e.data.length, initial);
     if (!demo && !recorded) sync(initial);
   };

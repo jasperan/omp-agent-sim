@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { countText, createCounter, resultPayload } from '../result-tokens.mjs';
+import { Actions, countText, createCounter, resultPayload } from '../result-tokens.mjs';
+import { resultLabel } from '../activity.js';
 import { createClouds } from '../clouds.js';
 import { identity, watchOffice } from '../watcher.mjs';
 
@@ -17,57 +18,118 @@ test('ordinary o200k_base counts include code, Unicode and repeated punctuation'
   assert.deepEqual(resultPayload({ content: 'hello world', usage: { output_tokens: 47 } }), { count: 47 });
 });
 
-test('new tool results, including errors and async settlement, each emit a private receipt, not historical rows', { timeout: 5000 }, async t => {
+test('each action that ends emits one private receipt with its input, output and time', { timeout: 5000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'results-'));
   mkdirSync(join(root, '-personal-team'));
   const file = join(root, '-personal-team', 'lead.jsonl');
-  const at = Date.now() - 1500, timestamp = new Date(at).toISOString();
-  const line = fields => JSON.stringify({ timestamp, ...fields }) + '\n';
+  const at = Date.now() - 1500, time = ms => new Date(at + ms).toISOString();
+  const line = fields => JSON.stringify({ timestamp: time(0), ...fields }) + '\n';
   const result = (id, fields) => line({ type: 'message', message: { role: 'toolResult', toolCallId: id, toolName: 'read', ...fields } });
-  const start = line({ type: 'message', message: { role: 'assistant', stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'later', name: 'read' }] } });
-  writeFileSync(file, result('history', { outputTokens: 999 }) + start);
-  const receipts = [];
+  const request = calls => line({ type: 'message', message: { role: 'assistant', stopReason: 'toolUse',
+    content: Object.entries(calls).map(([id, args]) => ({ type: 'toolCall', id, name: 'bash', arguments: args })) } });
+  const start = (toolCallId, ms) => line({ type: 'custom', customType: 'tool_execution_start', data: { toolCallId, toolName: 'bash', startedAt: time(ms) } });
+  const job = (toolCallId, ms, result) => line({ timestamp: time(ms), type: 'custom', customType: 'job_result', data: { toolCallId, result } });
+  const text = (...texts) => texts.map(text => ({ type: 'text', text }));
+  const moved = { async: { state: 'running' } };
+  const args = { failing: { command: 'PRIVATE one' }, parallel: { command: 'PRIVATE, a rather longer command' }, build: { command: 'PRIVATE build' }, agent: { command: 'PRIVATE agent' } };
+  writeFileSync(file, result('history', { outputTokens: 999 }) + request(args) + start('failing', -4000) + start('parallel', -3000) + start('build', -2000) + start('agent', -1000));
+  const receipts = [], published = [];
   const { promise, resolve } = Promise.withResolvers();
-  const counter = createCounter(data => { receipts.push(data); if (receipts.length === 4) resolve(); });
-  const office = watchOffice(root, () => {}, () => [], counter);
+  const counter = createCounter(data => { receipts.push(data); if (receipts.length === 5) resolve(); });
+  const office = watchOffice(root, json => published.push(json), () => [], counter);
   const keepAlive = setTimeout(() => {}, 5000);
   t.after(() => { clearTimeout(keepAlive); office.stop(); rmSync(root, { recursive: true, force: true }); });
-  appendFileSync(file, result('later', { isError: true, content: [{ type: 'text', text: 'hello world' }], details: { outputTokens: 99 } }) +
-    result('parallel', { content: [{ type: 'text', text: 'Record complete' }, { type: 'image', data: 'private' }, { type: 'text', text: 'お誕生日おめでとう' }] }) +
-    result('background', { details: { async: { state: 'running' } }, content: [] }) +
-    line({ type: 'custom', customType: 'job_result', data: { toolCallId: 'background', result: { usage: { output: 317 }, content: 'private' } } }));
-  office.refresh();
+  appendFileSync(file,
+    // Logged together, though the first ended long before the second.
+    result('parallel', { timestamp: at - 2750, content: [...text('Record complete'), { type: 'image', data: 'PRIVATE' }, ...text('お誕生日おめでとう')] }) +
+    result('failing', { timestamp: at - 500, isError: true, content: text('hello world'), details: { outputTokens: 99, wallTimeMs: 3210 } }) +
+    result('build', { details: moved, content: text('hello world') }) +
+    result('agent', { details: moved, content: text('PRIVATE') }) +
+    request({ unknown: undefined }) +
+    job('agent', 7000, { usage: { input: 40, cacheRead: 2, output: 317 }, content: 'PRIVATE' }) +
+    job('build', 1000, { content: text('hello world') }) +
+    result('orphan', { content: [] }));
   office.refresh();
   await promise;
-  const { id } = identity(root, file);
-  assert.deepEqual(receipts, [2, 10, 0, 317].map(tokens => ({ id, at, tokens, source: tokens === 317 ? 'reported' : 'o200k_base' })));
+  const { id } = identity(root, file), size = value => countText(JSON.stringify(value));
+  const local = { outputSource: 'o200k_base', inputSource: 'o200k_base' };
+  assert.deepEqual(receipts, [
+    { id, at, output: 10, input: size(args.parallel), elapsedMs: 250, ...local },
+    { id, at, output: 2, input: size(args.failing), elapsedMs: 3210, ...local },
+    { id, at: at + 7000, output: 317, input: 42, elapsedMs: 8000, outputSource: 'reported', inputSource: 'reported' },
+    { id, at: at + 1000, output: 4, input: size(args.build), elapsedMs: 3000, ...local },
+    { id, at, output: 0, outputSource: 'o200k_base' },
+  ]);
+  const events = JSON.parse(published.at(-1)).workers[0].events;
+  assert.equal(resultLabel(events.find(e => e.outcome === 'failed')), 'Failed · 3.2 s');
+  assert.doesNotMatch(JSON.stringify([published, receipts]), /PRIVATE/);
 });
 
-test('only the recipient carries a cloud, parallel receipts stack and reduced motion still expires', () => {
-  let now = 100;
-  const clouds = createClouds(() => now);
-  const labels = [];
-  const ctx = { canvas: { width: 900, height: 600 }, save() {}, restore() {}, measureText: text => ({ width: text.length * 7 }),
-    fillRect() {}, fillText: (text, x, y) => labels.push({ text, x, y }) };
-  const draw = () => {
+test('a call held for permission is timed from the answer, and an early job waits for its call', () => {
+  const actions = new Actions(), stamp = ms => new Date(ms).toISOString();
+  const custom = (customType, ms, data) => actions.push({ type: 'custom', customType, timestamp: stamp(ms), data });
+  const message = (ms, message) => actions.push({ type: 'message', timestamp: stamp(ms), message });
+  message(0, { role: 'assistant', content: ['asked', 'refused', 'early'].map(id => ({ type: 'toolCall', id, arguments: { id } })) });
+  for (const id of ['asked', 'refused', 'early']) custom('tool_execution_start', 1000, { toolCallId: id });
+  custom('tool_approval_resolved', 9000, { toolCallId: 'asked', approved: true });
+  custom('tool_approval_resolved', 9000, { toolCallId: 'refused', approved: false });
+  assert.equal(message(9500, { role: 'toolResult', toolCallId: 'asked', content: 'x' }).elapsedMs, 500);
+  assert.equal(message(9500, { role: 'toolResult', toolCallId: 'refused', content: 'x' }).elapsedMs, undefined);
+  assert.equal(custom('job_result', 3000, { toolCallId: 'early', result: { content: 'done' } }), undefined);
+  assert.deepEqual(message(3100, { role: 'toolResult', toolCallId: 'early', content: 'moved', details: { async: { state: 'running' } } }),
+    { input: { texts: [{ id: 'early' }] }, output: { texts: ['moved', 'done'] }, elapsedMs: 2000 });
+});
+
+function stage(width = 900) {
+  let now = 100, painted;
+  const clouds = createClouds(() => now), labels = [];
+  const ctx = { canvas: { width, height: 600 }, save() {}, restore() {}, measureText: text => ({ width: text.length * 7 }),
+    fillRect() { painted = this.fillStyle; }, fillText: (text, x, y) => labels.push({ text, x, y, fill: painted, half: text.length * 3.5 + 7 }) };
+  const draw = (actors = [{ id: 'lead', x: 200 }, { id: 'child', x: 600 }]) => {
     labels.length = 0;
-    clouds.draw(ctx, [{ id: 'lead', x: 200 }, { id: 'child', x: 600 }], a => ({ x0: a.x - 12, x1: a.x + 12, y0: 240, feet: 300 }), x => x, y => y, 1);
+    clouds.draw(ctx, actors, a => ({ x0: a.x - 12, x1: a.x + 12, y0: 240, feet: 300 }), x => x, y => y, 1);
   };
-  clouds.add({ id: 'child', tokens: 71 });
-  clouds.add({ id: 'child', tokens: 1024 });
-  clouds.add({ id: 'other', tokens: 900 });
+  return { clouds, labels, draw, pass: ms => { now += ms; } };
+}
+
+test('only the recipient carries receipts, parallel ones stack and reduced motion still expires', () => {
+  const { clouds, labels, draw, pass } = stage();
+  clouds.add({ id: 'child', output: 71, input: 9, elapsedMs: 16 });
+  clouds.add({ id: 'child', output: 1024, input: 12345, elapsedMs: 12340 });
+  clouds.add({ id: 'other', output: 900 });
   draw();
-  assert.deepEqual(labels.map(l => l.text), ['+1,024 tokens', '+71 tokens']);
-  assert.ok(labels.every(l => Math.abs(l.x - 600) < 1 && l.y < 240));
-  const y = labels[0].y;
-  assert.ok(labels[1].y + 22 < y);
-  now += 500;
+  assert.deepEqual(labels.map(l => l.text), ['+1,024', '+12,345', '12.3s', '+71', '+9', '<0.1s']);
+  const [output, input, elapsed, older] = labels;
+  assert.equal(new Set([output, input, elapsed].map(l => l.fill)).size, 3);
+  assert.equal(output.fill, older.fill);
+  assert.ok(output.x < input.x && input.x < elapsed.x);
+  assert.ok(output.x < 600 && elapsed.x > 600 && labels.every(l => l.y < 240));
+  const { y } = output;
+  assert.ok(input.y === y && elapsed.y === y && older.y + 22 < y);
+  pass(500);
   draw();
   assert.ok(labels[0].y < y);
   clouds.motion(true);
   draw();
   assert.equal(labels[0].y, y);
-  now += 1550;
+  pass(1550);
   draw();
   assert.deepEqual(labels, []);
+});
+
+test('measures that nobody took are left out, and crowded receipts never overlap', () => {
+  const { clouds, labels, draw } = stage(320);
+  clouds.add({ id: 'lead' });
+  assert.equal(clouds.active(), false);
+  clouds.add({ id: 'lead', output: 0 });
+  draw();
+  assert.deepEqual(labels.map(l => l.text), ['+0']);
+  for (let i = 0; i < 12; i++) clouds.add({ id: i % 2 ? 'lead' : 'child', output: 999_999, input: 12_345_678, elapsedMs: 185_770 });
+  draw([{ id: 'lead', x: 10 }, { id: 'child', x: 300 }]);
+  assert.deepEqual(labels.slice(0, 3).map(l => l.text), ['+999,999', '+12.3M', '186s']);
+  assert.equal(labels.length, 37);
+  for (const [i, a] of labels.entries()) {
+    assert.ok(a.x - a.half >= 0 && a.x + a.half <= 320);
+    for (const b of labels.slice(0, i)) assert.ok(Math.abs(a.y - b.y) >= 21 || Math.abs(a.x - b.x) >= a.half + b.half);
+  }
 });

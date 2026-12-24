@@ -145,7 +145,7 @@ const captions = {
   fix: () => 'Editing after the failure',
   rerun: () => 'Running the tests again',
   result: (host, child, detail) => results[detail],
-  request: () => 'Reading from the database',
+  request: () => 'Calling the database',
   letter: (host, child) => (child ? `Message to ${named(child)}` : 'Sending a message'),
   tool: (host) => verbs[host.state] ?? 'At work',
   closing: () => 'Nobody is working right now',
@@ -289,7 +289,7 @@ export function createDirector(pace = follow) {
     working = active;
   }
 
-  // Letters and database reads in flight, each worth one cue.
+  // Letters and database calls in flight, each worth one cue.
   function notice({ flying = [], database } = {}, time) {
     for (const letter of flying) {
       if (noticed.has(letter)) continue;

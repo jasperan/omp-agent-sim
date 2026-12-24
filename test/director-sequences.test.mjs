@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDirector, cinema } from '../director.js';
 import { plain, speech, status } from '../signage.js';
+import { cleanIntent } from '../signals.mjs';
+import { sharedWorker } from '../visibility.mjs';
 
 const epoch = 1_800_000_000_000;
 const worker = (id, extra) => ({ id, name: id, parent: null, project: id, state: 'thinking', at: epoch, events: [], ...extra });
@@ -124,6 +126,32 @@ test('speech keeps addresses, paths and keys off the screen', () => {
   assert.ok(said.startsWith('Fix') && said.endsWith('now'));
   assert.equal(plain('Running the night shift tests'), 'Running the night shift tests');
   assert.equal(speech({ state: 'running', intent: '/srv/secret/run.sh' }), 'Running a command');
+});
+
+test('between calls only the latest tool summary supplies the action', () => {
+  const events = [
+    event(1, 'reading', 'read', 'ok', { intent: 'Reviewing the plan' }),
+    testRun(2, 'tests-passed', { intent: 'Checking idle departures' }),
+    event(3, 'thinking', '', 'ok'),
+  ];
+  assert.equal(speech(worker('a', { events })), 'Checking idle departures');
+  assert.equal(speech(worker('a', { events, intent: 'Updating the crew list' })), 'Updating the crew list');
+  assert.equal(speech(worker('a', { events, state: 'quiet' })), 'On a break');
+  assert.equal(speech(worker('a', { events, approval: true })), 'Needs permission');
+  events.push(event(4, 'editing', 'edit', 'start'));
+  assert.equal(speech(worker('a', { events })), 'Working hard');
+  assert.equal(speech(worker('a')), 'Working hard');
+});
+
+test('shared speech uses only the scrubbed intent, including when nothing readable remains', () => {
+  const latest = (intent) => sharedWorker(worker('a', {
+    events: [testRun(1, 'ok', { intent: cleanIntent(intent) })],
+    checklist: { at: epoch, done: 1, total: 1, items: [{ status: 'done', text: 'Private task' }] },
+    edits: [{ at: epoch, key: 'secret', name: 'private.txt' }],
+  }));
+  assert.equal(speech(latest('Checking /private/data on https://private.test')), 'Checking … on …');
+  assert.equal(speech(latest('/private/data')), 'Working hard');
+  assert.equal(speech(latest('select x from private_table')), 'Working hard');
 });
 
 test('a permission request shows over any state it coexists with', () => {

@@ -1,9 +1,10 @@
 // Recognizes a tool call that reads an Oracle database, from the command it
 // runs. A call counts only when its whole text can be accounted for: one
-// SQL*Plus or SQLcl process, fed SQL that contains nothing but reads. Anything
-// else that merely mentions Oracle yields nothing.
+// SQL*Plus or SQLcl process, or one inline Python script using oracledb, whose
+// SQL contains nothing but reads. Anything else that merely mentions Oracle
+// yields nothing.
+import { pythonRead, unknown } from './python-reads.mjs';
 
-const unknown = '\uE000'; // Stands for text the shell fills in.
 const maxSource = 20_000;
 const defaultSeconds = 300,
   maxSeconds = 3600; // OMP's own limits for one command
@@ -171,7 +172,11 @@ function readScript(source, inContainer, inherited) {
     input = printed(commands.pop());
     if (input === undefined) return;
   }
-  if (commands.every(isPreamble)) return readCommand(last.words, input, inContainer);
+  const read = readCommand(last.words, input, inContainer);
+  // A Python script names its own database, so exported settings cannot redirect it.
+  const exportsAll = ({ words, stdinSet, piped }) =>
+    read?.path === 'driver' && !stdinSet && !piped && /^set [-+]a$/.test(words.join(' '));
+  if (commands.every((command) => isPreamble(command) || exportsAll(command))) return read;
 }
 
 function readCommand(words, input, inContainer) {
@@ -194,6 +199,40 @@ function readCommand(words, input, inContainer) {
   if (name === 'bash' || name === 'sh') return readNested(rest, input, inContainer);
   if (name === 'sqlplus' || name === 'sql' || name === 'sqlcl')
     return readClient(rest, input, inContainer, name === 'sqlplus');
+  if (python.test(name)) return readPython(rest, input);
+  if (name === 'uv' && rest.shift() === 'run') return readUv(rest, input);
+}
+
+const python = /^python(?:3(?:\.\d+)?)?$/;
+function readUv(words, input) {
+  while (/^-./.test(words[0])) {
+    const flag = words.shift();
+    if (flag === '--') break;
+    if (/^(?:-p|--(?:python|with|with-editable|with-requirements|project|directory|env-file|extra|group))$/.test(flag))
+      words.shift();
+    else if (
+      !/^(?:-q|--(?:quiet|no-project|no-sync|isolated|frozen|locked|active|offline|all-extras|no-dev)|--[a-z-]+=.*)$/.test(flag)
+    )
+      return;
+  }
+  if (words[0] === '-') return readPython(words, input);
+  if (words.length && python.test(baseName(words[0]))) return readPython(words.slice(1), input);
+}
+// The script comes from -c or standard input. A file's content is unknown.
+function readPython(words, input) {
+  let source = input;
+  while (words.length) {
+    const flag = words.shift();
+    if (flag === '-') break;
+    if (/^-[BEIPqsu]*c$/.test(flag)) {
+      source = words.shift();
+      break;
+    }
+    if (/^-[WX]$/.test(flag)) words.shift();
+    else if (!/^-(?:[BEIPqsu]+|[WX].+)$/.test(flag)) return;
+  }
+  const read = source === undefined ? undefined : pythonRead(source, classify);
+  return read && { ...read, path: 'driver' };
 }
 
 function readExec(words, input) {
@@ -272,6 +311,14 @@ const sessionOnly = /^alter\s+session\s+set\s+(?:container|current_schema|time_z
 // Settings that change how the rest of the input would be split or sent.
 const reshapes = /\s(?:sqlt\w*|cmds\w*|sqlpre\w*|blo\w*|inst\w*|role|constraints?)(?=\s|$)/i;
 const exitsNonzero = /^exit\s+(?:failure|warning|0*(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-5]))(?=\s|$)/i;
+
+// What a statement given to the driver does, if it is known to change nothing.
+function classify(sql) {
+  const statement = sql.trim().replace(/\s*;$/, '');
+  if (isQuery(statement)) return 'query';
+  if (statement.includes(unknown)) return;
+  if (sessionOnly.test(statement) || /^set\s+transaction\s+read\s+only$/i.test(statement)) return 'session';
+}
 
 // Follows the client's input line by line, as SQL*Plus does. `path` is set when
 // the command line already logged on.
@@ -364,7 +411,7 @@ export function oracleRead(tool, args) {
   if (mcpQuery.test(tool)) return mcpRead(args);
   const { command, name, env, timeout } = args;
   if (tool !== 'bash' || name || typeof command !== 'string' || command.length > maxSource) return;
-  if (!/\bsql(?:plus|cl)?\b/.test(command) || command.includes(unknown)) return;
+  if (!/\b(?:sql(?:plus|cl)?|oracledb)\b/.test(command) || command.includes(unknown)) return;
   if (env && typeof env === 'object' && Object.keys(env).some((key) => redirects(key + '='))) return;
   const read = readScript(command, false);
   if (!read) return;
@@ -405,7 +452,8 @@ export function oracleOutcome(read, { content, details, isError } = {}) {
   if (isError || state === 'failed' || (exit !== 0 && isError !== false && state !== 'completed')) return;
   if (errorLine.test(text)) return 'failed';
   // Unguarded, SQL*Plus exits with zero even after an error, but always prints
-  // it. Only output that is known to be whole can then show there was none.
+  // it. Only output that is known to be whole can then show there was none. A
+  // Python script that handles its own errors need not print them.
   const whole = read.sqlplus && Array.isArray(content) && !details?.meta && !details?.spotlight;
   return read.guarded || whole ? 'success' : undefined;
 }

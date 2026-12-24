@@ -82,11 +82,12 @@ export function countText(text) {
   return count;
 }
 
+const reported = (...counts) => counts.find(n => Number.isSafeInteger(n) && n >= 0);
+
 // Only a count attached to this result is authoritative. Tool details may
 // describe another agent's whole turn, not the output being returned here.
 export function resultPayload(result) {
-  const count = [result.outputTokens, result.output_tokens, result.usage?.output_tokens, result.usage?.outputTokens, result.usage?.output]
-    .find(n => Number.isSafeInteger(n) && n >= 0);
+  const count = reported(result.outputTokens, result.output_tokens, result.usage?.output_tokens, result.usage?.outputTokens, result.usage?.output);
   if (count !== undefined) return { count };
   const { content } = result;
   if (typeof content === 'string') return { texts: [content] };
@@ -97,24 +98,108 @@ export function resultPayload(result) {
   }
   return { texts };
 }
+// Otherwise the input is the call's own arguments. Usage lists cached input
+// apart from the rest, although it was processed as well.
+function inputPayload({ inputTokens, input_tokens, usage }, args) {
+  let count = reported(inputTokens, input_tokens);
+  if (count === undefined) {
+    count = reported(usage?.input_tokens, usage?.inputTokens, usage?.input);
+    if (count !== undefined)
+      count += (reported(usage.cache_read_input_tokens, usage.cacheRead) ?? 0) + (reported(usage.cache_creation_input_tokens, usage.cacheWrite) ?? 0);
+  }
+  if (count !== undefined) return { count };
+  return args === undefined ? undefined : { texts: [args] };
+}
 
-// Keep preprocessing and large outputs off the HTTP / watcher event loop.
+// Matches results to the calls that asked for them, by tool call ID. An action
+// that moves to the background ends once, when its job does.
+export class Actions {
+  #open = new Map(); // toolCallId -> { args, started, begun, settled }
+
+  // Returns { input, output, elapsedMs } if this record ends an action. What
+  // the log doesn't tell is undefined. It holds raw text, for createCounter only.
+  push(record) {
+    const { type, message, customType, data } = record ?? {};
+    if (type === 'message') {
+      if (message?.role === 'assistant') this.#request(message.content);
+      else if (message?.role === 'toolResult') return this.#result(record);
+    } else if (type !== 'custom') return;
+    else if (customType === 'tool_execution_start' && !record.derived) this.#start(data, record.timestamp);
+    else if (customType === 'tool_approval_resolved') this.#resolve(data, record.timestamp);
+    else if (customType === 'job_result') return this.#job(record);
+    else if (customType === 'session_exit') this.#open.clear();
+  }
+
+  // A reply follows the results of the one before it, except for background
+  // work. Another runtime may log a reply in parts, which repeat its open calls.
+  #request(content) {
+    const open = this.#open;
+    this.#open = new Map();
+    for (const [id, action] of open) if (action.begun) this.#open.set(id, action);
+    if (Array.isArray(content)) for (const block of content)
+      if (block?.type === 'toolCall' && block.id)
+        // Another runtime's `arguments` are abridged, and its `input` is whole.
+        this.#open.set(block.id, open.get(block.id) ?? { args: 'input' in block ? block.input : block.arguments });
+  }
+  #start(data, timestamp) {
+    const id = data?.toolCallId;
+    if (id) this.#open.set(id, { ...this.#open.get(id), started: Date.parse(data.startedAt ?? timestamp) });
+  }
+  // A permitted call runs only from now on; a refused one never does.
+  #resolve(data, timestamp) {
+    const action = this.#open.get(data?.toolCallId);
+    if (action) action.started = data.approved === true ? Date.parse(timestamp) : undefined;
+  }
+  #result(record) {
+    const { message } = record, id = message.toolCallId, action = this.#open.get(id) ?? {};
+    if (message.details?.async?.state === 'running') {
+      action.begun = resultPayload(message);
+      if (message.elapsedMs >= 0) action.started = Date.parse(record.timestamp) - message.elapsedMs;
+      this.#open.set(id, action);
+      return action.settled && this.#job(action.settled);
+    }
+    this.#open.delete(id);
+    // Work that a runtime recorded by itself was never handed to the agent.
+    if (!record.derived) return measure(action, message, record.timestamp, resultPayload(message));
+  }
+  #job(record) {
+    const { toolCallId: id, result } = record.data ?? {}, action = this.#open.get(id);
+    // A job may end before its call has reported the move.
+    if (action && !action.begun) return void (action.settled = record);
+    this.#open.delete(id);
+    if (!result || (record.derived && !action)) return;
+    const begun = action?.begun, last = resultPayload(result);
+    const output = record.derived ? begun : begun?.texts && last.texts ? { texts: [...begun.texts, ...last.texts] } : last;
+    return measure(action ?? {}, result, record.timestamp, output);
+  }
+}
+// Results that ran in parallel may be logged together, so a result's own time
+// comes before that of its record.
+function measure({ args, started }, result, timestamp, output) {
+  const wall = result.elapsedMs ?? result.details?.wallTimeMs;
+  const elapsedMs = wall >= 0 ? wall : Math.max(0, (result.timestamp ?? Date.parse(timestamp)) - started);
+  return { input: inputPayload(result, args), output, elapsedMs: Number.isFinite(elapsedMs) ? elapsedMs : undefined };
+}
+
+// Keep preprocessing and large texts off the HTTP / watcher event loop.
 // This is an ephemeral channel; neither results nor counts enter the roster.
 export function createCounter(send) {
   let worker;
-  return (id, record) => {
-    const result = record.type === 'message' ? record.message : record.data?.result;
-    const at = Date.parse(record.timestamp);
-    if (!result || !Number.isFinite(at)) return;
+  return (id, { timestamp, action }) => {
     if (!worker) {
       worker = new Worker(new URL(import.meta.url));
       worker.on('message', send);
       worker.unref();
     }
-    worker.postMessage({ id, at, ...resultPayload(result) });
+    worker.postMessage({ id, at: Date.parse(timestamp), ...action });
   };
 }
-if (!isMainThread) parentPort.on('message', ({ id, at, count, texts }) => {
-  const tokens = count ?? texts.reduce((n, text) => n + countText(text), 0);
-  parentPort.postMessage({ id, at, tokens, source: count === undefined ? 'o200k_base' : 'reported' });
+const total = ({ count, texts }) =>
+  count ?? texts.reduce((n, text) => n + countText(typeof text === 'string' ? text : JSON.stringify(text)), 0);
+const sourceOf = ({ count }) => (count === undefined ? 'o200k_base' : 'reported');
+if (!isMainThread) parentPort.on('message', ({ id, at, input, output, elapsedMs }) => {
+  const receipt = { id, at, output: total(output), outputSource: sourceOf(output) };
+  if (input) Object.assign(receipt, { input: total(input), inputSource: sourceOf(input) });
+  if (elapsedMs !== undefined) receipt.elapsedMs = elapsedMs;
+  parentPort.postMessage(receipt);
 });

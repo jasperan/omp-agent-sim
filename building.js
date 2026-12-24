@@ -9,6 +9,7 @@ import { providerIcon } from './badges.js';
 import { hash } from './profiles.js';
 import { palette } from './infrastructure.js';
 import { openWork, results, rests } from './work-log.js';
+import { isRead } from './server-room.js';
 
 const { ink, paper, oak, honey, mint } = palette;
 const { round, min, max } = Math;
@@ -124,7 +125,7 @@ export function createBuilding({ focusProject, select, clouds }) {
     for (const w of working()) {
       const entry = found.get(w.provider ?? null) ?? { provider: w.provider ?? null, workers: 0, streaming: false, tps: 0 };
       entry.workers++;
-      // Measured output only. A stream without a token count lights the lamp and adds no rate.
+      // A stream without a current rate lights the lamp but adds no rate.
       const tps = view.rates?.get(w.id);
       if (tps !== undefined || actors.get(w.id)?.keyframe !== undefined) entry.streaming = true;
       entry.tps += tps ?? 0;
@@ -140,7 +141,7 @@ export function createBuilding({ focusProject, select, clouds }) {
       return { name: project, active: crew.filter((w) => !rests(w)).length, test: last && (last.result === 'done' ? 'passed' : 'failed') };
     }).sort((a, b) => b.active - a.active);
   }
-  const oracle = () => working().reduce((n, w) => n + (w.oracle ?? []).filter((op) => op.phase === 'running').length, 0);
+  const oracle = () => working().flatMap((w) => (w.oracle ?? []).filter((op) => op.phase === 'running'));
   function lit(f) {
     if (f.id === 'operations') return working().length > 0;
     if (f.type === 'studio') return working().length > 0 || tower.on(f.id, scene).length > 0;
@@ -188,7 +189,7 @@ export function createBuilding({ focusProject, select, clouds }) {
         return { ...q, actor: actors.get(q.id), working: openWork(w).length > 0 };
       });
       hits = drawRoom(g, id, people, tower.facts(id), {
-        now: now(), p, still, doors, labels, providers: providers(), projects: projects(), oracle: oracle(),
+        now: now(), p, still, doors, labels, providers: providers(), projects: projects(), oracle: oracle().length,
         floors: tower.floors.map(({ level, side, id: floor }) => ({ level, side, lit: lit(tower.floor(floor)) })),
       });
       hits.unshift({ x: 108, y: 92, w: 58, h: 84, back: true });
@@ -382,17 +383,20 @@ export function createBuilding({ focusProject, select, clouds }) {
       for (const key of ['running', 'here', 'record']) fill(parts[key], '', () => []);
       return fill(parts.intro, `tower|${text}`, () => [
         make('h3', { textContent: text }),
-        make('p', { textContent: 'Choose a floor to ride there. People take the elevator to where their latest recorded work belongs; the ride is staged, the work is not. Anyone off shift is in the chill annex beside the main studio.' }),
+        make('p', { textContent: 'Choose a floor to ride there. People take the elevator to where their latest recorded work belongs; the ride is staged, the work is not. Idle workers rest in the chill annex, then head home after five minutes.' }),
       ]);
     }
     const { open, log } = tower.facts(f.id), here = tower.on(f.id, scene).map((q) => worker(q.id)).filter(Boolean);
     const { about } = roomInfo.get(f.id);
     const notes = [];
     if (f.id === 'exchange') {
-      const list = providers().map((q) => `${providerIcon(q.provider)?.name ?? 'Other'}: ${q.workers}${q.tps ? `, measured ${q.tps.toFixed(1)} tok/s` : q.streaming ? ', streaming' : ''}`);
+      const list = providers().map((q) => `${providerIcon(q.provider)?.name ?? 'Other'}: ${q.workers}${q.tps ? `, ${q.tps.toFixed(1)} tok/s` : q.streaming ? ', streaming' : ''}`);
       notes.push(list.length ? `Agents by provider. ${list.join('. ')}.` : 'No provider in use.');
     }
-    if (f.id === 'operations') notes.push(oracle() ? `Oracle room: ${oracle()} ${oracle() === 1 ? 'read' : 'reads'} running.` : 'Oracle room: no reads running.');
+    if (f.id === 'operations') {
+      const calls = oracle(), noun = calls.every(isRead) ? 'read' : 'call';
+      notes.push(calls.length ? `Oracle room: ${calls.length} ${noun}${calls.length === 1 ? '' : 's'} running.` : 'Oracle room: no reads running.');
+    }
     const running = open.slice(-6).map((o) => `${o.worker.name}: ${describe(o.kind)}${o.background ? ' in the background' : ''}`),
       done = log.slice(0, 10);
     canvas.setAttribute('aria-label', `${f.name}. ${people(here.length)} here.`);

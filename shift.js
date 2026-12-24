@@ -156,7 +156,7 @@ export function createShift({ select, storage }) {
     }
     if (!any) add('p', 'None observed');
     add('h3', 'Model comparison');
-    add('p', 'Current streams · reported session tokens. Coverage is measured agents / agents present. A dash means not reported.');
+    add('p', 'Current streams · reported session tokens. Coverage is agents with a live rate / agents present. Rates may be estimated from streamed text. A dash means not reported.');
     for (const m of models(workers, rates)) {
       const speed = m.measured ? `${m.rate.toFixed(1)} tok/s (${m.measured}/${m.count})` : '— tok/s';
       const usage = m.coverage ? `${m.input.toLocaleString()} in · ${m.output.toLocaleString()} out (${m.coverage}/${m.count})` : '— usage';

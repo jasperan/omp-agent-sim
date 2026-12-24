@@ -4,6 +4,7 @@ import { relative, basename, dirname, join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Signals } from './signals.mjs';
 import { Postmarks, attachPostmarks } from './postmarks.mjs';
+import { Actions } from './result-tokens.mjs';
 
 export const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const quietAfter = 120_000;
@@ -125,8 +126,8 @@ class Session {
     this.signals = new Signals(!who.parent);
   }
 
-  // Returns the results that were added. A session read anew has only those
-  // logged after `since`, so that its history isn't kept.
+  // Returns the records that ended an action, each with that `action`. A session
+  // read anew has only those logged after `since`, so that its history isn't kept.
   read(since = Infinity) {
     const fd = openSync(this.file, 'r');
     try {
@@ -149,9 +150,17 @@ class Session {
   advance(bytes, from, skip, since) {
     const results = [];
     const take = (record) => {
+      if (record?.type === 'session') this.createdAt = Date.parse(record.timestamp);
       this.signals.push(record);
       this.marks.push(record);
-      if (isResult(record) && Date.parse(record.timestamp) > since) results.push(record);
+      const action = this.actions.push(record);
+      if (!action) return;
+      const at = Date.parse(record.timestamp);
+      const event = this.signals.events.findLast(e => e.at === at && e.tool && e.outcome !== 'start' && e.outcome !== 'input');
+      // Keep durationMs for matching logged start/result pairs. Batches can
+      // share a timestamp even though each tool reports a different wall time.
+      if (event && action.elapsedMs !== undefined && action.elapsedMs !== event.durationMs) event.elapsedMs = action.elapsedMs;
+      if (at > since) results.push({ ...record, action, event });
     };
     const end =
       skip +
@@ -170,7 +179,9 @@ class Session {
         bytes = slice(fd, from, size);
       this.signals = new Signals(!this.who.parent);
       this.signals.partial = from > 0;
+      this.createdAt = undefined;
       this.marks = new Postmarks(this.who);
+      this.actions = new Actions();
       this.translate = this.translator?.();
       // A translator states what the header holds by itself.
       if (from && !this.translate) this.assign(fd, size);
@@ -192,19 +203,12 @@ class Session {
   }
 }
 
-// A tool's result as its agent received it. Results that a translator derived
-// from other records were never handed to the agent as such.
-const isResult = (record) =>
-  !!record &&
-  !record.derived &&
-  ((record.type === 'message' && record.message?.role === 'toolResult') ||
-    (record.type === 'custom' && record.customType === 'job_result'));
-
 // linked() returns the IDs of sessions known to be open. An open main session
 // stays in the office between turns, however long it has been idle.
-// onResult(id, record) is told of each tool result logged from now on, once.
+// onResult(id, record) is told of each action that ends from now on, once.
+// `record.action` is what result-tokens.mjs knows of it, raw text included.
 // `sources` are the logs of other runtimes, as runtimeSources() returns them.
-export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [] } = {}) {
+export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map() } = {}) {
   const files = new Map(), // Path -> Session
     dirs = new Map(), // Path -> its listener
     pending = new Map(), // Path -> the source it belongs to
@@ -220,6 +224,10 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
   function relink() {
     const before = links;
     links = new Set(linked());
+    for (const [id, lease] of presence) {
+      if (lease.until <= Date.now()) presence.delete(id);
+      else links.add(id);
+    }
     const added = [...links].filter((id) => !before.has(id));
     if (!added.length) return;
     const known = new Set(Array.from(files.values(), ({ who }) => who.id));
@@ -236,18 +244,26 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       byId = new Map(Array.from(files.values(), (session) => [session.who.id, session.who]));
     // A delegating parent writes nothing while its team works.
     for (const { who, signals } of files.values()) {
-      if (!signals.state || signals.done) continue;
+      if (!signals.state || signals.done || (now - signals.at > quietAfter && !signals.pending && !signals.approval && signals.state !== 'blocked')) continue;
       for (let up = byId.get(who.parent); up; up = byId.get(up.parent))
         kin.set(up.id, Math.max(kin.get(up.id) ?? 0, signals.at));
     }
     for (const [file, session] of files) {
       const { who, signals, mtimeMs } = session;
-      const { state, at, role, provider, model, usage, waits, tool, intent, events, done } = signals;
-      const approval = !done && signals.approval;
+      const { role, provider, model, usage, waits, tool, intent, events } = signals;
       const stays = open(who);
+      // A lead can be silent (or finish its response) while delegated jobs run.
+      // Keep that team together without treating an idle lease as model activity.
+      const childAt = kin.get(who.id) ?? 0;
+      const supervising = childAt > 0 && now - childAt < expireAfter &&
+        (!signals.state || signals.done || (!signals.pending && signals.state !== 'blocked' && now - signals.at > quietAfter));
+      const state = supervising ? 'waiting' : signals.state || (session.createdAt || stays ? 'quiet' : '');
+      const at = supervising ? childAt : signals.at || session.createdAt || mtimeMs;
+      const done = !supervising && signals.done;
+      const approval = !done && signals.approval;
       if (session.linked && !stays) session.leftAt = now;
       session.linked = stays;
-      const team = state === 'waiting' || state === 'delegating' ? (kin.get(who.id) ?? 0) : 0;
+      const team = state === 'waiting' || state === 'delegating' ? childAt : 0;
       const elapsed = now - Math.max(at, team);
       // Someone whose link just closed still gets the usual time to walk out.
       if (!stays && now - session.leftAt > departure) {
@@ -280,15 +296,20 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       if (session.marks.mail.length) worker.mail = session.marks.mail;
       workers.push(worker);
     }
+    // OMP can allocate a filename a turn before it creates the log. The same
+    // opaque ID takes over on disk, so the boss keeps their avatar and seat.
+    for (const [id, { at }] of presence) if (!byId.has(id)) {
+      workers.push({ id, name: 'OMP', project: 'OMP', parent: null, role: 'lead', state: 'quiet', at, events: [] });
+    }
     attachPostmarks(workers);
     attachWaits(workers);
-    const json = JSON.stringify({ available, workers });
+    const json = JSON.stringify({ available: available || presence.size > 0, workers });
     if (previous !== json) {
       previous = json;
       publish(json);
     }
   }
-  function update(file, source) {
+  function update(file, source, ancestor = false) {
     if (!source.holds(file)) return;
     let session = files.get(file),
       results;
@@ -297,7 +318,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       if (!stat?.isFile()) return forget(file);
       if (!session) {
         const stale = Date.now() - stat.mtimeMs > expireAfter;
-        if (stale && !(source === sources[0] && links.size && open(identity(root, file)))) return;
+        if (stale && !ancestor && !(source === sources[0] && links.size && open(identity(root, file)))) return;
         const opened = source.open(file);
         if (!opened) return; // The log doesn't say yet whose it is.
         session = new Session(file, opened);
@@ -308,11 +329,15 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       } else if (session.ino === stat.ino && session.size === stat.size && session.mtimeMs === stat.mtimeMs) return;
       else results = session.read();
       files.set(file, session);
+      if (source === sources[0] && session.who.parent && !session.signals.done) {
+        const parent = dirname(file) + '.jsonl';
+        if (!files.has(parent)) update(parent, source, true);
+      }
     } catch (e) {
       if (e.code !== 'ENOENT') console.warn('Session read:', e.code ?? e.name);
       return forget(file);
     }
-    if (onResult) for (const record of results) onResult(session.who.id, record);
+    if (onResult) for (const record of results) onResult(session.who.id, record, source === sources[0] ? session.who : undefined);
   }
   function enqueue(path, source) {
     pending.set(path, source);
@@ -340,6 +365,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       unwatch(dir);
       return;
     }
+    if (dir === source.root) available = true;
     if (!dirs.has(dir)) {
       try {
         const listener = watch(dir, (_, name) => enqueue(name ? join(dir, name) : dir, source));
@@ -365,7 +391,10 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
   reconcile();
   began = Date.now();
   const rescan = setInterval(reconcile, 30_000),
-    clock = setInterval(emit, 1000);
+    clock = setInterval(() => {
+      if (!dirs.has(root) && lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) scan(root, sources[0]);
+      emit();
+    }, 1000);
   return {
     refresh: emit,
     stop() {

@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, extname } from 'node:path';
-import { watchOffice } from './watcher.mjs';
+import { idFor, watchOffice } from './watcher.mjs';
+import { actionTag, createReports } from './activity-reports.mjs';
 import { runtimeSources } from './runtimes.mjs';
 import { createMemory } from './memory.mjs';
 import { createRelay } from './relay.mjs';
@@ -15,7 +16,9 @@ const port = Number(process.env.OMP_AGENT_SIM_PORT || process.env.PORT || 4317);
 const managed = process.argv.includes('--managed');
 let lastContact = Date.now();
 const root = resolve(process.env.OMP_SESSIONS_DIR || `${homedir()}/.omp/agent/sessions`);
-const logs = { sources: runtimeSources() };
+const rootId = idFor(root);
+const logs = { sources: runtimeSources(), presence: new Map() };
+const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE) : null;
 const maxText = 4000,
   maxBody = 32_768;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -119,14 +122,18 @@ const relay =
     : undefined;
 
 const controls = createControls(relay);
+// One tokenizer thread returns receipts in request order. Tags never reach SSE.
+const tags = [];
 const countResult = createCounter(receipt => {
+  const tag = reports && tags.shift();
+  if (tag) reports.append(tag, receipt);
   const event = `event: tool-tokens\ndata: ${JSON.stringify(receipt)}\n\n`;
   for (const client of clients) if (!client.writableNeedDrain) client.write(event);
 });
 
 function publish() {
   const { available, workers } = office;
-  const next = `data: ${JSON.stringify({ available, workers, memory, connectedIds: relay?.ids() ?? [] })}\n\n`;
+  const next = `data: ${JSON.stringify({ available, workers, memory, connectedIds: relay?.ids() ?? [], reports: reports ? true : undefined })}\n\n`;
   if (next === snapshot) return;
   snapshot = next;
   shared = `data: ${JSON.stringify({ available, workers: workers.map(sharedWorker), memory, connectedIds: [] })}\n\n`;
@@ -150,8 +157,10 @@ function startWatcher() {
       publish();
     },
     () => relay?.ids() ?? [],
-    (id, record) => {
-      if (clients.size) countResult(id, record);
+    (id, record, who) => {
+      if (!clients.size && !(reports && who)) return;
+      if (reports) tags.push(actionTag(who, record));
+      countResult(id, record);
     },
     logs,
   );
@@ -243,18 +252,19 @@ createServer((req, res) => {
     } catch {
       return res.writeHead(400).end();
     }
-    const { id, at, seq, active, tps } = pulse ?? {};
+    const { id, at, seq, active, tps, estimated } = pulse ?? {};
     if (
       typeof id !== 'string' ||
       !/^[0-9a-f]{16}$/.test(id) ||
       !Number.isSafeInteger(at) ||
       !Number.isSafeInteger(seq) ||
       typeof active !== 'boolean' ||
-      (tps !== undefined && !(Number.isFinite(tps) && tps > 0))
+      (tps !== undefined && !(Number.isFinite(tps) && tps > 0)) ||
+      (estimated !== undefined && estimated !== true)
     )
       return res.writeHead(400).end();
     if (clients.size && Math.abs(Date.now() - at) < 350 && office.workers.some((w) => w.id === id)) {
-      const event = `event: generation\ndata: ${JSON.stringify({ id, at, seq, active, tps })}\n\n`;
+      const event = `event: generation\ndata: ${JSON.stringify({ id, at, seq, active, tps, estimated })}\n\n`;
       for (const client of clients) if (!client.writableNeedDrain) client.write(event);
     }
     return res.writeHead(204).end();
@@ -266,7 +276,29 @@ createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(403).end();
   if (path === '/health') {
     lastContact = Date.now();
+    const lease = req.headers['x-omp-session'] ?? req.headers['x-omp-leave'];
+    if (lease && !req.headers.origin && !req.headers['sec-fetch-site'] &&
+        !Object.keys(req.headers).some(key => key === 'forwarded' || key.startsWith('x-forwarded-')) &&
+        lease.startsWith(rootId + ':') && /^[0-9a-f]{16}$/.test(lease.slice(17))) {
+      const id = lease.slice(17);
+      if (req.headers['x-omp-session']) {
+        const at = logs.presence.get(id)?.at ?? lastContact;
+        logs.presence.set(id, { at, until: lastContact + 75_000 });
+      } else logs.presence.delete(id);
+      watcher?.refresh();
+    }
     return res.writeHead(204, { 'X-OMP-Agent-Sim': '1' }).end();
+  }
+  if (path === '/activity-report') {
+    res.setHeader('Cache-Control', 'no-store');
+    const reply = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+    if (!localPage(req)) return reply(403, { error: 'Reports are local only.' });
+    if (!reports) return reply(404, { error: 'Reports are disabled.' });
+    const params = new URLSearchParams(req.url.slice(path.length + 1));
+    const id = params.get('id'), offset = params.get('offset') ?? '0';
+    if (!/^[0-9a-f]{16}$/.test(id) || !/^\d{1,9}$/.test(offset)) return reply(400, { error: 'Invalid report request.' });
+    return Promise.resolve(reports.report(id, Number(offset))).then(report =>
+      report ? reply(200, report) : reply(503, { error: 'Oracle activity history is unavailable.' }));
   }
   if (path === '/recordings') return archive(req, res);
   if (path === '/events') {

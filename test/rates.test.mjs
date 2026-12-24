@@ -10,7 +10,8 @@ function office() {
   return {
     ...meter,
     // Delivered at once unless `now` says otherwise.
-    send: (id, tps, at = start, now = at) => meter.pulse({ id, at, seq: ++seq, active: true, tps }, now),
+    send: (id, tps, at = start, now = at, estimated) =>
+      meter.pulse({ id, at, seq: ++seq, active: true, tps, estimated }, now),
     stop: (id, at = start, now = at) => meter.pulse({ id, at, seq: ++seq, active: false }, now),
     label: (workers, now = start) => meter.read(workers, now).label,
   };
@@ -34,8 +35,21 @@ test('agents without telemetry or token counts make the total partial', () => {
   const { label, detail } = o.read([worker('a'), worker('b'), worker('c')], start);
   assert.equal(label, '25.3 tok/s · partial');
   assert.match(detail, /Measured 1 of 3 agents/);
-  assert.match(detail, /1 streaming without token counts/);
+  assert.match(detail, /1 streaming without a rate yet/);
   assert.match(detail, /1 without current telemetry/);
+});
+
+test('an estimate joins the total and marks it, until every rate is measured', () => {
+  const o = office();
+  const crew = [worker('a'), worker('b')];
+  o.send('a', 20);
+  o.send('b', 15.5, start, start, true);
+  const { label, detail } = o.read(crew, start);
+  assert.equal(label, '~35.5 tok/s');
+  assert.equal(detail, 'Measured 1 of 2 agents that may be generating · 1 estimated from streamed text');
+  assert.deepEqual([...o.samples(start)], [['a', 20], ['b', 15.5]]);
+  o.send('b', 10, start + 80);
+  assert.equal(o.label(crew, start + 80), '30.0 tok/s');
 });
 
 test('nothing measured is shown as unavailable, never as zero', () => {
@@ -48,23 +62,30 @@ test('nothing measured is shown as unavailable, never as zero', () => {
   assert.equal(o.label([worker('a')], start + 80), '<0.1 tok/s');
 });
 
-test('a sample expires after 240 ms, and an uncounted pulse does not extend it', () => {
+test('a rate bridges two seconds between bursts; a pulse without one neither erases nor extends it', () => {
   const o = office();
   o.send('a', 20);
-  assert.equal(o.label([worker('a')], start + 239), '20.0 tok/s');
-  assert.equal(o.label([worker('a')], start + 240), '— tok/s');
-  o.send('a', 20, start + 300);
-  o.send('a', undefined, start + 380);
-  assert.equal(o.label([worker('a')], start + 380), '— tok/s');
+  o.send('a', undefined, start + 1500);
+  assert.equal(o.label([worker('a')], start + 1999), '20.0 tok/s');
+  assert.equal(o.label([worker('a')], start + 2000), '— tok/s');
+  assert.equal(o.samples(start + 2000).size, 0);
+});
+
+test('a new response does not start with the rate of the one before it', () => {
+  const o = office();
+  o.send('a', 20);
+  o.stop('a', start + 50);
+  o.send('a', undefined, start + 100);
+  assert.equal(o.label([worker('a')], start + 100), '— tok/s');
 });
 
 test('late delivery and clock differences do not prolong a sample', () => {
   const o = office();
   o.send('late', 20, start, start + 300);
-  assert.equal(o.label([worker('late')], start + 300), '— tok/s');
+  assert.equal(o.label([worker('late')], start + 2000), '— tok/s');
   o.send('ahead', 20, start + 200, start);
   assert.equal(o.label([worker('ahead')], start), '20.0 tok/s');
-  assert.equal(o.label([worker('ahead')], start + 240), '— tok/s');
+  assert.equal(o.label([worker('ahead')], start + 2000), '— tok/s');
   // Our own clock was set back.
   assert.equal(o.label([worker('ahead')], start - 60_000), '— tok/s');
 });

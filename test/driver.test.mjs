@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Signals } from '../signals.mjs';
+import { sharedWorker } from '../visibility.mjs';
+import { createTraffic } from '../server-room.js';
+
+const at = 1800000000000;
+const id = 'a0b1c2d3e4f56789';
+function driver(s, phase, ms, extra) {
+  s.push({ type: 'custom', customType: 'after-hours:oracledb', timestamp: new Date(at + ms).toISOString(),
+    data: { id, action: 'rerank', phase, sql: 'PRIVATE', value: 'PRIVATE', ...extra } });
+}
+
+test('driver telemetry matches an executed operation and cannot smuggle SQL or results to either viewer', () => {
+  const s = new Signals(true);
+  for (const extra of [{ action: 'PRIVATE' }, { id: 'PRIVATE' }, { action: ['query'] }]) driver(s, 'running', 0, extra);
+  driver(s, 'success', 0);
+  assert.equal(s.oracle, undefined);
+  driver(s, 'running', 1);
+  driver(s, 'success', 2, { action: 'store' });
+  assert.equal(s.oracle[0].phase, 'running');
+  assert.equal(s.oracleExpiry(at), at + 20001);
+  assert.equal(s.oracleReads(at + 20001), undefined);
+  driver(s, 'success', 3);
+  const row = { path: 'driver', id, phase: 'success', action: 'rerank', at: at + 3, startedAt: at + 1 };
+  assert.deepEqual(s.oracle, [row]);
+  const shared = sharedWorker({ id: 'a', oracle: s.oracle });
+  assert.notEqual(shared.oracle[0].id, id);
+  assert.deepEqual(shared.oracle, [{ ...row, id: shared.oracle[0].id }]);
+  assert.deepEqual(createTraffic()([shared], at + 4).flights.map(f => f.returning), [false, true]);
+  assert.equal(s.pending, false);
+  assert.equal(s.events.length, 0);
+});
+
+test('a rejected operation or exited worker never produces a return flight', () => {
+  const s = new Signals(true), traffic = createTraffic();
+  const sample = ms => traffic([{ id: 'a', oracle: s.oracleReads(at + ms) }], at + ms);
+  driver(s, 'running', 1);
+  assert.equal(sample(1).active, 1);
+  driver(s, 'failed', 2);
+  assert.deepEqual(sample(2).flights, []);
+  assert.equal(s.oracle[0].phase, 'failed');
+  driver(s, 'running', 3, { id: '0123456789abcdef' });
+  s.push({ type: 'custom', customType: 'session_exit', timestamp: new Date(at + 4).toISOString() });
+  assert.equal(sample(5).active, 0);
+});

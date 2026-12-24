@@ -50,15 +50,16 @@ Hover over a character to see their nameplate. It disappears when the pointer le
 <p align="center"><img src="assets/after-hours.gif" width="800" alt="An evening shift in the rooftop office, from the warm futons to the blue server room."></p>
 
 - **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
-- **A mint `+1,234 tokens` cloud** is the size of one fresh tool result, including errors and background results. Multiple returns stack over the worker. After Hours uses a reported output count when available; otherwise it counts the returned text locally with the bundled `o200k_base` vocabulary. This excludes images, tool arguments and wrapper metadata. It isn’t a bill or a generation rate. The cloud feed carries only worker ID, time, count and counting method. It isn’t saved in replay or backfilled on connection.
-- **Typing means output is arriving.** The plugin listens for live assistant deltas. When OMP supplies live token counts or a measured rate, faster output moves the paws faster. Otherwise, each arriving burst triggers a keystroke. A running command, saved session log or demo alone never triggers typing.
+- **Green `+1,234` is output, blue `+86` is input.** Each tool result, including errors and background completions, shows its own counts and elapsed seconds above the worker. After Hours prefers reported counts and otherwise counts the returned text and tool arguments locally with `o200k_base`. These are per-action counts, not the model’s full context or a bill. Missing measurements aren’t guessed. The live feed sends numbers and counting methods, not arguments or results. It doesn’t replay old popups.
+- **Typing means output is arriving.** The plugin listens for live assistant deltas. Faster measured or estimated output moves the paws faster. A running command, saved session log or demo alone never triggers typing.
 - **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
-- **The live counter** sums fresh measured token rates, not estimates from text length or tool activity. **Partial** means some possible generators lack a current rate. **— tok/s** means no measurement, not zero. Hover for coverage.
-- **A quiet spell.** Quiet, finished, stopped and offline residents cross the footbridge to the **Chill** annex for espresso, games, company or a nap. New work brings them back. Pending tools, teammate waits and requests for input keep them on duty. The annex adds rows as more workers arrive. Try `?demo&scene=sleep` to see the whole crew off duty.
+- **The live counter** sums fresh model output rates, never tool results. **~** marks estimates from streamed text, thinking and tool-input deltas counted locally with `o200k_base` when OMP doesn’t report moving counts. Hidden output can’t be counted. Rates bridge pauses up to two seconds and clear when a response ends. **Partial** means some possible generators lack a rate. **— tok/s** means no measurement yet, common with very short replies.
+- **A quiet spell.** Idle residents cross the footbridge to the **Chill** annex. Some stick with one activity for the entire break. Choose **A nap** as a favorite to sleep undisturbed by social visits. Work, approval requests and messages from a lead can still wake them.
+- **Going home.** After more than five minutes without activity, idle residents walk to the elevator. They stay in **Crew** as **At home** and return for new work. This never ends a session. Pending tools, teammate waits and requests for input keep workers on duty. Try `?demo&scene=sleep&at=70` to watch the end of a break.
 - **Arrivals.** Watch workers come through the brass doors and walk to their seats. When all six desks are taken, arrivals bring laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk.
-- **A handoff.** An observed delegation brings the lead to the lobby to greet new hires. Finished subagents can bring a folder back to their lead. Nobody leaves the office. The briefing, folder and social gestures are staging, not proof of a conversation.
+- **A handoff.** An observed delegation brings the lead to the lobby to greet new hires. Finished subagents can bring a folder back to their lead. The briefing, folder and social gestures are staging, not proof of a conversation.
 
-Select a worker to see their latest tool, result, recent actions and teammates. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. The arrow keys and `Enter` work too.
+Select a worker to see their latest tool, result, recent actions and teammates. Between calls, their speech bubble shows the latest tool’s scrubbed summary, or **Working hard** if there’s nothing readable. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. The arrow keys and `Enter` work too.
 
 The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, choose the season, try fog or a thunderstorm, or pause animation without stopping the feed. **Operations** keeps the controls visible. **Cinema** frames activity. **Ambient** keeps the office in view, with the time and unresolved requests still visible when the controls recede.
 
@@ -103,7 +104,7 @@ Saved recordings, scrubbed note text and file basenames are for the direct local
 
 ### The server room
 
-Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. Follow a gold request from its worker to the cloud. The cylinder glows turquoise only while the watcher sees an open read. A blue **RESULT** travels back only after a confirmed success. A quick read can make both trips without ever lighting the cylinder. A failure, lost connection or missing result never generates a return packet.
+Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. Follow a gold request from its worker to the cloud. The cylinder glows turquoise only while the watcher sees an open operation. A blue **RESULT** travels back only after a confirmed success. A quick call can make both trips without ever lighting the cylinder. A failure, lost connection or missing result never generates a return packet.
 
 https://github.com/user-attachments/assets/7c5318e9-afe8-4cc8-8783-58ae0bab49b7
 
@@ -111,7 +112,34 @@ https://github.com/user-attachments/assets/7c5318e9-afe8-4cc8-8783-58ae0bab49b7
 
 The replay slows down four real SQL*Plus calls from the integration check: a successful read and a rejected read on each path. **LOCAL** is a direct container connection. **DSN** uses the TCP listener on that same database. The cloud is a visual destination, not a claim about where the database is hosted. No SQL, rows or credentials are displayed.
 
-The watcher looks for an executed read, not an installed client, an environment variable or an open connection. It can recognize inline SELECTs run through SQL*Plus or SQLcl. SQL hidden inside a script file or driver application isn't visible. The plugin never connects to your database. To run the optional read-only integration check against a local `oracle-agent-db` container with SQL*Plus, `FREEPDB1` and a valid internal `ORACLE_PWD`, use `node --test integration/oracle.mjs`.
+**Oracle detection is on by default.** The watcher recognizes visible inline reads through Python `oracledb`, SQL*Plus and SQLcl. It doesn’t poll your database, inspect other processes or infer traffic just because a client is installed or a container is running. SQL hidden in an external script isn’t visible without instrumentation. `node --test integration/oracle.mjs` checks the installed Python driver and both SQL*Plus paths with a local `oracle-agent-db` container, `FREEPDB1` and a valid internal `ORACLE_PWD`.
+
+### Optional Oracle Vector Agent plugin
+
+Install from this checkout with `uv`, Git, OMP and a configured [Oracle Vector Agent](https://github.com/jasperan/oracle-vector-agent) database. The installer uses a private Python environment under `~/.local/share/after-hours/oracle-vector-agent/`, checks the schema and both in-database ONNX models, then links the OMP extension.
+
+```sh
+npm run oracle:install
+# Or use an existing source checkout and its uv.lock:
+npm run oracle:install -- --source ../oracle-vector-agent
+npm run oracle:doctor
+```
+
+The engine uses `~/.oracle-vector-agent/config.json` or `ORACLE_VECTOR_AGENT_*` settings. With no database yet, run `~/.local/share/after-hours/oracle-vector-agent/venv/bin/oracle-vector-agent up` after the first install attempt, then repeat the install. This explicit setup step can start a container and download models.
+
+Start a **new OMP session**. `/oracle-vector-agent on` opts that session into ranking large tool results. **This sends tool text, command or path, intent and session metadata to the engine, which stores originals and statistics in your configured Oracle database.** Only enable it for work you may store there. Follow the returned `local://` link for the full original. If shaping or saving fails, OMP keeps the original response.
+
+Use `/oracle-vector-agent` for savings and `/oracle-vector-agent off` to disconnect. Set `AFTER_HOURS_VECTOR=1` before launching OMP to opt in across sessions. The plugin reports real driver operations, including reranks and writes, not continuous traffic. Its After Hours events contain only a random operation ID, action kind and phase. `node --test integration/vector-agent.mjs` exercises the plugin with a synthetic log and removes its test rows.
+
+### Private activity reports (off by default)
+
+The Oracle memory transcript plugin saves conversation messages, not a tool audit trail. After Hours can use **Oracle Agent Memory** with the local Oracle AI Database Free container to keep separate per-agent reports. This does not require turning on Vector Agent result shaping.
+
+After installing the Oracle dependencies above, configure the local `~/.oracle-memory/config.json` with Oracle Memory. To opt in, start the **server** with `AFTER_HOURS_REPORTS=1 npm start`. Use the direct loopback page, then **Crew → an agent → Activity report**. Refresh for new results. Shared links cannot access reports.
+
+- This saves completed OMP tool actions observed **while enabled**, even with no viewer. No earlier logs are imported. Calls without results, time offline and other runtimes aren’t covered. A long database outage or a restart with queued actions can leave gaps.
+- The separate `AFTERHOURS` store holds opaque session and parent IDs, a deduplication key, timestamp, fixed tool category, outcome, available counts, counting methods and duration. No prompts, commands, arguments, result text, paths, names or summaries. Session IDs are stable and timings can reveal work patterns. Anyone with database access to this store can see that metadata.
+- Actions expire after **90 days**. Oracle’s daily job deletes expired messages even when After Hours is off. The server also purges expired messages and old empty threads at startup and hourly while enabled. Removing the flag and restarting stops logging, not Oracle’s retention job. Separate Vector Agent artifacts, backups and transcript memory have their own policies.
 
 ### Giving someone a task
 
@@ -138,7 +166,7 @@ https://github.com/user-attachments/assets/4a959a2a-ead4-4a6f-a655-b40b18b7e49f
 
 <p align="center"><img src="assets/evening.png" width="800" alt="The woodland crew shares one isometric studio, with a café, arcade, reading nook and a long rug for extra teammates."></p>
 
-The watcher follows saved OMP session logs. The inspector shows recorded events, not guesses about how far along a task is. The break activities, weather and screen pixels are illustrations. Sessions that don’t write logs won’t appear.
+After Hours discovers concurrent OMP sessions automatically, including multiple sessions in the same project. Each boss has a crown, their own team in **Crew** and separate activity. The team map follows parent links, not worker names. Open the main studio to see all projects at once. The extension announces an open session by opaque ID even before its first log entry. The watcher follows saved logs for activity. Breaks, weather and screen pixels are illustrations.
 
 Start a new OMP session after installing or updating the plugin to enable live typing where supported. The typing signal contains timing, an opaque session ID and optional rate data, never the generated text. Without the live signal, workers still show tool activity from the logs.
 

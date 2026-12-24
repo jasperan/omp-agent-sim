@@ -40,6 +40,8 @@ const searches = new Set(['grep', 'glob', 'find', 'ast_grep']);
 const keep = 12;
 const keepFailures = 64;
 const keepReads = 4;
+const driverActions = new Set(['query', 'execute', 'rerank', 'embed', 'store', 'recall']);
+const driverTimeout = 20_000; // Upper bound on an unanswered plugin request.
 const killGrace = 10_000; // How long a command may outlive its time limit.
 const largeRead = 20_000; // Characters returned, more than a usual page of code.
 
@@ -206,6 +208,7 @@ export class Signals {
   #metered; // The model that used them
   #failures = new Set(); // Keys of commands that failed and have not succeeded since
   #reads = []; // Oracle reads whose outcome was recorded
+  #driver; // Operations observed inside the session's Python worker.
   #selected; // When the model was last switched, once any model is known
   #idle = false; // The turn has ended.
   #closed = false; // The process left, or the turn was aborted.
@@ -250,6 +253,7 @@ export class Signals {
       if (this.#idle && wakes.has(record.customType)) this.#wake(at);
     } else if (record.type !== 'custom') return;
     else if (record.customType === 'tool_execution_start') this.#start(record.data, at);
+    else if (record.customType === 'after-hours:oracledb') this.#driverEvent(record.data, at);
     else if (record.customType === 'job_result') this.#job(record.data, at);
     else if (record.customType === 'tool_approval_requested') this.#request(record.data, at);
     else if (record.customType === 'tool_approval_resolved') this.#resolve(record.data, at);
@@ -342,11 +346,27 @@ export class Signals {
       tools.push({ tool: call.tool, intent: call.intent, at: call.started || undefined, background: true });
     return tools;
   }
-  // Oracle reads as { id, path, phase, at }, oldest first. One is running only
-  // while its call is open, permitted and within its time limit, so a call that
-  // never ended leaves nothing behind. Finished ones add `startedAt`.
+  // Driver callbacks are not tool calls. Do not start a new turn or count a
+  // second tool result. Never spread a log record into a worker snapshot.
+  #driverEvent(data, at) {
+    const { id, action, phase } = data ?? {};
+    if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id) || !driverActions.has(action)) return;
+    if (phase === 'running') {
+      this.#driver ??= new Map();
+      if (this.#driver.size >= keepReads) this.#driver.delete(this.#driver.keys().next().value);
+      this.#driver.set(id, { id, path: 'driver', action, phase, at });
+      return;
+    }
+    const start = this.#driver?.get(id);
+    if (!start || start.action !== action || at < start.at || !['success', 'failed'].includes(phase)) return;
+    this.#driver.delete(id);
+    this.#rememberRead({ ...start, startedAt: start.at, phase, at });
+  }
+  // An unconfirmed or abandoned operation never generates a successful return.
   oracleReads(now = 0, running = true) {
     const rows = [...this.#reads];
+    if (this.#driver && !this.#closed)
+      for (const op of this.#driver.values()) if (now < op.at + driverTimeout) rows.push(op);
     if (running)
       for (const { id, read } of this.#openReads())
         if (now < read.until) rows.push({ id: read.id, path: read.path, phase: 'running', at: read.since });
@@ -359,6 +379,8 @@ export class Signals {
   oracleExpiry(now) {
     let next = Infinity;
     for (const { read } of this.#openReads()) if (read.until > now) next = Math.min(next, read.until);
+    if (this.#driver)
+      for (const { at } of this.#driver.values()) if (at + driverTimeout > now) next = Math.min(next, at + driverTimeout);
     return next;
   }
   *#openReads() {
@@ -387,7 +409,10 @@ export class Signals {
     if (!read?.id || this.#approvals.has(toolCallId)) return;
     const phase = oracleOutcome(read, result);
     if (!phase) return;
-    this.#reads.push({ id: read.id, path: read.path, phase, at, startedAt: read.since });
+    this.#rememberRead({ id: read.id, path: read.path, phase, at, startedAt: read.since });
+  }
+  #rememberRead(op) {
+    this.#reads.push(op);
     if (this.#reads.length > keepReads) this.#reads.shift();
   }
   #show(state, at, call) {
@@ -466,6 +491,7 @@ export class Signals {
   }
   #end(state, at) {
     this.#clear();
+    this.#driver?.clear();
     this.#idle = true;
     if (this.state === state) return;
     this.#show(state, at);

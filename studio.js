@@ -395,7 +395,7 @@ export function studio(canvas) {
     windows(city, drift);
     c.drawImage(furnishings, 0, 0);
     indoor(c, p, opts.season ?? 'summer', snowDepth(t, opts.weather), { ...opts, light, time: t });
-    if (opts.database?.active) databaseLights(c, p, opts.database.active);
+    if (opts.database?.active) databaseLights(c, p, opts.database.active, opts.database.calls);
     if (opts.board) fixtures(c, opts.board, opts.book, opts.now, actors);
     // The brass gate slides shut behind the last person in the doorway.
     let gap = 0;

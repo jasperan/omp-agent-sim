@@ -1,7 +1,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../world.js';
-import { chair, desks, extension, floorDepth, floorWidth } from '../campus.js';
+import { chair, desks, door, extension, floorDepth, floorWidth } from '../campus.js';
 import { chillBounds, chillDoor, chillEntry, chillSpot } from '../chill.js';
 
 const epoch = 1_800_000_000_000,
@@ -168,8 +168,8 @@ test('a jump in a recording and motion off show no walks in either direction', (
   for (const how of ['jump', 'still']) {
     const o = office([worker('a'), worker('b', 'quiet')], { replay: true });
     o.run(3);
-    o.workers = [worker('a', 'quiet'), worker('b')];
     if (how === 'jump') o.ms += hour;
+    o.workers = [worker('a', 'quiet', { at: epoch + o.ms }), worker('b')];
     o.sync(how === 'jump');
     for (let i = 0; i < 3; i++) {
       const still = how === 'still';
@@ -259,12 +259,93 @@ test('a folder follows a resting lead to the annex instead of calling them back'
   rests(o.actor('child'));
 });
 
+test('after five minutes a sleeper gets up, crosses the bridge and disappears only at the elevator', () => {
+  const o = office([worker('s', 'quiet'), ...crew(10, 'quiet')], { live: true });
+  o.world.customize('s', { pastime: 'nap' }, epoch);
+  o.run(10);
+  const slot = o.actor('s').chill;
+  for (let t = 10; t <= 300; t++) {
+    o.ms = t * 1000;
+    if (t % 15 === 0) o.sync();
+    const a = o.actor('s');
+    assert.deepEqual([a.chill, a.action, a.walk.moving], [slot, 'nap', false], `after ${t}s`);
+  }
+  o.ms++;
+  assert.equal(o.actor('s').waking, 0);
+  let bridge = false, last;
+  const follow = watch();
+  o.run(24, (actors) => {
+    follow(actors);
+    const sleeper = actors.find(a => a.id === 's');
+    if (!sleeper) return;
+    last = position(sleeper);
+    if (last[0] > floorWidth && last[0] < chillEntry[0]) bridge = true;
+  });
+  assert.ok(bridge);
+  assert.ok(Math.hypot(last[0] - door[0], last[1] - door[1]) < 8, `last seen at ${last}`);
+  assert.equal(o.actors().length, 0);
+  o.sync(true);
+  assert.equal(o.actors().length, 0, 'a reconnect is not new activity');
+
+  o.workers = [...crew(6, 'editing', 'new'), worker('s', 'quiet')];
+  o.sync();
+  o.run(15);
+  assert.deepEqual(o.actors().map(a => a.seat).sort(), [0, 1, 2, 3, 4, 5]);
+  o.workers = [worker('s', 'editing', { at: epoch + o.ms })];
+  o.sync();
+  assert.deepEqual(position(o.actor('s')), door);
+  o.run(12);
+  assert.equal(o.actor('s').walk, null);
+  assert.equal(o.world.profile('s').pastime, 'nap');
+});
+
+test('work turns an exiting worker around in place and starts a fresh idle period', () => {
+  const o = office([worker('a', 'quiet', { at: epoch - 295_000 })]);
+  o.run(8);
+  const walking = o.actor('a'), here = position(walking);
+  assert.ok(walking.walk.moving);
+  o.workers = [worker('a', 'editing', { at: epoch + o.ms })];
+  o.sync();
+  assert.deepEqual(position(o.actor('a')), here);
+  o.run(10);
+  assert.equal(o.actor('a').walk, null);
+  o.workers = [worker('a', 'finished', { at: epoch + o.ms })];
+  o.sync();
+  o.run(30);
+  rests(o.actor('a'));
+});
+
+test('saved idle time survives a reload, while pending work and real typing keep people in the office', () => {
+  const longAgo = { at: epoch - hour };
+  const o = office([
+    worker('old', 'finished', { ...longAgo, absent: true }),
+    worker('recent', 'quiet', { at: epoch - 300_000, absent: true }),
+    worker('typing', 'quiet', longAgo),
+    worker('request', 'quiet', { ...longAgo, approval: true }),
+    worker('question', 'blocked', longAgo),
+    worker('team', 'waiting', longAgo),
+    worker('tool', 'running', longAgo),
+  ], { live: true });
+  assert.equal(o.actor('old', true), undefined);
+  rests(o.actor('recent', true));
+  o.ms++;
+  assert.equal(o.actor('recent', true), undefined);
+  o.world.generation({ id: 'typing', at: epoch + o.ms, seq: 1, active: true, tps: 10 }, epoch + o.ms);
+  assert.equal(o.actor('typing', true).walk, null);
+  o.ms += 60_000;
+  o.sync();
+  rests(o.actor('typing', true));
+  for (const id of ['question', 'request', 'team', 'tool']) assert.equal(o.actor(id, true).walk, null);
+  o.ms += 240_001;
+  assert.equal(o.actor('typing', true), undefined);
+});
+
 test('a newcomer without work goes straight to the annex', () => {
   const o = office([worker('a')], { live: true });
   o.run(10);
   o.workers.push(worker('late', 'quiet', { at: epoch + o.ms }), worker('old', 'finished', { at: epoch - hour }));
   o.sync();
-  rests(o.actor('old'));
+  assert.equal(o.actor('old'), undefined, 'already home');
   const late = o.actor('late');
   assert.ok(late.walk.moving && late.walk.u < 40, 'comes in through the elevator');
   o.run(30, (actors) => assert.ok(actors.find((a) => a.id === 'late').walk, 'sat down'));

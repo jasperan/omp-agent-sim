@@ -122,6 +122,7 @@ function translator({ cwd, agent, child }) {
         id: block.id,
         name: tools.get(name) ?? name,
         intent: typeof input?.description === 'string' ? input.description : undefined,
+        input, // Only to be counted. Nothing else may use it.
         arguments: argumentsOf(name, input),
         // A subagent's log names the request that it answers.
         targets: tools.get(name) === 'task' ? [block.id] : name === 'TaskOutput' ? [String(input?.task_id)] : undefined,
@@ -161,6 +162,8 @@ function translator({ cwd, agent, child }) {
     const task = result?.backgroundTaskId ?? (result?.status === 'async_launched' ? result.agentId : undefined);
     const value = { role: 'toolResult', toolCallId: id, toolName, content: blocks(block.content) };
     value.outputTokens = block.output_tokens ?? block.outputTokens ?? block.usage?.output_tokens;
+    // Few tools log how long they took. The request alone doesn't tell when one began.
+    value.elapsedMs = result?.durationMs ?? result?.totalDurationMs ?? (result?.durationSeconds >= 0 ? result.durationSeconds * 1000 : undefined);
     if (typeof task === 'string' && call) {
       jobs.set(id, toolName);
       tasks.set(task, id);

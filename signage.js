@@ -79,7 +79,13 @@ export function speech(a) {
   if (kind === 'approval') return requests.approval;
   const note = plain(a.intent);
   if (/\p{L}{2}/u.test(note) && ['question', 'error', 'waiting', 'working'].includes(kind)) return note;
-  return requests[kind] ?? verbs[a.state] ?? (kind === 'resting' ? 'On a break' : 'Between tasks');
+  const label = requests[kind] ?? verbs[a.state];
+  if (label) return label;
+  if (kind === 'resting') return 'On a break';
+  // Thinking clears the current intent. Only reuse the latest tool's public
+  // summary, never its arguments, output or an older action.
+  const last = plain(a.events?.findLast(e => e.tool)?.intent);
+  return /\p{L}{2}/u.test(last) ? last : 'Working hard';
 }
 export function waited(ms) {
   const minutes = Math.floor(ms / 60_000);

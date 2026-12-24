@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTraffic, transfers } from '../server-room.js';
+import { callName, createTraffic, databaseLights, isRead, transfers } from '../server-room.js';
 
 const worker = (id, path, phase, at) => ({ id, oracle: [{ id: 'one', phase, path, at }] });
 const seats = [[150, 260], [310, 340]];
@@ -50,11 +50,63 @@ test('an entire observed read in one watcher update replays both directions with
 test('no traffic on initial history, reconnect, lost work, failed reads or absent workers', () => {
   const sync = createTraffic();
   const a = worker('A', 'container', 'running', 100), b = worker('B', 'dsn', 'success', 100);
-  assert.deepEqual(sync([a, b], 100, true), { active: 1, flights: [] });
-  assert.deepEqual(sync([], 120), { active: 0, flights: [] });
+  assert.deepEqual(sync([a, b], 100, true), { active: 1, calls: 0, flights: [] });
+  assert.deepEqual(sync([], 120), { active: 0, calls: 0, flights: [] });
   assert.deepEqual(sync([b], 130, true).flights, []);
   sync([a], 140);
-  assert.deepEqual(sync([worker('A', 'container', 'failed', 150)], 150), { active: 0, flights: [] });
-  assert.deepEqual(sync([{ ...a, absent: true }, { ...b, state: 'offline' }], 160), { active: 0, flights: [] });
+  assert.deepEqual(sync([worker('A', 'container', 'failed', 150)], 150), { active: 0, calls: 0, flights: [] });
+  assert.deepEqual(sync([{ ...a, absent: true }, { ...b, state: 'offline' }], 160), { active: 0, calls: 0, flights: [] });
   assert.deepEqual(sync([b], 8000).flights, []);
+});
+
+const op = (id, path, action, phase = 'running', at = 100) => ({ id, path, phase, at, ...(action && { action }) });
+const labelsOf = (ops, now = 100) => packets(createTraffic()([{ id: 'A', oracle: ops }], now), now).map(([label]) => label);
+
+test('driver calls name their action, and nothing from a record is ever shown', () => {
+  for (const [path, action, packet, name, read] of [
+    ['container', undefined, 'LOCAL', 'container', true],
+    ['dsn', undefined, 'DSN', 'DSN', true],
+    ['mcp', undefined, 'MCP', 'MCP', true],
+    ['driver', undefined, 'DRIVER READ', 'driver', true],
+    ['driver', 'store', 'DRIVER STORE', 'driver store', false],
+    ['driver', 'PRIVATE', 'DRIVER', 'driver', false],
+    ['PRIVATE', undefined, 'ORACLE', 'unknown connection', true],
+    [undefined, undefined, 'ORACLE', 'unknown connection', true],
+  ]) {
+    const call = op('one', path, action);
+    assert.deepEqual([labelsOf([call]), callName(call), isRead(call)], [[packet], name, read]);
+  }
+});
+
+test('the neon says reads only while every running operation is one', () => {
+  const neon = (ops) => {
+    const { active, calls } = createTraffic()([{ id: 'A', oracle: ops }], 100), shown = [];
+    const g = { fillRect() {}, createRadialGradient: () => ({ addColorStop() {} }), fillText: (text) => shown.push(text) };
+    databaseLights(g, 0, active, calls);
+    return shown;
+  };
+  assert.deepEqual(neon([op('a', 'dsn')]), ['1 READ']);
+  assert.deepEqual(neon([op('a', 'dsn'), op('b', 'driver')]), ['2 READS']);
+  assert.deepEqual(neon([op('a', 'dsn'), op('b', 'driver', 'store')]), ['2 CALLS']);
+  assert.deepEqual(neon([op('a', 'dsn'), op('b', 'driver', 'store', 'success')]), ['1 READ']);
+});
+
+test('a burst of calls from one worker travels as one counted packet each way', () => {
+  const many = (phase, at) => Array.from({ length: 20 }, (_, i) => op(`${i}`, 'driver', 'embed', phase, at));
+  assert.deepEqual(labelsOf(many()), ['DRIVER EMBED ×20']);
+  assert.deepEqual(labelsOf([op('a', 'driver', 'query'), op('b', 'driver', 'store')]), ['2 CALLS']);
+  assert.deepEqual(labelsOf([op('a', 'dsn'), op('b', 'driver')]), ['2 READS']);
+
+  const sync = createTraffic(), at = (ops, now) => packets(sync([{ id: 'A', oracle: ops }], now), now).map(([label]) => label);
+  const first = op('a', 'driver', 'query'), second = op('b', 'driver', 'query', 'running', 300), third = op('c', 'driver', 'query', 'running', 500);
+  at([first], 100);
+  assert.deepEqual(at([first, second], 300), ['DRIVER QUERY ×2'], 'a call soon after joins the packet under way');
+  assert.deepEqual(at([first, second, third], 500), ['DRIVER QUERY ×2', 'DRIVER QUERY'], 'a later one leaves on its own');
+  const failed = { ...first, phase: 'failed', at: 550 };
+  assert.deepEqual(at([failed, second, third], 550), ['DRIVER QUERY', 'DRIVER QUERY'], 'a failure takes only itself out');
+
+  const returning = createTraffic();
+  returning([{ id: 'A', oracle: many() }], 100);
+  const done = returning([{ id: 'A', oracle: many('success', 2000) }], 2000);
+  assert.deepEqual(packets(done, 2000).map(([label]) => label), ['RESULT ×20']);
 });

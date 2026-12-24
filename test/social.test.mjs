@@ -35,17 +35,21 @@ function office(workers, options) {
 test('those who rest visit each other in the annex and never disturb anybody at work', () => {
   const crew = Array.from({ length: 9 }, (_, i) => worker(`w${i}`)),
     o = office([lead(), ...crew]);
-  const seen = new Set();
+  const seen = new Set(), stayed = new Set(crew.map(w => w.id));
   o.run(400, (actors) => {
     assert.equal(actors.find((a) => a.id === 'lead').walk, null);
     for (const a of actors) {
       if (a.id === 'lead') continue;
+      if (o.ms > 240_000) continue; // Already a minute into the break at the start.
       assert.ok(a.walk.u > 432, `${a.id} went to the office`);
+      if (a.walk.moving) stayed.delete(a.id);
       assert.notEqual(a.social?.with, 'lead');
       if (a.social?.role === 'guest' && a.social.kind !== 'chat' && a.social.kind !== 'chess') seen.add(a.social.kind);
     }
   });
   assert.ok(seen.size >= 3, [...seen].join());
+  assert.ok(stayed.size > 0, 'some stay with their chosen activity throughout');
+  assert.deepEqual(o.actors().map(a => a.id), ['lead']);
 });
 
 test('a visitor who gets work leaves at once, and one whose host leaves goes back to their place', () => {

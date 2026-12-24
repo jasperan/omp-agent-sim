@@ -1,0 +1,9 @@
+{
+  "name": "oracle-vector-agent",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Oracle Vector Agent tool-result shaping with After Hours driver telemetry",
+  "keywords": ["omp-package", "omp-extension"],
+  "omp": { "extensions": ["./extension.mjs"] }
+}
