@@ -6,11 +6,11 @@
 
 Six desks by the window. A late train on the skyline. Always room for one more on the rug.
 
-<video controls muted width="100%" src="https://raw.githubusercontent.com/jasperan/omp-agent-sim/main/assets/office.mp4"></video>
-
-[The evening shift · 26 seconds](https://raw.githubusercontent.com/jasperan/omp-agent-sim/main/assets/office.mp4) · [A closer look at the desks · 14 seconds](https://raw.githubusercontent.com/jasperan/omp-agent-sim/main/assets/desk.mp4)
-
 </div>
+
+https://github.com/user-attachments/assets/d3848010-5df7-4d30-aa58-9e93ebc4868c
+
+<p align="center"><a href="assets/office.mp4">The evening shift · 26 seconds</a> · <a href="assets/desk.mp4">A closer look at the desks · 14 seconds</a> · <a href="assets/evening.png">Still frame</a></p>
 
 After Hours turns the activity in your [Oh My Pi](https://github.com/can1357/oh-my-pi) sessions into a shared, isometric office. Leave it on a second screen, or zoom in when someone raises a hand. Both recordings use the built-in demo, not anyone’s private work.
 
@@ -50,6 +50,13 @@ No build step or npm dependencies. Leave the terminal running, or use `omp plugi
 Select a worker to see their latest tool, result, recent actions and teammates. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. The arrow keys and `Enter` work too.
 
 Under **Office settings**, try snow, a thunderstorm or morning light. Hide names for a quieter view, or pause the animation without stopping the feed.
+
+<details>
+<summary>Pull up a chair · watch the close-up</summary>
+
+https://github.com/user-attachments/assets/163339ae-a9c3-4656-8530-0c94af2479f7
+
+</details>
 
 ## What’s real, what’s drawn
 
