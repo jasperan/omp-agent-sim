@@ -225,9 +225,12 @@ function operator(g, a, state, t) {
   const type = a.keyframe !== undefined;
   const k = a.keyframe ?? Math.floor(t * 4),
     beat = k % 4;
-  const slide = round(sin(t * 2) * (type ? 1 : 2)),
-    breathe = round(sin(t * 3));
-  const nod = type ? (beat === 1 ? 2 : 0) : round(sin(t * (study ? 4 : 2)) * 2);
+  // Head and shoulders rise together, even between events. Key contact is
+  // separate: breathing never moves a resting paw onto the keyboard.
+  const breath = sin(t * (rest ? 2.2 : 3.2)),
+    slide = round(sin(t * 1.8) * (type ? 1 : 2)),
+    breathe = round(breath);
+  const nod = round(2 * breath) + (type && beat === 1 ? 2 : study ? round(sin(t * 5)) : 0);
   const tilt = rest || stretch ? -3 : study || search ? 2 : type ? beat % 2 : 0;
   const dx = slide + tilt,
     dy = breathe + nod + (stretch ? -4 : rest ? 3 : 0);
@@ -324,7 +327,7 @@ export function drawCircleSeat(g, a, clock, still) {
   const k = a.keyframe,
     tap = k !== undefined,
     idle = resting.has(state);
-  const nod = round(sin(t * (tap ? 10 : 3)) * 2);
+  const nod = round(sin(t * (idle ? 2.2 : 3.2)) * 3) + (tap && k % 4 === 1 ? 1 : 0);
   const rock = round(sin(t * 2) * 2);
   disc(g, 0, 3, 18, 6, '#33274766');
   if (a.seat % 4 !== 1) {

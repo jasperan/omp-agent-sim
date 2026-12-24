@@ -2,7 +2,7 @@ import { sprite } from './workers.js';
 import { fixtures, beacon, envelope } from './fixtures.js';
 import { drawWeather, drawLife, lighting } from './atmosphere.js';
 import { drawStation, drawCircleSeat, slab, stripe, line } from './workbench.js';
-import { chair, desks, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
+import { chair, desks, door, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
 import { garden, sleeper, plays, espresso, lamplight } from './lounge.js';
 
 // Logical pixels, back to front. The landscape and furniture are painted once.
@@ -329,7 +329,9 @@ export function studio(canvas) {
   }
   function walker(a, p, still) {
     const { x, y, dir, moving } = a.walk,
-      step = moving === false || still ? 2 : Math.floor(p * 8) % 2;
+      walking = moving && !still,
+      stride = Math.floor(p * 12 + a.seat) % 4,
+      step = !walking || stride % 2 ? 2 : stride / 2;
     if (a.action === 'nap') return sleeper(c, a);
     if (a.action === 'arcade' || a.action === 'coffee') {
       const play = a.action === 'arcade';
@@ -343,13 +345,14 @@ export function studio(canvas) {
     const busy = a.action && a.action !== 'train',
       pose = (busy ? 3 : 0) + step;
     oval(Math.round(x), Math.round(y) - 2, 14, 4, '#32274877');
-    person(x, y, dir, a, pose);
+    const lift = walking && step === 2 ? 2 : 0;
+    person(x, y - lift, dir, a, pose);
     if (!busy) return;
-    const bob = step === 1 ? 1 : 0;
+    const bob = step === 0 ? 1 : 0;
     c.save();
-    c.translate(Math.round(x), Math.round(y) + bob);
+    c.translate(Math.round(x), Math.round(y) - lift + bob);
     c.scale(dir, 1);
-    held(a.action, a.actionAge, step === 2);
+    held(a.action, a.actionAge, !walking);
     c.drawImage(sprite(a), pose * 40 + 31, 34 + bob, 6, 6, 13, -30, 6, 6);
     c.restore();
   }
@@ -384,10 +387,18 @@ export function studio(canvas) {
     windows(city);
     c.drawImage(furnishings, 0, 0);
     if (opts.board) fixtures(c, opts.board);
-    if (actors.some(({ walk: w }) => w && Math.abs(w.x - 240) < 19 && Math.abs(w.y - 127) < 11)) {
-      stripe(c, 217, 88, 34, 53, '#432842', -1);
-      stripe(c, 221, 89, 26, 49, '#ffbe74', -1);
-      glow(234, 117, 34, 25, '#ffc07990');
+    // The brass gate slides shut behind the last person in the doorway.
+    let gap = 0;
+    for (const { walk } of actors) {
+      if (!walk || Math.abs(walk.v - door[1]) > 16) continue;
+      gap = Math.max(gap, Math.min(16, Math.round(32 - (walk.u - door[0]))));
+    }
+    if (gap) {
+      const top = 78 + Math.floor(gap / 2);
+      stripe(c, 234 - gap, top, gap * 2, 54, '#ad6250', -1);
+      stripe(c, 235 - gap, top + 2, gap * 2 - 2, 49, '#ffcc84', -1);
+      slab(c, 234 + gap, 124 - Math.round(gap / 2), 25, gap * 2, 0, '#ffec9e64');
+      glow(234, 117, 18 + gap, 25, '#ffc07990');
     }
     const cat = drawLife(c, t, opts.light ? opts : { ...opts, light }, actors);
     const free = actors.filter((a) => a.walk || a.seat >= seats.length);

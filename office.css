@@ -145,6 +145,13 @@ option {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+#resume {
+  gap: 6px;
+  color: var(--ink);
+  background: var(--gold);
+  font-size: 13px;
+  font-weight: bold;
+}
 #team,
 #cinema {
   gap: 8px;

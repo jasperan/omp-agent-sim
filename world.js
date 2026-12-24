@@ -67,7 +67,7 @@ function place(out, l, age) {
   out.y = originY + (out.u + out.v) / 2;
 }
 
-export function createWorld({ replay = false } = {}) {
+export function createWorld({ replay = false, live = false } = {}) {
   const regulars = createProfiles(),
     people = new Map(),
     movers = new Set(),
@@ -82,7 +82,18 @@ export function createWorld({ replay = false } = {}) {
     stats: { completed: 0, passed: 0, peak: 0 },
   };
   const places = Array(deskCount).fill(null);
-  let lastEntry = 0;
+  // Wall time can jump after a server tick or a suspended tab. Only live
+  // entrances use visible scene time; event freshness stays on the feed clock.
+  let visibleMs = 0,
+    lastEntry = -Infinity;
+  function nextEntry(at) {
+    lastEntry = Math.max(at, lastEntry + 700);
+    return lastEntry;
+  }
+  function tripAge(trip, now) {
+    if (trip.start === undefined) return 0;
+    return ((live && trip.kind === 'enter' ? visibleMs : now) - trip.start) / 1000;
+  }
 
   function way(a, b, seat) {
     const crowd = [];
@@ -218,20 +229,18 @@ export function createWorld({ replay = false } = {}) {
 
   function enter(p, now) {
     const { seat } = p.actor;
-    // Several new hires step out of the elevator one at a time.
-    lastEntry = Math.max(now, lastEntry + 700);
-    const from = (lastEntry - now) / 1000,
-      path = way(door, chair(seat), seat);
+    const path = way(door, chair(seat), seat);
     p.trip = {
       kind: 'enter',
-      start: now,
-      legs: [leg(path, from, from + Math.max(4, distance(path) / 110), { hide: true })],
+      // A live arrival starts on its first draw, not the preceding frame.
+      start: live ? undefined : nextEntry(now),
+      legs: [leg(path, 0, Math.max(4, distance(path) / 110), { hide: true })],
     };
   }
   // The leg that brings someone back to their chair, or nothing if they are in it.
   function homeward(p, now) {
     if (!p.trip) return;
-    const age = (now - p.trip.start) / 1000,
+    const age = tripAge(p.trip, now),
       l = legAt(p.trip, age),
       { seat } = p.actor;
     if (!l || (age < l.from && !l.hide)) return;
@@ -456,7 +465,9 @@ export function createWorld({ replay = false } = {}) {
     for (const p of arrivals) settle(p);
     balance(now);
     for (const p of arrivals) {
-      if (initial) p.trip = null;
+      // An initial feed suppresses historical cues, not the walk into a live
+      // office. Already-present workers aren't in arrivals on reconnect.
+      if (initial && (!live || idle(p.actor) || p.actor.state === 'offline')) p.trip = null;
       else enter(p, now);
     }
     for (const p of people.values()) {
@@ -512,6 +523,8 @@ export function createWorld({ replay = false } = {}) {
   // The floor and its actors are reused between frames.
   const view = [floor];
   function floors(now, seconds, still) {
+    visibleMs = seconds * 1000;
+    if (still) lastEntry = -Infinity;
     floor.actors.length = 0;
     balance(now);
     for (const p of people.values()) {
@@ -536,9 +549,12 @@ export function createWorld({ replay = false } = {}) {
       let age = 0,
         l;
       if (p.trip) {
-        age = (now - p.trip.start) / 1000;
+        if (!still && p.trip.start === undefined) p.trip.start = nextEntry(visibleMs);
+        age = tripAge(p.trip, now);
         l = legAt(p.trip, age);
-        if (!l || (still && p.trip.kind === 'stroll')) {
+        // Paused arrivals are already drawn seated. Never rewind them to
+        // the elevator on resume. Departures still expire on schedule.
+        if (!l || (still && p.trip.kind !== 'leave')) {
           if (p.trip.kind === 'leave') {
             release(p);
             continue;

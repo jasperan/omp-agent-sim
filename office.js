@@ -68,7 +68,7 @@ let scene = 0,
   demoEpoch = 0,
   demoTick = 0,
   clockOffset = 0;
-let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // With browser storage blocked, choices last until the page closes.
 const saved = (() => {
   try {
@@ -77,7 +77,9 @@ const saved = (() => {
     return {};
   }
 })();
-let names = saved.names !== 'off',
+let motion = saved.motion,
+  still = motion ? motion === 'off' : reducedMotion.matches,
+  names = saved.names !== 'off',
   moving = false,
   dirty = true;
 el('weather').value = saved.weather ?? 'auto';
@@ -388,13 +390,21 @@ el('labels').onclick = () => {
   saved.names = names ? 'on' : 'off';
   settings();
 };
-el('motion').onclick = () => {
+el('resume').onclick = el('motion').onclick = () => {
   still = !still;
+  motion = still ? 'off' : 'on';
   settings();
+  try {
+    saved.motion = motion;
+  } catch {
+    // A read-only storage area still permits a per-tab choice.
+  }
 };
-matchMedia('(prefers-reduced-motion: reduce)').onchange = (e) => {
+reducedMotion.onchange = (e) => {
+  if (motion) return;
   still = e.matches;
   settings();
+  wake();
 };
 el('mode').onclick = () => {
   if (player.active) {
@@ -408,9 +418,13 @@ el('mode').onclick = () => {
   start();
 };
 function settings() {
-  if (still) cinematic = false;
-  el('cinema').disabled = still;
-  el('cinema').title = still ? 'Resume motion to follow handoffs' : cinematic ? 'Stop following' : 'Follow handoffs';
+  if (still) {
+    cinematic = false;
+    document.body.classList.remove('idle');
+  }
+  el('resume').hidden = !still;
+  el('cinema').hidden = still;
+  el('cinema').title = cinematic ? 'Stop following' : 'Follow handoffs';
   el('cinema').setAttribute('aria-pressed', cinematic);
   text('labels', names ? 'Hide names' : 'Show names');
   text('motion', still ? 'Resume motion' : 'Pause motion');
@@ -460,6 +474,7 @@ function wake() {
   document.body.classList.remove('idle');
   clearTimeout(idle);
   idle = setTimeout(() => {
+    if (still) return;
     if (el('more').open || !el('inspector').hidden) wake();
     else document.body.classList.add('idle');
   }, 4000);
@@ -515,7 +530,7 @@ function connect() {
 }
 
 function start() {
-  world = createWorld();
+  world = createWorld({ live: !demo });
   camera.fit();
   selected = null;
   demoEpoch = Date.now();
@@ -534,10 +549,16 @@ setInterval(() => {
   refresh();
 }, 1000);
 let last = performance.now();
+document.addEventListener('visibilitychange', () => {
+  // Chrome suspends requestAnimationFrame in background tabs. Don't charge
+  // the first frame back for time when the viewer couldn't see the office.
+  last = performance.now();
+  dirty = true;
+});
 function frame(at) {
   // Full frame rate only while the camera travels; the office itself runs at about 20 frames a second.
-  if (moving || at - last >= 46) {
-    const elapsed = Math.min(1, (at - last) / 1000);
+  if (!document.hidden && (moving || at - last >= 46)) {
+    const elapsed = Math.max(0, Math.min(0.15, (at - last) / 1000));
     last = at;
     if (player.playing) player.advance(elapsed);
     if (!still && (!recorded || player.playing)) {

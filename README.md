@@ -47,12 +47,14 @@ No build step or npm dependencies. Leave the terminal running, or use `omp plugi
 - **Typing means output is arriving.** The plugin listens for live assistant deltas. When OMP supplies live token counts or a measured rate, faster output moves the paws faster. Otherwise, each arriving burst triggers a keystroke. A running command, saved session log or demo alone never triggers typing.
 - **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
 - **A quiet spell.** After two minutes without activity, eligible workers can play the arcade, curl up on the sofa, get espresso, water the plants or watch the train. Pending tools, teammate waits and requests for input keep them on duty.
-- **A full house.** New arrivals take laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk. Nobody disappears into another room.
+- **Arrivals.** Watch workers come through the brass doors and walk to their seats. When all six desks are taken, arrivals bring laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk.
 - **A handoff.** When a subagent finishes, watch it carry a folder back to its lead before heading out.
 
 Select a worker to see their latest tool, result, recent actions and teammates. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. The arrow keys and `Enter` work too.
 
 The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, pick a different light, try snow or a thunderstorm, hide names, or pause the animation without stopping the feed.
+
+If your browser requests reduced motion, the office starts paused. Click **Resume** (the play triangle on small screens) to animate it. The browser remembers your choice. **Office settings → Pause motion** stops movement without stopping live updates.
 
 ### Watching a team
 
