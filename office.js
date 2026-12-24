@@ -379,18 +379,20 @@ function ago(at) {
 }
 
 // Everything around the canvas, drawn from the same snapshot as the canvas.
-function showRate() {
-  const live = !demo && !recorded && online();
-  const { label, detail } = meter.read(live ? feed.workers : null, Date.now() + clockOffset);
-  const rate = el('rate');
-  rate.hidden = !!(demo || recorded);
-  text('rate', label);
-  if (rate.title !== detail) rate.title = detail;
+const digits = new Intl.NumberFormat('en-US');
+function showTotals() {
+  const totals = !demo && !recorded && online() && feed.totals;
+  el('tokens').hidden = !totals;
+  if (!totals) return;
+  const { input, output, saved, partial, partialSavings } = totals;
+  text('token-in', (partial ? '≥' : '') + digits.format(input));
+  text('token-out', (partial ? '≥' : '') + digits.format(output));
+  text('token-saved', partialSavings ? (saved ? `≥${digits.format(saved)}` : '—') : digits.format(saved));
 }
 
 function refresh() {
   if (!view) return;
-  showRate();
+  showTotals();
   el('source').dataset.mode = player.active ? 'replay' : demo ? 'demo' : online() ? 'live' : 'offline';
   text(
     'source',
@@ -518,7 +520,7 @@ function drawStationPage() {
     add('p', 'Select a worker or monitor to see their session. The red phone opens messaging; the brass tray shows confirmed changes.');
     for (const [label, kind] of guide) link(label, kind, () => useFixture(kind === 'replay' ? kind : { kind }));
     add('p', 'Gold crowns mark leads. A flag means permission is pending; a question light means OMP asked for input. A brief check marks a successful result.');
-    add('p', 'Each tool result shows output tokens in green, input tokens in blue and elapsed seconds when known. The live tok/s counter measures model generation separately.');
+    add('p', 'Tool results show output tokens in green and input in blue. The header totals model input including cache, model output and tokens saved by Oracle Vector Agent across all tools. ≥ marks partial counts.');
     add('p', 'Press N for the next request. Team map: dashed lines link teams; solid cyan arrows point to recorded wait targets.');
     add('p', 'Greetings, games and naps are scenery, not activity reports. The lobby briefing marks a new delegation, not a recorded conversation.');
     add('h3', 'Worker trays');
@@ -874,7 +876,6 @@ setInterval(() => {
   dirty = true;
   refresh();
 }, 1000);
-setInterval(showRate, 120);
 let last = performance.now();
 document.addEventListener('visibilitychange', () => {
   // Chrome suspends requestAnimationFrame in background tabs. Don't charge

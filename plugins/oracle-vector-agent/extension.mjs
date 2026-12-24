@@ -102,7 +102,7 @@ export default function vectorAgent(pi) {
     const reduction = Number.isSafeInteger(input) && Number.isSafeInteger(saved) &&
       saved > 0 && saved <= input && stats.out_tokens === input - saved
       ? 100 * saved / input : null;
-    pi.appendEntry('after-hours:vector-reduction', { session: active.session, reduction });
+    pi.appendEntry('after-hours:vector-reduction', { session: active.session, reduction, saved: reduction ? saved : 0 });
     return stats;
   }
   pi.registerCommand('oracle-vector-agent', {

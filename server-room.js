@@ -9,6 +9,7 @@ const ink = '#191e34', steel = '#536583', silver = '#96acc0', cream = '#fff4d6';
 const neon = '#71ffff', amber = '#ffbd58', coral = '#ff6352';
 const cx = cornerX - 3, base = cornerY + 65, cy = base - 73;
 const flightTime = 1400;
+const savingsTime = 4000;
 const burst = 300; // Packets of one worker that leave closer together travel as one.
 
 // Names come from these lists alone, never from the text of a record.
@@ -228,7 +229,7 @@ export function restUploads() {
   const shown = new Map();
   let flights = [];
   return (actors, workers, database, now) => {
-    if (flights.length) flights = flights.filter(f => now - f.start < flightTime);
+    if (flights.length) flights = flights.filter(f => now - f.start < (f.reduction ? savingsTime : flightTime));
     for (const actor of actors) {
       if (!actor.leavingDesk || actor.absent || actor.state === 'offline') continue;
       const worker = workers.find(w => w.id === actor.id);
@@ -245,14 +246,14 @@ export function restUploads() {
 export function transfers(g, flights, actors, seatAt, now) {
   const groups = new Map();
   for (const flight of flights) {
-    const t = (now - flight.start) / flightTime;
-    if (t < 0 || t >= 1) continue;
-    const key = `${flight.returning}:${flight.start}:${flight.worker}`, group = groups.get(key);
+    const duration = flight.reduction ? savingsTime : flightTime;
+    if (now < flight.start || now - flight.start >= duration) continue;
+    const key = `${flight.returning}:${flight.start}:${flight.worker}:${duration}`, group = groups.get(key);
     if (group) group.push(flight);
     else groups.set(key, [flight]);
   }
   for (const group of groups.values()) {
-    const [flight] = group, t = (now - flight.start) / flightTime;
+    const [flight] = group, t = (now - flight.start) / (flight.reduction ? savingsTime : flightTime);
     const a = actors.find((a) => a.id === flight.worker);
     if (!a || a.absent || a.state === 'offline') continue;
     const [x, y] = seatAt(a.seat);

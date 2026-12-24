@@ -155,6 +155,8 @@ class Session {
           this.sessionId && record.data?.session === this.sessionId) {
         const value = record.data.reduction;
         this.reduction = Number.isFinite(value) && value > 0 && value <= 100 ? value : undefined;
+        const saved = record.data.saved;
+        this.saved = this.reduction && Number.isSafeInteger(saved) && saved > 0 ? saved : undefined;
       }
       this.signals.push(record);
       this.marks.push(record);
@@ -185,7 +187,7 @@ class Session {
       this.signals = new Signals(!this.who.parent);
       this.signals.partial = from > 0;
       this.createdAt = undefined;
-      this.sessionId = this.reduction = undefined;
+      this.sessionId = this.reduction = this.saved = undefined;
       this.scope?.ids.delete(this.who.id);
       this.marks = new Postmarks(this.who);
       this.actions = new Actions();
@@ -199,7 +201,7 @@ class Session {
   header(record) {
     this.createdAt = Date.parse(record.timestamp);
     this.sessionId = record.id;
-    this.reduction = undefined;
+    this.reduction = this.saved = undefined;
     if (!this.scope) return;
     this.scope.ids.delete(this.who.id);
     // Session directory names are lossy; match the actual checkout, including symlinks.
@@ -262,6 +264,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       now = Date.now(),
       kin = new Map(),
       byId = new Map(Array.from(files.values(), (session) => [session.who.id, session.who]));
+    const totals = { input: 0, output: 0, saved: 0 };
     // A delegating parent writes nothing while its team works.
     for (const { who, signals } of files.values()) {
       if (!signals.state || signals.done || (now - signals.at > quietAfter && !signals.pending && !signals.approval && signals.state !== 'blocked')) continue;
@@ -304,13 +307,23 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       const worker = { ...who, state: quiet ? 'quiet' : state, at, role, provider, tool, intent, events, approval };
       if (approval) worker.approvalAt = signals.approvalAt;
       if (model) worker.model = model;
-      if (usage) worker.usage = usage;
+      if (usage) {
+        worker.usage = usage;
+        totals.input += usage.input;
+        totals.output += usage.output;
+        if (usage.partial) totals.partial = true;
+      }
       if (waits && !quiet) worker.waits = waits;
       const active = !quiet && !done && signals.pending;
       if (active) worker.openTools = signals.openTools;
       const oracle = signals.oracleReads(now, active);
       if (oracle) worker.oracle = oracle;
-      if (session.reduction && (!scope || scope.ids.has(who.id))) worker.vectorReduction = session.reduction;
+      if (session.reduction && (!scope || scope.ids.has(who.id))) {
+        worker.vectorReduction = session.reduction;
+        // Each measurement replaces the previous session-wide total.
+        if (session.saved) totals.saved += session.saved;
+        else totals.partialSavings = true;
+      }
       if (signals.checklist) worker.checklist = signals.checklist;
       if (signals.report) worker.report = signals.report;
       if (session.marks.edits.length) worker.edits = session.marks.edits;
@@ -324,7 +337,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
     }
     attachPostmarks(workers);
     attachWaits(workers);
-    const json = JSON.stringify({ available: available || presence.size > 0, workers });
+    const json = JSON.stringify({ available: available || presence.size > 0, workers, totals });
     if (previous !== json) {
       previous = json;
       publish(json);

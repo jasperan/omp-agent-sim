@@ -195,11 +195,22 @@ option {
 #source[data-mode='offline'] {
   color: var(--muted);
 }
-#rate {
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  color: var(--jade);
+#tokens:not([hidden]) {
+  display: flex;
+  gap: 14px;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--muted);
 }
+#tokens b {
+  display: block;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--metal);
+}
+#tokens #token-out { color: var(--mint); }
+#tokens #token-saved { color: var(--gold); }
 #sky {
   width: 24px;
   height: 24px;
@@ -357,26 +368,29 @@ nav {
     display: none;
   }
 }
-@container bar (width < 1100px) {
+@container bar (width < 1250px) {
   #wordmark {
     width: 90px;
     height: 12px;
   }
 }
-@container bar (width < 1010px) {
+@container bar (width < 1150px) {
   #wordmark {
     display: none;
   }
 }
-@container bar (width < 905px) {
-  #rate {
-    display: none;
-  }
+@container bar (width < 1050px) {
+  #conditions, #receiver { display: none; }
+  #tokens:not([hidden]) { gap: 8px; }
+  #tokens b { font-size: 11px; }
 }
-@container bar (width < 825px) {
-  #clock {
-    display: none;
-  }
+@container bar (width < 890px) {
+  #in, #out { display: none; }
+}
+@media (min-width: 621px) and (max-width: 940px) {
+  #office > header { flex-wrap: wrap; gap: 4px; }
+  #tokens:not([hidden]) { order: 1; width: 100%; justify-content: center; gap: 24px; }
+  #tokens b { display: inline; margin-left: 6px; }
 }
 /* Plus, minus, the wheel and a pinch still zoom. */
 @container bar (width < 730px) {
@@ -818,8 +832,10 @@ nav {
     display: flex;
     padding: 0 6px;
   }
-  #rate {
-    display: inline;
+  #tokens:not([hidden]) {
+    order: 1;
+    width: 100%;
+    justify-content: space-around;
   }
   #office > header nav {
     display: grid;
@@ -891,9 +907,6 @@ nav {
   }
 }
 @media (max-width: 345px) {
-  #rate {
-    display: none;
-  }
   #tape canvas:nth-last-child(n + 3) {
     display: none;
   }

@@ -49,7 +49,7 @@ with OracleConfig.from_env().connect() as conn:
   assert.deepEqual(entries, []);
   await command('on');
   assert.match(notices.at(-1), /on · 0 results/);
-  assert.deepEqual(savings.at(-1), { session, reduction: null });
+  assert.deepEqual(savings.at(-1), { session, reduction: null, saved: 0 });
   entries.length = 0;
   const response = await handlers.tool_result(event, ctx);
   assert.equal(original, output);
@@ -61,7 +61,7 @@ with OracleConfig.from_env().connect() as conn:
     cur.execute('select sum(in_tokens), sum(out_tokens) from vector_agent_events where session_id = :1', [sys.argv[1]])
     print(json.dumps(cur.fetchone()))`, session]));
   assert.ok(input > returned);
-  assert.deepEqual(savings.at(-1), { session, reduction: 100 * (input - returned) / input });
+  assert.deepEqual(savings.at(-1), { session, reduction: 100 * (input - returned) / input, saved: input - returned });
   t.diagnostic(`Isolated Oracle fixture: ${input} tokens before, ${returned} after`);
   const summary = response.content[0].text;
   assert.ok(summary.length < output.length / 2);

@@ -145,14 +145,14 @@ function stored(rows) {
   publish();
 }
 function publish() {
-  const { available } = office;
+  const { available, totals } = office;
   const workers = writes.size ? office.workers.map(w => writes.has(w.id)
     ? { ...w, savedAt: writes.get(w.id) } : w) : office.workers;
   const access = reports ? (logs.scope ? workers.map(w => w.id).filter(eligible) : true) : undefined;
-  const next = `data: ${JSON.stringify({ available, workers, memory, connectedIds: relay?.ids() ?? [], reports: access })}\n\n`;
+  const next = `data: ${JSON.stringify({ available, totals, workers, memory, connectedIds: relay?.ids() ?? [], reports: access })}\n\n`;
   if (next === snapshot) return;
   snapshot = next;
-  shared = `data: ${JSON.stringify({ available, workers: workers.map(sharedWorker), memory, connectedIds: [] })}\n\n`;
+  shared = `data: ${JSON.stringify({ available, totals, workers: workers.map(sharedWorker), memory, connectedIds: [] })}\n\n`;
   for (const client of clients) update(client);
 }
 // A slow client skips to the newest snapshot once it has caught up.

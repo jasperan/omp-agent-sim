@@ -7,6 +7,25 @@ import { identity, watchOffice } from '../watcher.mjs';
 
 const minute = 60_000;
 
+test('office totals include cache and the latest cumulative Oracle count once per session', t => {
+  const root = mkdtempSync(join(tmpdir(), 'office-totals-'));
+  const timestamp = new Date().toISOString();
+  mkdirSync(join(root, 'grove'));
+  for (const id of ['one', 'two']) {
+    const rows = [
+      { type: 'session', id },
+      { type: 'message', message: { ...calls('bash'), usage: { input: 10, cacheRead: 4, cacheWrite: 2, output: 5 } } },
+      ...[12, 27].map(saved => ({ type: 'custom', customType: 'after-hours:vector-reduction',
+        data: { session: id, reduction: 50, saved } })),
+    ];
+    writeFileSync(join(root, 'grove', `${id}.jsonl`), rows.map(row => JSON.stringify({ ...row, timestamp }) + '\n').join(''));
+  }
+  let totals;
+  const watcher = watchOffice(root, json => { totals = JSON.parse(json).totals; });
+  t.after(() => { watcher.stop(); rmSync(root, { recursive: true, force: true }); });
+  assert.deepEqual(totals, { input: 32, output: 10, saved: 54 });
+});
+
 function office(t) {
   const start = Date.now(),
     root = mkdtempSync(join(tmpdir(), 'after-hours-')),

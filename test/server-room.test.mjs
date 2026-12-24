@@ -7,9 +7,20 @@ const seats = [[150, 260], [310, 340]];
 const actors = [{ id: 'A', seat: 0 }, { id: 'B', seat: 1 }];
 function packets({ flights }, now) {
   const labels = [];
-  transfers({ fillRect() {}, fillText: (text, x, y) => labels.push([text, x, y]) }, flights, actors, (i) => seats[i], now);
+  transfers({ fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }),
+    fillText: (text, x, y) => labels.push([text, x, y]) }, flights, actors, (i) => seats[i], now);
   return labels;
 }
+
+test('only measured savings extend the upload to four seconds', () => {
+  const upload = restUploads(), db = createTraffic()([], 0);
+  const crew = actors.map(a => ({ ...a, leavingDesk: true, savedAt: 1 }));
+  crew[0].vectorReduction = 70.24;
+  const frame = now => packets(upload(crew, crew, db, now), now).map(([label]) => label);
+  assert.deepEqual(frame(10), ['DRIVER STORE', '70.2% saved', 'DRIVER STORE']);
+  assert.deepEqual(frame(4009), ['DRIVER STORE', '70.2% saved']);
+  assert.deepEqual(frame(4010), []);
+});
 
 test('background saves stay silent until one outbound packet at desk departure', () => {
   const uploads = restUploads(), db = createTraffic()([], 0);
