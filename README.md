@@ -10,9 +10,9 @@ Six oak desks, a late train, the soft hum of servers. Across the bridge, someone
 
 <p align="center"><img src="assets/rooftop.png" width="1000" alt="The studio at dusk with its blue database wing and separate chill annex."></p>
 
-https://github.com/user-attachments/assets/64cbc411-79c1-4984-99de-038ce1b871a9
+[![Midnight shift](assets/evening.png)](assets/office.mp4)
 
-<p align="center"><a href="assets/office.mp4">The evening shift · 26 seconds</a> · <a href="assets/desk.mp4">From the arcade to the desks · 14 seconds</a> · <a href="assets/evening.png">Full-size still</a></p>
+<p align="center"><a href="assets/office.mp4">Midnight in the office · 26s</a> · <a href="assets/desk.mp4">At the desks · 14s</a> · <a href="assets/shift.mp4">Every demo turn · 64s at 2.5×</a> · <a href="assets/evening.png">Full-size still</a></p>
 
 After Hours turns the activity in your [Oh My Pi](https://github.com/can1357/oh-my-pi) sessions into a shared, isometric office. Leave it on a second screen, or zoom in when someone raises a hand. Both recordings use the built-in demo, not anyone’s private work.
 
@@ -106,11 +106,11 @@ Saved recordings, scrubbed note text and file basenames are for the direct local
 
 Through the amber doorway on the right, a red O marks **Oracle AI Database** in its own glass-walled server room. Follow a gold request from its worker to the cloud. The cylinder glows turquoise only while the watcher sees an open operation. A blue **RESULT** travels back only after a confirmed success. A quick call can make both trips without ever lighting the cylinder. A failure, lost connection or missing result never generates a return packet.
 
-https://github.com/user-attachments/assets/7c5318e9-afe8-4cc8-8783-58ae0bab49b7
+[![Oracle room at midnight](assets/oracle.png)](assets/oracle.mp4)
 
-<p align="center"><a href="assets/oracle.mp4">Container and network reads · 14-second probe replay</a> · <a href="assets/oracle.png">Server room still</a></p>
+<p align="center"><a href="assets/oracle.mp4">Local reads and vector reranking · 14s demo</a> · <a href="assets/oracle.png">Server room still</a></p>
 
-The replay slows down four real SQL*Plus calls from the integration check: a successful read and a rejected read on each path. **LOCAL** is a direct container connection. **DSN** uses the TCP listener on that same database. The cloud is a visual destination, not a claim about where the database is hosted. No SQL, rows or credentials are displayed.
+The demo shows **LOCAL** container reads, **DRIVER RERANK** calls and returning results. Live **DSN** connections use the database’s TCP listener. The cloud is a visual destination, not a claim about where the database is hosted. No SQL, rows or credentials are displayed.
 
 **Oracle detection is on by default.** The watcher recognizes visible inline reads through Python `oracledb`, SQL*Plus and SQLcl. It doesn’t poll your database, inspect other processes or infer traffic just because a client is installed or a container is running. SQL hidden in an external script isn’t visible without instrumentation. `node --test integration/oracle.mjs` checks the installed Python driver and both SQL*Plus paths with a local `oracle-agent-db` container, `FREEPDB1` and a valid internal `ORACLE_PWD`.
 
@@ -129,13 +129,17 @@ The engine uses `~/.oracle-vector-agent/config.json` or `ORACLE_VECTOR_AGENT_*` 
 
 Start a **new OMP session**. `/oracle-vector-agent on` opts that session into ranking large tool results. **This sends tool text, command or path, intent and session metadata to the engine, which stores originals and statistics in your configured Oracle database.** Only enable it for work you may store there. Follow the returned `local://` link for the full original. If shaping or saving fails, OMP keeps the original response.
 
-Use `/oracle-vector-agent` for savings and `/oracle-vector-agent off` to disconnect. Set `AFTER_HOURS_VECTOR=1` before launching OMP to opt in across sessions. The plugin reports real driver operations, including reranks and writes, not continuous traffic. Its After Hours events contain only a random operation ID, action kind and phase. `node --test integration/vector-agent.mjs` exercises the plugin with a synthetic log and removes its test rows.
+Use `/oracle-vector-agent` for savings and `/oracle-vector-agent off` to disconnect. To auto-enable only one checkout, run `ln -s "$PWD" ~/.local/share/after-hours/oracle-vector-agent/project` there, then start a new OMP session. While that link exists, other working directories cannot opt in, even with `AFTER_HOURS_VECTOR=1`. Symlink aliases of the checkout qualify. Remove the link to restore session-by-session opt-in. The plugin reports driver operations and a session reduction percentage, not continuous traffic. `node --test integration/vector-agent.mjs` exercises the plugin with a synthetic log and removes its test rows.
 
 ### Private activity reports (off by default)
 
 The Oracle memory transcript plugin saves conversation messages, not a tool audit trail. After Hours can use **Oracle Agent Memory** with the local Oracle AI Database Free container to keep separate per-agent reports. This does not require turning on Vector Agent result shaping.
 
 After installing the Oracle dependencies above, configure the local `~/.oracle-memory/config.json` with Oracle Memory. To opt in, start the **server** with `AFTER_HOURS_REPORTS=1 npm start`. Use the direct loopback page, then **Crew → an agent → Activity report**. Refresh for new results. Shared links cannot access reports.
+
+To limit logging to one checkout, run `AFTER_HOURS_REPORT_PROJECT="$PWD" AFTER_HOURS_REPORTS=1 npm start` from that checkout. Only OMP sessions with that exact working directory qualify, including symlink aliases. Missing directory information is excluded. Without the project setting, logging covers all OMP projects. Actions are saved as they happen. Only when an agent walks away from their desk to rest do viewers see one **DRIVER STORE** upload for the confirmed writes, without seeing the saved rows.
+
+A rainbow percentage above that upload shows Oracle Vector Agent’s measured token savings across tool results in that session: total tokens saved divided by total tokens before shaping. Without positive session measurements there’s no percentage. Activity reporting alone never counts as savings.
 
 - This saves completed OMP tool actions observed **while enabled**, even with no viewer. No earlier logs are imported. Calls without results, time offline and other runtimes aren’t covered. A long database outage or a restart with queued actions can leave gaps.
 - The separate `AFTERHOURS` store holds opaque session and parent IDs, a deduplication key, timestamp, fixed tool category, outcome, available counts, counting methods and duration. No prompts, commands, arguments, result text, paths, names or summaries. Session IDs are stable and timings can reveal work patterns. Anyone with database access to this store can see that metadata.

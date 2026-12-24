@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callName, createTraffic, databaseLights, isRead, transfers } from '../server-room.js';
+import { callName, createTraffic, databaseLights, isRead, restUploads, transfers } from '../server-room.js';
 
 const worker = (id, path, phase, at) => ({ id, oracle: [{ id: 'one', phase, path, at }] });
 const seats = [[150, 260], [310, 340]];
@@ -10,6 +10,22 @@ function packets({ flights }, now) {
   transfers({ fillRect() {}, fillText: (text, x, y) => labels.push([text, x, y]) }, flights, actors, (i) => seats[i], now);
   return labels;
 }
+
+test('background saves stay silent until one outbound packet at desk departure', () => {
+  const uploads = restUploads(), db = createTraffic()([], 0);
+  const a = { id: 'A', state: 'finished', savedAt: 10 };
+  const frame = (now, leavingDesk = false) =>
+    packets(uploads([{ ...a, leavingDesk }], [a], db, now), now);
+  assert.deepEqual(frame(20), []);
+  a.savedAt = 30;
+  assert.deepEqual(frame(40), []);
+  assert.deepEqual(frame(50, true).map(([label]) => label), ['DRIVER STORE']);
+  assert.deepEqual(frame(3000), []);
+  assert.deepEqual(frame(4000, true), []);
+  a.savedAt = 4100;
+  assert.deepEqual(frame(4200), []);
+  assert.equal(frame(4300, true).length, 1);
+});
 
 test('concurrent Oracle requests stay with their own worker, even with matching call IDs', () => {
   const sync = createTraffic();

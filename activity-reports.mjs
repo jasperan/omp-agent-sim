@@ -19,7 +19,7 @@ export function actionTag(who, record) {
 
 // Keep the SQL connection and the optional Python dependencies out of the web
 // server. Writes are serialized with reads, so a report includes earlier receipts.
-export function createReports(store) {
+export function createReports(store, stored) {
   const args = store ? ['--store', store] : [];
   let child, sequence = 0, flight, retry, dropped = 0;
   const rows = [], reads = [];
@@ -52,6 +52,7 @@ export function createReports(store) {
     if (ok) {
       if (flight.op === 'append') {
         rows.splice(0, flight.rows.length);
+        if (result.stored === flight.rows.length) stored?.(flight.rows);
         if (result.rejected) console.warn(`After Hours: Oracle rejected ${result.rejected} invalid or expired actions.`);
       }
       else if (flight.op === 'report') reads.shift().resolve(result);

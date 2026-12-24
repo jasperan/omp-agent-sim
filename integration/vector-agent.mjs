@@ -14,12 +14,14 @@ const output = Array.from({ length: 120 }, (_, i) => i === 73 ? 'ERROR token ref
 
 test('an enabled OMP session reranks, preserves the original and reports real Oracle operations', async t => {
   const handlers = {}, entries = [], notices = [], signals = new Signals(true);
+  const savings = [];
   let original;
   vectorAgent({
     on(name, fn) { handlers[name] = fn; },
     registerCommand(name, command) { handlers[name] = command.handler; },
     logger: console,
     appendEntry(customType, data) {
+      if (customType === 'after-hours:vector-reduction') return savings.push(data);
       entries.push(data);
       signals.push({ type: 'custom', timestamp: new Date().toISOString(), customType, data });
     },
@@ -35,7 +37,7 @@ with OracleConfig.from_env().connect() as conn:
         cur.execute('delete from ' + table + ' where session_id = :1', [sys.argv[1]])
     conn.commit()`, session]);
   });
-  const ctx = { sessionManager: {
+  const ctx = { cwd: process.cwd(), sessionManager: {
     getSessionId: () => session,
     async saveArtifact(text) { original = text; return 'omp-42'; },
   }, ui: { notify: text => notices.push(text) } };
@@ -47,9 +49,20 @@ with OracleConfig.from_env().connect() as conn:
   assert.deepEqual(entries, []);
   await command('on');
   assert.match(notices.at(-1), /on · 0 results/);
+  assert.deepEqual(savings.at(-1), { session, reduction: null });
   entries.length = 0;
   const response = await handlers.tool_result(event, ctx);
   assert.equal(original, output);
+  const [input, returned] = JSON.parse(execFileSync(python, ['-I', '-c', `
+import json, sys
+from oracle_vector_agent.oracle.config import OracleConfig
+with OracleConfig.from_env().connect() as conn:
+    cur = conn.cursor()
+    cur.execute('select sum(in_tokens), sum(out_tokens) from vector_agent_events where session_id = :1', [sys.argv[1]])
+    print(json.dumps(cur.fetchone()))`, session]));
+  assert.ok(input > returned);
+  assert.deepEqual(savings.at(-1), { session, reduction: 100 * (input - returned) / input });
+  t.diagnostic(`Isolated Oracle fixture: ${input} tokens before, ${returned} after`);
   const summary = response.content[0].text;
   assert.ok(summary.length < output.length / 2);
   assert.match(summary, /token refresh failed/);

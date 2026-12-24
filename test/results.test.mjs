@@ -98,12 +98,12 @@ test('only the recipient carries receipts, parallel ones stack and reduced motio
   clouds.add({ id: 'child', output: 1024, input: 12345, elapsedMs: 12340 });
   clouds.add({ id: 'other', output: 900 });
   draw();
-  assert.deepEqual(labels.map(l => l.text), ['+1,024', '+12,345', '12.3s', '+71', '+9', '<0.1s']);
-  const [output, input, elapsed, older] = labels;
+  assert.deepEqual(labels.map(l => l.text), ['+12,345', '+1,024', '12.3s', '+9', '+71', '16ms']);
+  const [input, output, elapsed, older] = labels;
   assert.equal(new Set([output, input, elapsed].map(l => l.fill)).size, 3);
-  assert.equal(output.fill, older.fill);
-  assert.ok(output.x < input.x && input.x < elapsed.x);
-  assert.ok(output.x < 600 && elapsed.x > 600 && labels.every(l => l.y < 240));
+  assert.equal(input.fill, older.fill);
+  assert.ok(input.x < output.x && output.x < elapsed.x);
+  assert.ok(input.x < 600 && elapsed.x > 600 && labels.every(l => l.y < 240));
   const { y } = output;
   assert.ok(input.y === y && elapsed.y === y && older.y + 22 < y);
   pass(500);
@@ -117,6 +117,22 @@ test('only the recipient carries receipts, parallel ones stack and reduced motio
   assert.deepEqual(labels, []);
 });
 
+test('receipt units use unrounded boundaries and stay right of input and output', () => {
+  for (const [elapsedMs, expected] of [
+    [0, '0ms'], [999, '999ms'], [1000, '1.0s'], [1500, '1.5s'],
+    [59_999, '60.0s'], [60_000, '60.0s'], [60_001, '1.0min'], [90_000, '1.5min'],
+  ]) {
+    const { clouds, labels, draw } = stage(320);
+    clouds.add({ id: 'lead', input: 42, output: 13, elapsedMs });
+    draw();
+    assert.deepEqual(labels.map(l => l.text), ['+42', '+13', expected]);
+    const [input, output, time] = labels;
+    assert.ok(input.x + input.half <= output.x - output.half);
+    assert.ok(output.x + output.half <= time.x - time.half);
+    assert.ok(time.x + time.half <= 320);
+  }
+});
+
 test('measures that nobody took are left out, and crowded receipts never overlap', () => {
   const { clouds, labels, draw } = stage(320);
   clouds.add({ id: 'lead' });
@@ -126,7 +142,7 @@ test('measures that nobody took are left out, and crowded receipts never overlap
   assert.deepEqual(labels.map(l => l.text), ['+0']);
   for (let i = 0; i < 12; i++) clouds.add({ id: i % 2 ? 'lead' : 'child', output: 999_999, input: 12_345_678, elapsedMs: 185_770 });
   draw([{ id: 'lead', x: 10 }, { id: 'child', x: 300 }]);
-  assert.deepEqual(labels.slice(0, 3).map(l => l.text), ['+999,999', '+12.3M', '186s']);
+  assert.deepEqual(labels.slice(0, 3).map(l => l.text), ['+12.3M', '+999,999', '3.1min']);
   assert.equal(labels.length, 37);
   for (const [i, a] of labels.entries()) {
     assert.ok(a.x - a.half >= 0 && a.x + a.half <= 320);

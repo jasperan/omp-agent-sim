@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
-import { python } from './runtime.mjs';
+import { lstatSync, realpathSync } from 'node:fs';
+import { environment, python } from './runtime.mjs';
 
 // One connection per enabled session. Only the worker sees Oracle credentials;
 // only its metadata frames go in the session journal, never its response frames.
@@ -61,7 +62,18 @@ function openWorker(session, record, disconnected) {
 
 const tools = new Set(['bash', 'read', 'grep', 'find', 'glob', 'ls']);
 export default function vectorAgent(pi) {
-  const auto = process.env.AFTER_HOURS_VECTOR === '1';
+  const project = join(environment, '..', 'project');
+  const scoped = !!lstatSync(project, { throwIfNoEntry: false });
+  function allowed(ctx) {
+    if (!scoped) return true;
+    if (!ctx.cwd) return false;
+    try {
+      return realpathSync(ctx.cwd) === realpathSync(project);
+    } catch {
+      return false;
+    }
+  }
+  const auto = scoped || process.env.AFTER_HOURS_VECTOR === '1';
   let enabled = auto, worker, retryAt = 0;
   function reset() {
     worker?.close();
@@ -82,6 +94,17 @@ export default function vectorAgent(pi) {
       pi.logger.warn('Oracle Vector Agent disconnected. Keeping original tool results.');
     });
   }
+  async function sessionStats(active, ctx) {
+    if (!active) return;
+    const stats = await active.request('stats');
+    if (worker !== active || ctx.sessionManager.getSessionId() !== active.session) return;
+    const input = stats?.in_tokens, saved = stats?.saved_tokens;
+    const reduction = Number.isSafeInteger(input) && Number.isSafeInteger(saved) &&
+      saved > 0 && saved <= input && stats.out_tokens === input - saved
+      ? 100 * saved / input : null;
+    pi.appendEntry('after-hours:vector-reduction', { session: active.session, reduction });
+    return stats;
+  }
   pi.registerCommand('oracle-vector-agent', {
     description: 'on: rank and store long tool results in Oracle; off: disconnect; no argument: status',
     async handler(args, ctx) {
@@ -92,8 +115,9 @@ export default function vectorAgent(pi) {
         enabled = true;
         retryAt = 0;
       }
+      if (!allowed(ctx)) return ctx.ui.notify('Oracle Vector Agent off outside the configured project.', 'info');
       if (!enabled) return ctx.ui.notify('Oracle Vector Agent off. Use /oracle-vector-agent on to enable this session.', 'info');
-      const stats = await current(ctx)?.request('stats');
+      const stats = await sessionStats(current(ctx), ctx);
       if (!stats) return ctx.ui.notify('Oracle Vector Agent unavailable. Run npm run oracle:doctor in After Hours.', 'warning');
       ctx.ui.notify(`Oracle Vector Agent on · ${stats.events} results · ${stats.saved_tokens} tokens saved`, 'info');
     },
@@ -106,11 +130,14 @@ export default function vectorAgent(pi) {
     const parts = event.content.filter(part => part.type === 'text');
     const text = parts.map(part => part.text).join('\n');
     if (text.length < 800 || (text.length < 4000 && text.split('\n', 20).length < 20)) return;
+    if (!allowed(ctx)) return;
     const active = current(ctx);
     if (!active) return;
     const outcome = await active.request('shape', {
       input: { tool: event.toolName, text, command, path, tool_call_id: event.toolCallId }, intent: i,
     });
+    if (worker !== active) return;
+    await sessionStats(active, ctx);
     if (worker !== active || !outcome?.artifact_ref) return;
     // local:// is owned by OMP, not Oracle. A database row number is never a
     // session spill ID. Save the original first, and rewrite only the footer.

@@ -8,10 +8,10 @@ const inks = {
 };
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const amount = (n) => `+${n < 1e6 ? n.toLocaleString('en-US') : compact.format(n)}`;
-function seconds(ms) {
-  if (ms < 100) return '<0.1s';
-  const s = ms / 1000;
-  return `${s < 100 ? s.toFixed(1) : Math.round(s).toLocaleString('en-US')}s`;
+function elapsed(ms) {
+  if (ms < 1000) return `${Math.floor(ms)}ms`;
+  if (ms <= 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${(ms / 60_000).toFixed(1)}min`;
 }
 const counted = (n) => Number.isSafeInteger(n) && n >= 0;
 
@@ -21,9 +21,9 @@ export function createClouds(clock = () => performance.now()) {
   // A measure that nobody took is left out, never shown as zero.
   function add({ id, output, input, elapsedMs }) {
     const parts = [];
-    if (counted(output)) parts.push({ ...inks.output, label: amount(output) });
     if (counted(input)) parts.push({ ...inks.input, label: amount(input) });
-    if (elapsedMs >= 0) parts.push({ ...inks.elapsed, label: seconds(elapsedMs) });
+    if (counted(output)) parts.push({ ...inks.output, label: amount(output) });
+    if (Number.isFinite(elapsedMs) && elapsedMs >= 0) parts.push({ ...inks.elapsed, label: elapsed(elapsedMs) });
     if (parts.length) receipts.push({ id, at: clock(), parts });
   }
   function active() {

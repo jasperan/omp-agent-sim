@@ -1,7 +1,7 @@
 import { createCamera } from './camera.js';
 import { createWorld } from './world.js';
 import { createMeter } from './rates.js';
-import { createTraffic } from './server-room.js';
+import { createTraffic, restUploads } from './server-room.js';
 import { createResidence } from './residence.js';
 import { createInspector } from './inspector.js';
 import { showcase } from './demo.js';
@@ -108,6 +108,7 @@ for (const [id, fallback] of [['screen', 'off'], ['season', 'auto']]) {
 el('weather').value = saved.weather ?? 'auto';
 if (!el('weather').value) el('weather').value = 'auto';
 const buffer = reel(), deliveries = postOffice(), traffic = createTraffic();
+const uploads = restUploads();
 let recorded, board, flying, database;
 const player = projector((frame, reset) => {
   recorded = { workers: frame.workers, memory: {}, connectedIds: [] };
@@ -349,7 +350,7 @@ function paint(synced = false) {
     screen: el('screen').value,
     board,
     flying,
-    database,
+    database: !still && !demo && !recorded && online() ? uploads(room.actors, view.workers, database, now()) : database,
     now: now(),
     light,
     still,

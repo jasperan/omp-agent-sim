@@ -576,7 +576,8 @@ export function createInspector(
     historyEmpty.hidden = !history.hidden;
   }
 
-  const reportable = () => view.reports === true && local && !view.demo && !view.replay;
+  const reportable = () => local && !view.demo && !view.replay &&
+    (view.reports === true || (Array.isArray(view.reports) && view.reports.includes(worker?.id)));
   function openReport() {
     if (!report) {
       report = { id: worker.id, offset: 0 };

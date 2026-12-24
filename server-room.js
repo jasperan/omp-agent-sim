@@ -222,6 +222,26 @@ function burstLabel(group) {
   return `${group.length} ${group.every(isRead) ? 'READS' : 'CALLS'}`;
 }
 
+// Coalesce acknowledged saves until the first walking frame out of a desk.
+// A turn ending, an idle snapshot or a move between lounge seats isn't a trip.
+export function restUploads() {
+  const shown = new Map();
+  let flights = [];
+  return (actors, workers, database, now) => {
+    if (flights.length) flights = flights.filter(f => now - f.start < flightTime);
+    for (const actor of actors) {
+      if (!actor.leavingDesk || actor.absent || actor.state === 'offline') continue;
+      const worker = workers.find(w => w.id === actor.id);
+      const saved = worker?.savedAt;
+      if (!saved || saved <= (shown.get(actor.id) ?? 0)) continue;
+      shown.set(actor.id, saved);
+      flights.push({ worker: actor.id, start: now, path: 'driver', action: 'store', returning: false,
+        reduction: worker.vectorReduction });
+    }
+    return flights.length ? { ...database, flights: database.flights.concat(flights) } : database;
+  };
+}
+
 export function transfers(g, flights, actors, seatAt, now) {
   const groups = new Map();
   for (const flight of flights) {
@@ -261,5 +281,17 @@ export function transfers(g, flights, actors, seatAt, now) {
     g.font = 'bold 9px monospace';
     g.textAlign = 'center';
     g.fillText(label, u, v - 12);
+    const pct = flight.reduction;
+    if (Number.isFinite(pct) && pct > 0 && pct <= 100) {
+      const text = pct < 0.1 ? '<0.1% saved' : `${Number(pct.toFixed(1))}% saved`;
+      const half = text.length * 4 + 5;
+      box(g, u - half, v - 39, half * 2, 17, ink);
+      const rainbow = g.createLinearGradient(u - half, 0, u + half, 0);
+      ['#ff829a', '#ffbc77', '#ffeb84', '#83ffa9', '#77dcff', '#c4a0ff', '#ff9ae3']
+        .forEach((color, i) => rainbow.addColorStop(i / 6, color));
+      g.fillStyle = rainbow;
+      g.font = 'bold 12px monospace';
+      g.fillText(text, u, v - 26);
+    }
   }
 }

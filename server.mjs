@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, extname } from 'node:path';
 import { idFor, watchOffice } from './watcher.mjs';
@@ -18,7 +18,14 @@ let lastContact = Date.now();
 const root = resolve(process.env.OMP_SESSIONS_DIR || `${homedir()}/.omp/agent/sessions`);
 const rootId = idFor(root);
 const logs = { sources: runtimeSources(), presence: new Map() };
-const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE) : null;
+const writes = new Map();
+const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE, stored) : null;
+if (reports && process.env.AFTER_HOURS_REPORT_PROJECT !== undefined) {
+  const path = process.env.AFTER_HOURS_REPORT_PROJECT;
+  if (!path.startsWith('/')) throw new Error('AFTER_HOURS_REPORT_PROJECT must be an absolute directory');
+  logs.scope = { path: realpathSync(path), ids: new Set() };
+}
+const eligible = id => !logs.scope || logs.scope.ids.has(id);
 const maxText = 4000,
   maxBody = 32_768;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -131,9 +138,18 @@ const countResult = createCounter(receipt => {
   for (const client of clients) if (!client.writableNeedDrain) client.write(event);
 });
 
+// Only a confirmation watermark, never an animation trigger. Each viewer's
+// residents walk to the annex on their own clock.
+function stored(rows) {
+  for (const { id, at } of rows) writes.set(id, Math.max(at, writes.get(id) ?? 0));
+  publish();
+}
 function publish() {
-  const { available, workers } = office;
-  const next = `data: ${JSON.stringify({ available, workers, memory, connectedIds: relay?.ids() ?? [], reports: reports ? true : undefined })}\n\n`;
+  const { available } = office;
+  const workers = writes.size ? office.workers.map(w => writes.has(w.id)
+    ? { ...w, savedAt: writes.get(w.id) } : w) : office.workers;
+  const access = reports ? (logs.scope ? workers.map(w => w.id).filter(eligible) : true) : undefined;
+  const next = `data: ${JSON.stringify({ available, workers, memory, connectedIds: relay?.ids() ?? [], reports: access })}\n\n`;
   if (next === snapshot) return;
   snapshot = next;
   shared = `data: ${JSON.stringify({ available, workers: workers.map(sharedWorker), memory, connectedIds: [] })}\n\n`;
@@ -153,13 +169,18 @@ function startWatcher() {
     root,
     (json) => {
       office = JSON.parse(json);
+      if (writes.size) {
+        const present = new Set(office.workers.map(w => w.id));
+        for (const id of writes.keys()) if (!present.has(id)) writes.delete(id);
+      }
       memory = remember(office.workers);
       publish();
     },
     () => relay?.ids() ?? [],
     (id, record, who) => {
-      if (!clients.size && !(reports && who)) return;
-      if (reports) tags.push(actionTag(who, record));
+      const log = reports && who && eligible(id);
+      if (!clients.size && !log) return;
+      if (reports) tags.push(log ? actionTag(who, record) : undefined);
       countResult(id, record);
     },
     logs,
@@ -297,6 +318,7 @@ createServer((req, res) => {
     const params = new URLSearchParams(req.url.slice(path.length + 1));
     const id = params.get('id'), offset = params.get('offset') ?? '0';
     if (!/^[0-9a-f]{16}$/.test(id) || !/^\d{1,9}$/.test(offset)) return reply(400, { error: 'Invalid report request.' });
+    if (!eligible(id)) return reply(404, { error: 'Reports are disabled for this agent.' });
     return Promise.resolve(reports.report(id, Number(offset))).then(report =>
       report ? reply(200, report) : reply(503, { error: 'Oracle activity history is unavailable.' }));
   }

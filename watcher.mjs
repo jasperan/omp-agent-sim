@@ -1,4 +1,4 @@
-import { watch, readdirSync, lstatSync, openSync, readSync, closeSync, fstatSync } from 'node:fs';
+import { watch, readdirSync, lstatSync, openSync, readSync, closeSync, fstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { relative, basename, dirname, join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -150,7 +150,12 @@ class Session {
   advance(bytes, from, skip, since) {
     const results = [];
     const take = (record) => {
-      if (record?.type === 'session') this.createdAt = Date.parse(record.timestamp);
+      if (record?.type === 'session') this.header(record);
+      if (record?.type === 'custom' && record.customType === 'after-hours:vector-reduction' &&
+          this.sessionId && record.data?.session === this.sessionId) {
+        const value = record.data.reduction;
+        this.reduction = Number.isFinite(value) && value > 0 && value <= 100 ? value : undefined;
+      }
       this.signals.push(record);
       this.marks.push(record);
       const action = this.actions.push(record);
@@ -180,6 +185,8 @@ class Session {
       this.signals = new Signals(!this.who.parent);
       this.signals.partial = from > 0;
       this.createdAt = undefined;
+      this.sessionId = this.reduction = undefined;
+      this.scope?.ids.delete(this.who.id);
       this.marks = new Postmarks(this.who);
       this.actions = new Actions();
       this.translate = this.translator?.();
@@ -189,11 +196,24 @@ class Session {
       if (!from || this.signals.anchored) return results;
     }
   }
+  header(record) {
+    this.createdAt = Date.parse(record.timestamp);
+    this.sessionId = record.id;
+    this.reduction = undefined;
+    if (!this.scope) return;
+    this.scope.ids.delete(this.who.id);
+    // Session directory names are lossy; match the actual checkout, including symlinks.
+    if (typeof record.cwd !== 'string' || !record.cwd.startsWith('/')) return;
+    try {
+      if (realpathSync(record.cwd) === this.scope.path) this.scope.ids.add(this.who.id);
+    } catch { /* Missing or inaccessible working directories stay out of scope. */ }
+  }
   // A tail read still needs the working directory and agent type from the header.
   assign(fd, size) {
     for (let span = headStep; span <= headLimit; span *= 2) {
       let found = false;
       eachRecord(slice(fd, 0, Math.min(span, size)), (record) => {
+        if (record?.type === 'session') this.header(record);
         if (record?.type === 'session' || record?.type === 'session_init') this.marks.push(record);
         if (record?.type === 'session_init') this.signals.assign(record.agent);
         return (found = record?.type === 'session_init' || record?.type === 'message');
@@ -208,7 +228,7 @@ class Session {
 // onResult(id, record) is told of each action that ends from now on, once.
 // `record.action` is what result-tokens.mjs knows of it, raw text included.
 // `sources` are the logs of other runtimes, as runtimeSources() returns them.
-export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map() } = {}) {
+export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope } = {}) {
   const files = new Map(), // Path -> Session
     dirs = new Map(), // Path -> its listener
     pending = new Map(), // Path -> the source it belongs to
@@ -290,6 +310,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       if (active) worker.openTools = signals.openTools;
       const oracle = signals.oracleReads(now, active);
       if (oracle) worker.oracle = oracle;
+      if (session.reduction && (!scope || scope.ids.has(who.id))) worker.vectorReduction = session.reduction;
       if (signals.checklist) worker.checklist = signals.checklist;
       if (signals.report) worker.report = signals.report;
       if (session.marks.edits.length) worker.edits = session.marks.edits;
@@ -322,6 +343,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
         const opened = source.open(file);
         if (!opened) return; // The log doesn't say yet whose it is.
         session = new Session(file, opened);
+        if (source === sources[0]) session.scope = scope;
         // Only what was logged since the office opened, or since this session
         // was last read, is news.
         results = session.read(Math.max(began, past.get(file) ?? 0));

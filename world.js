@@ -441,7 +441,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     const { at, dir, kind } = chillSpot(p.chill),
       plan = journey(p, here, leaving).go(at),
       arrives = plan.time;
-    p.trip = chilling(p, now, plan.stay(Infinity, { action: kind, dir }).legs, arrives);
+    p.trip = chilling(p, now, plan.stay(Infinity, { action: kind, dir }).legs, arrives, { fromDesk: !here && seated(p) });
     pause(p, now + arrives * 1000);
   }
   // Has been in the annex for a while already.
@@ -1319,6 +1319,7 @@ export function createWorld({ replay = false, live = false } = {}) {
       a.gift = now - p.giftAt < giftTime ? 'coffee' : '';
       a.chill = p.chill;
       a.lightsOut = false;
+      a.leavingDesk = false;
       mood(p, now, still);
       const stroke = p.stroke;
       a.keyframe = undefined;
@@ -1377,6 +1378,10 @@ export function createWorld({ replay = false, live = false } = {}) {
       if (l) {
         place(p.walk, l, age);
         a.walk = p.walk;
+        if (p.trip.fromDesk && p.walk.moving) {
+          a.leavingDesk = true;
+          p.trip.fromDesk = false;
+        }
         if (inAnnex([p.walk.u])) {
           a.gift = p.walk.moving ? '' : a.gift;
           if (!seated(p)) a.seat = spareSeat(p);
