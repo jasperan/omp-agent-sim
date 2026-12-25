@@ -67,6 +67,7 @@ export function createInspector(
 ) {
   let view = { workers: [], memory: {}, connectedIds: [], selected: null, demo: false, online: false };
   let worker,
+    present = [],
     needs = new Map(), // Worker id -> their open requests.
     historyKey = '',
     wholeHistory = false,
@@ -377,7 +378,7 @@ export function createInspector(
 
   function paintCrew() {
     const query = search.value.trim(),
-      shown = view.workers.filter((w) =>
+      shown = present.filter((w) =>
         matches(
           w,
           query,
@@ -447,16 +448,16 @@ export function createInspector(
     setText(
       crewSummary,
       query
-        ? `${shown.length} of ${view.workers.length}`
+        ? `${shown.length} of ${present.length}`
         : waiting.size
           ? `${waiting.size} need${waiting.size === 1 ? 's' : ''} you`
-          : `${view.workers.filter((w) => !inactive.has(w.state)).length} active`,
+          : `${present.filter((w) => !inactive.has(w.state)).length} active`,
     );
-    search.hidden = !view.workers.length;
+    search.hidden = !present.length;
     crewEmpty.hidden = shown.length > 0;
     setText(
       crewEmpty,
-      query && view.workers.length
+      query && present.length
         ? `Nobody matches “${query}”.`
         : view.demo
           ? 'Between shifts.'
@@ -856,7 +857,7 @@ export function createInspector(
     paintLinks(parent, known([worker.parent]));
     paintLinks(
       team,
-      view.workers.filter((w) => w.parent === worker.id),
+      present.filter((w) => w.parent === worker.id),
     );
     paintLinks(awaited, quiet ? [] : known(worker.waitingFor));
     paintLinks(friends, known(actor?.legacy?.friends));
@@ -870,6 +871,8 @@ export function createInspector(
     const previous = worker?.id,
       focused = detail.contains(document.activeElement);
     view = next;
+    // Whoever went home after a long quiet spell is off the lists until new work comes in.
+    present = view.workers.filter((w) => !view.home.has(w.id));
     dispatch.sync(view);
     names.clear();
     for (const w of view.workers) names.set(w.name, (names.get(w.name) ?? 0) + 1);

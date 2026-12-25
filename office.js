@@ -491,15 +491,15 @@ function refresh() {
   const shared = { ...view, light, actors: room.actors, still, selected, online: online(), demo,
     replay: player.active, scene, now: now(), rates: !demo && !recorded && online() ? meter.samples(now()) : undefined };
   attention.update(shared);
-  // Keep history and session controls in Crew, but only draw people still here.
-  tower.update(room.home.size ? { ...shared, workers: shared.workers.filter(w => !room.home.has(w.id)) } : shared);
+  // Whoever went home keeps their history, but only people still here are on show.
+  const workers = room.home.size ? view.workers.filter(w => !room.home.has(w.id)) : view.workers;
+  tower.update({ ...shared, workers });
   shift.update(shared);
   look = { ...shared, replay: player.active, local, partial: false, events: [], ...evidence() };
   keepWatch();
   wing.update(look);
   utilities.update(look);
   chromeUI({ ...shared, view, screen: el('screen').value, weather: el('weather').value, light });
-  const { workers } = view;
   const worker =
     person(selected) ??
     workers.reduce(
