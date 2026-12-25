@@ -14,7 +14,7 @@ Six oak desks, a late train, the soft hum of servers. Across the bridge, someone
 
 <p align="center"><a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/office.mp4">Midnight in the office · 26s</a> · <a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/desk.mp4">At the desks · 14s</a> · <a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/shift.mp4">Every demo turn · 64s at 2.5×</a> · <a href="assets/evening.png">Full-size still</a></p>
 
-After Hours turns the activity in your [Oh My Pi](https://github.com/can1357/oh-my-pi) sessions into a shared, isometric office. Leave it on a second screen, or zoom in when someone raises a hand. Both recordings use the built-in demo, not anyone’s private work.
+After Hours turns the activity in your [Oh My Pi](https://github.com/can1357/oh-my-pi) sessions into a shared, isometric office. Leave it on a second screen, or zoom in when someone raises a hand. The videos above use the built-in demo, not anyone’s private work.
 
 **Filmed during implementation:** [Live office · 22s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-live.mp4) · [Accelerated view · 34s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-lapse.mp4) · [Tool results · 24s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-upgraded.mp4) · [Chill annex · 18s](https://github.com/jasperan/omp-agent-sim/releases/download/media/implementation-annex.mp4). These are real work sessions from this project, filtered to show activity without prompts, arguments, file contents or other projects.
 
@@ -179,6 +179,8 @@ Open **Building** (`E`) and cross the bridge **To the east wing**, or choose a r
 
 <p align="center"><a href="assets/museum.png"><img src="assets/museum.png" width="49%" alt="The museum’s entrance hall in the demo: a glasshouse, a newspaper stand, a crate on a plinth, a trophy cabinet and a window onto the building district."></a> <a href="assets/arcade.png"><img src="assets/arcade.png" width="49%" alt="The cartridge arcade in the demo: lesson cartridges beside the Night Shift machine, which plays the office on its screen."></a></p>
 
+<p align="center"><a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/building.mp4">Tour all nine East wing rooms · 50s</a> · <a href="https://github.com/jasperan/omp-agent-sim/releases/download/media/arcade.mp4">Watch an Oracle lesson in the cartridge arcade · 15s</a></p>
+
 | Room | What you can do there |
 | --- | --- |
 | **Control tower** | See who holds up whom, waits that go in circles, files several agents touched, and commands that keep failing. |
@@ -318,4 +320,4 @@ Run `npm test` for the Node checks. `npm run test:visual` compares ten demo view
 
 `npm run test:wing` opens every room of the east wing in a private Chrome profile, at desktop and phone size, first in the demo and then on made-up session logs. It checks that live work never shows in the demo, that a later edit marks tests as out of date, and that a public cartridge names nobody. It needs no database. Set `SHOTS` to a directory for a picture of each room.
 
-`npm run record` films the demo again for this page, using Chrome and `ffmpeg`. Every take starts afresh with the same crew at the same hour. Add names to record only some, such as `npm run record -- desk.mp4 board.png`. Each room of the east wing has a still under its address name, such as `museum.png`. Pictures go to `assets/`. Films go to `media/`, which Git ignores. The films linked on this page are on the [media release](https://github.com/jasperan/omp-agent-sim/releases/tag/media). The east wing tour `building.mp4` and `arcade.mp4` are not published; record them to watch them on your own computer.
+`npm run record` films the demo again for this page, using Chrome and `ffmpeg`. Every take starts afresh with the same crew at the same hour. Add names to record only some, such as `npm run record -- building.mp4 arcade.mp4`. Each room of the East wing has a still under its address name, such as `museum.png`. Pictures go to `assets/`. Films go to `media/`, which Git ignores. All seven demo videos and the four original implementation recordings are on the [media release](https://github.com/jasperan/omp-agent-sim/releases/tag/media).
