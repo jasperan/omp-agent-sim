@@ -9,6 +9,7 @@ Any failure answers {seq, ok: false} and nothing more. Every operation is safe t
 Only validated IDs, fixed categories and numbers are stored.
 """
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 import json
@@ -85,6 +86,23 @@ def connect():
     return conn
 
 
+@contextmanager
+def setup_lock():
+    """Lets one local process at a time set up a store. The system releases it if that process dies."""
+    # The settings file is the one path every After Hours shares. It is only
+    # opened for reading, and its text stays readable to everyone.
+    with CONFIG.open('rb') as file:
+        if os.name == 'nt':
+            import msvcrt
+            # Windows denies access to locked bytes, so lock one past the end.
+            os.lseek(file.fileno(), 2**30, os.SEEK_SET)
+            msvcrt.locking(file.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
 def session_savings(session):
     # Older vector plugins recorded only a percentage. Use the vector schema,
     # not the activity store (which counts tool receipts, not compression).
@@ -126,14 +144,15 @@ class Reports:
         self.conn = connect()
         # A new store also gets its own daily database job that deletes expired
         # messages, so retention holds while After Hours is not running.
-        self.store = OracleDBMemoryStore(
-            embedder=None,
-            pool=self.conn,
-            memory_store_id=self.id,
-            schema_policy=SchemaPolicy.CREATE_IF_NECESSARY,
-            search_strategy=SearchStrategy.KEYWORD,
-            memory_retention_config=MemoryRetentionConfig(default_ttl_days=DAYS, max_ttl_days=DAYS),
-        )
+        with setup_lock():
+            self.store = OracleDBMemoryStore(
+                embedder=None,
+                pool=self.conn,
+                memory_store_id=self.id,
+                schema_policy=SchemaPolicy.CREATE_IF_NECESSARY,
+                search_strategy=SearchStrategy.KEYWORD,
+                memory_retention_config=MemoryRetentionConfig(default_ttl_days=DAYS, max_ttl_days=DAYS),
+            )
         self.memory = OracleAgentMemory(
             store=self.store, memory_extraction_config=MemoryExtractionConfig(extract_memories=False))
 
@@ -146,8 +165,7 @@ class Reports:
                 pass  # Already lost.
 
     def run(self, operation, *args):
-        # One retry on a new connection: the database may have restarted, or
-        # another After Hours may have stored the same row or thread first.
+        # One retry on a new connection: the database may have restarted.
         for last in (False, True):
             try:
                 if not self.conn:
@@ -175,6 +193,20 @@ class Reports:
         from oracleagentmemory.apis import Message, TimeToLiveAnchor
         import oracledb
         with self.conn.cursor() as cur:
+            # Another After Hours may be saving the same rows. Hold the agent's
+            # thread row from this check until the SDK, on this connection,
+            # commits the insert. Only one thread is locked at a time.
+            lock = f'SELECT 1 FROM {self.id}_THREAD WHERE record_id = :agent FOR UPDATE'
+            if not cur.execute(lock, agent=agent).fetchone():
+                try:
+                    self.memory.create_thread(thread_id=agent, user_id='after-hours', agent_id=agent)
+                except ValueError as exc:
+                    # ORA-00001: the other After Hours created it first.
+                    cause = exc.__cause__
+                    if not isinstance(cause, oracledb.IntegrityError) or cause.args[0].full_code != 'ORA-00001':
+                        raise
+                if not cur.execute(lock, agent=agent).fetchone():
+                    raise RuntimeError('The thread is missing')
             cur.setinputsizes(keys=oracledb.DB_TYPE_JSON)
             cur.execute(f"""SELECT record_id FROM {self.id}_MESSAGE WHERE record_id IN (
                 SELECT k FROM JSON_TABLE(:keys, '$[*]' COLUMNS (k VARCHAR2(32) PATH '$')))""",
@@ -182,12 +214,9 @@ class Reports:
             known = {key for key, in cur}
         rows = [row for row in rows if row['key'] not in known]
         if not rows:
+            self.conn.rollback()  # Unlock the thread.
             return 0
-        try:
-            thread = self.memory.get_thread(agent)
-        except KeyError:
-            thread = self.memory.create_thread(thread_id=agent, user_id='after-hours', agent_id=agent)
-        thread.add_messages(
+        self.memory.get_thread(agent).add_messages(
             [Message(id=row['key'], role='tool', content=f"{row['data']['tool']} {row['data']['outcome']}",
                      timestamp=iso(row['at']), metadata=row['data']) for row in rows],
             ttl_days=DAYS, ttl_anchor=TimeToLiveAnchor.TIMESTAMP)

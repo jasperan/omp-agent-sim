@@ -11,11 +11,14 @@ import { python as installed } from '../plugins/oracle-vector-agent/runtime.mjs'
 
 const python = process.env.AFTER_HOURS_PYTHON ?? installed;
 const script = join(import.meta.dirname, '../plugins/oracle-vector-agent/reports.py');
-const store = `AH_TEST_${randomBytes(4).toString('hex').toUpperCase()}`;
+const tracer = join(import.meta.dirname, 'trace-reports.py');
 const day = 86_400_000;
+const testStore = () => `AH_TEST_${randomBytes(4).toString('hex').toUpperCase()}`;
+const drop = (store) => execFileSync(python, ['-I', script, '--store', store, '--drop'], { stdio: 'inherit' });
 
-function start() {
-  const child = spawn(python, ['-I', '-u', script, '--store', store], { stdio: ['pipe', 'pipe', 'inherit'] });
+function start(store, traced = false) {
+  const child = spawn(python, ['-I', '-u', ...(traced ? [tracer] : []), script, '--store', store],
+    { stdio: ['pipe', 'pipe', 'inherit', ...(traced ? ['pipe'] : [])] });
   const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let seq = 0;
   const send = async (line) => {
@@ -35,14 +38,51 @@ function start() {
       child.stdin.end();
       assert.equal(await exit, 0);
     },
+    control: child.stdio[3],
+  };
+}
+
+// The same worker, with its transactions visible and its connections and commits under control.
+function startTraced(store) {
+  const { control, ...worker } = start(store, true);
+  let opened = 0, hold;
+  const watches = [];
+  const holdNext = () => new Promise((resolve) => { hold = resolve; });
+  control.on('error', () => {}); // The worker may exit first.
+  createInterface({ input: control }).on('line', (line) => {
+    const { event, binds } = JSON.parse(line);
+    if (event === 'open') opened++;
+    if (binds) for (const watch of watches) watch(event, binds);
+    else if (hold) {
+      hold();
+      hold = undefined;
+    } else control.write('.');
+  });
+  return {
+    ...worker,
+    connections: () => opened,
+    // Resolves with the first connection made but unused, until release().
+    connected: holdNext(),
+    // Resolves with the next transaction complete but uncommitted, until release().
+    holdCommit: holdNext,
+    release: () => control.write('.'),
+    // Resolves when the worker is next about to 'lock' or 'insert' rows for this agent.
+    reaches: (step, id) => new Promise((resolve) => watches.push((event, binds) => {
+      if (event === step && binds.includes(id)) resolve();
+    })),
+    async stop() {
+      control.destroy(); // Frees a commit still held by a failed test.
+      await worker.stop();
+    },
   };
 }
 
 test('reports survive a restart, ignore repeats, page newest first and expire', async (t) => {
-  let worker = start();
+  const store = testStore();
+  let worker = start(store);
   t.after(async () => {
     await worker.stop();
-    execFileSync(python, ['-I', script, '--store', store, '--drop'], { stdio: 'inherit' });
+    drop(store);
   });
   const id = randomBytes(8).toString('hex'), other = randomBytes(8).toString('hex');
   const now = Date.now();
@@ -63,7 +103,7 @@ test('reports survive a restart, ignore repeats, page newest first and expire', 
     assert.equal((await worker.send(line)).ok, false, line);
 
   await worker.stop();
-  worker = start();
+  worker = start(store);
   assert.deepEqual(await worker.ask('append', { rows }), { stored: 0, duplicates: 60, rejected: 0, agents: [id] });
   const totals = { id, total: 60, failed: 6, input: 59_000, output: 0, elapsedMs: 1180,
     firstAt: now - 59_000, lastAt: now, retentionDays: 90 };
@@ -85,4 +125,76 @@ test('reports survive a restart, ignore repeats, page newest first and expire', 
   assert.deepEqual(await worker.ask('purge'), { purged: 1 });
   assert.deepEqual(await worker.ask('purge'), { purged: 0 });
   assert.equal((await worker.ask('report', { id })).total, 60);
+});
+
+test('writers racing to create a store and save the same actions are all confirmed, once each', { timeout: 60_000 }, async (t) => {
+  const store = testStore(), writers = [];
+  t.after(async () => {
+    try {
+      await Promise.all(writers.map((writer) => writer.stop()));
+    } finally { drop(store); }
+  });
+  const newId = () => randomBytes(8).toString('hex');
+  // Appends handle agents in ID order, so the late writer meets a before b.
+  const [a, b] = [newId(), newId()].sort();
+  for (let i = 0; i < 3; i++) writers.push(startTraced(store));
+  const [first, second, late] = writers;
+  const now = Date.now(), sent = new Map();
+  const make = (id, count) => Array.from({ length: count }, () => ({
+    key: randomBytes(16).toString('hex'), id, parent: null, at: now - sent.size, tool: 'read', outcome: 'ok', input: 1,
+  }));
+  async function check(batches, replies) {
+    const fresh = new Set(batches.flat().map((row) => row.key).filter((key) => !sent.has(key)));
+    for (const row of batches.flat()) sent.set(row.key, row.id);
+    replies.forEach((reply, i) => {
+      assert.equal(reply.stored + reply.duplicates, batches[i].length);
+      assert.equal(reply.rejected, 0);
+      assert.deepEqual(reply.agents, [...new Set(batches[i].map((row) => row.id))].sort());
+    });
+    assert.equal(replies.reduce((sum, reply) => sum + reply.stored, 0), fresh.size, 'each action stored by one writer');
+    for (const id of new Set(sent.values())) {
+      const keys = [...sent].filter(([, agent]) => agent === id).map(([key]) => key).sort();
+      const report = await late.ask('report', { id });
+      assert.deepEqual([report.total, report.input], [keys.length, keys.length]);
+      assert.deepEqual(report.rows.map((row) => row.key).sort(), keys);
+    }
+  }
+
+  // Every writer is connected before any may look for the store, which does not exist
+  // yet. Creating it takes far longer than reaching it, so they all find it missing.
+  const initial = make(newId(), 3);
+  const opening = Promise.all(writers.map((writer) => writer.ask('append', { rows: initial })));
+  await Promise.race([Promise.all(writers.map((writer) => writer.connected)), opening]);
+  for (const writer of writers) writer.release();
+  await check([initial, initial, initial], await opening);
+  const connections = writers.map((writer) => writer.connections());
+
+  // Each peer holds one agent's transaction open until the late writer reaches that
+  // agent: first to insert a thread it cannot see yet, then to lock an existing one.
+  for (const step of ['insert', 'lock']) {
+    const sharedA = make(a, 2), sharedB = make(b, 2);
+    const batches = [[...sharedA, ...make(a, 1)], [...sharedB, ...make(b, 1)],
+      [...sharedA, ...make(a, 1), ...sharedB, ...make(b, 1)]];
+    const held = Promise.all([first.holdCommit(), second.holdCommit()]);
+    const peers = [first.ask('append', { rows: batches[0] }), second.ask('append', { rows: batches[1] })];
+    await Promise.race([held, Promise.all(peers)]);
+    const reachesA = late.reaches(step, a), reachesB = late.reaches(step, b);
+    const replies = Promise.all([...peers, late.ask('append', { rows: batches[2] })]);
+    await Promise.race([reachesA, replies]);
+    first.release();
+    await Promise.race([reachesB, replies]);
+    second.release();
+    await check(batches, await replies);
+  }
+
+  // Then all at once, unscripted, over old and new agents.
+  const common = [a, b, newId(), newId()].flatMap((id) => make(id, 5));
+  const batches = [[...common, ...make(a, 1)], [...common, ...make(b, 1)].reverse(), common];
+  const race = () => Promise.all(writers.map((writer, i) => writer.ask('append', { rows: batches[i] })));
+  await check(batches, await race());
+  // Repeats are acknowledged for every agent and add nothing.
+  const repeats = await race();
+  assert.deepEqual(repeats.map((reply) => reply.stored), [0, 0, 0]);
+  await check(batches, repeats);
+  assert.deepEqual(writers.map((writer) => writer.connections()), connections, 'contention is not an outage');
 });
