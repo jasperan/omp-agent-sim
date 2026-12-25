@@ -308,7 +308,7 @@ const spot = (slot) => {
 // The town under the office's own light: the same colors, sun, moon and share of lit
 // windows as behind the rooftop. Repainted only when the light has visibly moved.
 let backdrop, dressed, sky;
-function city(g, light, now) {
+export function city(g, light, now) {
   const day = round(clamp(light.day) * 12) / 12, night = round(clamp(light.night) * 12) / 12;
   const key = [day, night, light.east, round(light.sun * 40), floor(now / 3_600_000)].join();
   if (dressed !== key) {
@@ -352,19 +352,22 @@ function city(g, light, now) {
     }
   }
   g.drawImage(backdrop, 0, 0);
+  return sky;
+}
+export function street(g, sky, dusk, lamps) {
+  box(g, 0, streetY, width, height, sky.low);
+  box(g, 0, streetY, width, 2, sky.trim);
+  for (const x of lamps) {
+    box(g, x, streetY - 30, 2, 30, ink);
+    disc(g, x + 1, streetY - 32, 3, 3, dusk > 0.3 ? honey : steel);
+  }
 }
 
 // Returns the hit boxes, backmost first.
 export function drawTower(g, tower, c) {
   city(g, c.light, c.now);
   const dusk = 1 - clamp(c.light.day);
-  box(g, 0, streetY, width, height, sky.low);
-  box(g, 0, streetY, width, 2, sky.trim);
-  for (let x = 20; x < width; x += 92) {
-    if (x > 95 && x < 545) continue;
-    box(g, x, streetY - 30, 2, 30, ink);
-    disc(g, x + 1, streetY - 32, 3, 3, dusk > 0.3 ? honey : steel);
-  }
+  street(g, sky, dusk, [20, 572]);
   const hits = [], lift = tower.lift(c.scene);
   const yOf = (level) => {
     const low = Math.floor(level), k = level - low, y = (n) => {

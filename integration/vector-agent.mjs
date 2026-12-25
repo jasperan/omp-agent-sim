@@ -62,7 +62,7 @@ with OracleConfig.from_env().connect() as conn:
     print(json.dumps(cur.fetchone()))`, session]));
   assert.ok(input > returned);
   assert.deepEqual(savings.at(-1), { session, reduction: 100 * (input - returned) / input, saved: input - returned,
-    callId: event.toolCallId, originalChars: output.length, savedTokens: input - returned });
+    callId: event.toolCallId, originalChars: output.length, originalTokens: input, savedTokens: input - returned });
   t.diagnostic(`Isolated Oracle fixture: ${input} tokens before, ${returned} after`);
   const reporter = new URL('../plugins/oracle-vector-agent/reports.py', import.meta.url).pathname;
   const lookup = execFileSync(python, ['-I', reporter], {

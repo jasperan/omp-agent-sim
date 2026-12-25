@@ -1,6 +1,8 @@
 // What waits for a person: permission to go on, an answer, or a look at a failure.
 // The three are separate signals. An agent can need permission while it reports
 // `running`, and can have a question open at the same time.
+import { waitGraph } from './waits.js';
+
 const settleTime = 30_000, // An agent usually reacts to a failed tool sooner than this.
   longCall = 10 * 60_000,
   finishFresh = 5 * 60_000;
@@ -25,8 +27,9 @@ export function elapsed(ms) {
   return hours < 24 ? `${hours}h ${minutes % 60}m` : `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
-// Every open request, approvals first and the longest wait first within a kind.
-// `at` is missing when the start was not recorded. A failure is `settling` while
+// Every open request, approvals first. Within a kind, whoever holds up the most
+// agents comes first, then the longest wait. `waiting` counts the recorded waits
+// behind the agent, direct or not. `at` is missing when the start was not recorded. A failure is `settling` while
 // the agent may still be about to react to it.
 export function requests({ workers, now, online, demo, replay }) {
   const list = [];
@@ -54,8 +57,11 @@ export function requests({ workers, now, online, demo, replay }) {
       else if (w.state === 'quiet' && last?.outcome === 'failed') add('failure', last.at, last.intent);
     }
   }
+  if (!list.length) return list;
+  const graph = waitGraph(workers);
+  for (const item of list) item.waiting = graph.behind(item.id).all.size;
   return list.sort(
-    (a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind) || (a.at ?? Infinity) - (b.at ?? Infinity) || 0,
+    (a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind) || b.waiting - a.waiting || (a.at ?? Infinity) - (b.at ?? Infinity) || 0,
   );
 }
 
@@ -125,7 +131,11 @@ const defaults = {
   away: true,
   about: false,
   title: true,
+  quiet: false,
+  urgent: false,
 };
+const hours = { from: '22:00', until: '07:00' };
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const prefsStore = 'after-hours:notifications';
 export function readPreferences(text) {
   let saved;
@@ -134,9 +144,18 @@ export function readPreferences(text) {
   } catch {
     // Damaged settings fall back to the defaults.
   }
-  const prefs = { ...defaults };
+  const prefs = { ...defaults, ...hours };
   for (const key of Object.keys(defaults)) if (typeof saved?.[key] === 'boolean') prefs[key] = saved[key];
+  for (const key of Object.keys(hours)) if (clockTime.test(saved?.[key])) prefs[key] = saved[key];
   return prefs;
+}
+const spoken = (time) => new Date(`2000-01-01T${time}`).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+// Quiet hours follow this computer's clock and may run past midnight. The same
+// start and end leaves no quiet time at all.
+export function isQuiet({ quiet, from, until }, date) {
+  if (!quiet) return false;
+  const time = [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+  return from <= until ? time >= from && time < until : time >= from || time < until;
 }
 
 // Everything in a live snapshot that could be worth a notification.
@@ -211,12 +230,13 @@ export function createAttention({ select }) {
     heard = new Set(), // Requests already announced to a screen reader.
     known, // Alerts in the last live snapshot, undefined before the first.
     refused = false;
-  const shown = new Map(); // Request key -> its notification while that is open.
+  const shown = new Map(), // Request key -> its notification while that is open.
+    held = new Map(); // What came up during quiet hours, by key.
   const prefs = (() => {
     try {
       return readPreferences(localStorage.getItem(prefsStore));
     } catch {
-      return { ...defaults };
+      return readPreferences(null);
     }
   })();
   const granted = () => globalThis.Notification?.permission === 'granted';
@@ -281,6 +301,22 @@ export function createAttention({ select }) {
     option('away', 'Only while I am in another tab or app'),
     option('about', 'Include what the agent was doing'),
   );
+  function hour(key, label) {
+    const field = h('input');
+    field.type = 'time';
+    field.dataset.key = key;
+    field.value = prefs[key];
+    field.onchange = () => {
+      if (clockTime.test(field.value)) prefs[key] = field.value;
+      field.value = prefs[key];
+      save();
+      paint();
+    };
+    return h('label', 'ah-option', h('span', '', label), field);
+  }
+  const during = h('div', 'quiet-hours', hour('from', 'From'), hour('until', 'Until'), option('urgent', 'Let approvals and questions through')),
+    silence = h('p', 'ah-muted');
+  const night = h('fieldset', '', h('legend', '', 'Quiet hours'), option('quiet', 'Hold notifications at certain hours'), during, silence);
   const settings = h(
     'div',
     'ah-settings',
@@ -288,6 +324,7 @@ export function createAttention({ select }) {
     support,
     choices,
     manner,
+    night,
     trial,
     h('fieldset', '', h('legend', '', 'In this page'), option('title', 'Show the count in the tab title')),
     h('p', 'ah-muted', 'Settings stay in this browser. Demos and replays never notify.'),
@@ -332,7 +369,9 @@ export function createAttention({ select }) {
     if (e.key === prefsStore) {
       Object.assign(prefs, readPreferences(e.newValue));
       const boxes = settings.querySelectorAll('input[data-key]');
-      for (const box of boxes) box.checked = prefs[box.dataset.key];
+      for (const box of boxes)
+        if (box.type === 'checkbox') box.checked = prefs[box.dataset.key];
+        else box.value = prefs[box.dataset.key];
     } else if (e.key === clearedStore) cleared = new Set([...(cleared ?? [])].filter(isDemo).concat(readCleared()));
     else return;
     refresh();
@@ -371,8 +410,18 @@ export function createAttention({ select }) {
   }
 
   function tell(news) {
-    if (!prefs.on || !granted() || (prefs.away && !document.hidden && document.hasFocus())) return;
-    const wanted = news.filter((item) => prefs[item.kind]);
+    if (!prefs.on || !granted()) return held.clear();
+    let wanted = news.filter((item) => prefs[item.kind]);
+    if (isQuiet(prefs, new Date())) {
+      const through = (item) => prefs.urgent && (item.kind === 'approval' || item.kind === 'question');
+      for (const item of wanted) if (!through(item)) held.set(item.key, item);
+      wanted = wanted.filter(through);
+    } else if (held.size) {
+      // Only what is still open. The rest was settled overnight.
+      wanted = [...held.values(), ...wanted];
+      held.clear();
+    }
+    if (prefs.away && !document.hidden && document.hasFocus()) return;
     if (wanted.length > 3) {
       const people = new Set(wanted.map((item) => item.id)).size;
       notify('After Hours', `${wanted.length} updates from ${people} agent${people === 1 ? '' : 's'}`, 'several', openQueue);
@@ -396,7 +445,10 @@ export function createAttention({ select }) {
     if (view.demo || view.replay || !view.online) return;
     const current = alerts(view, open),
       keys = new Set(current.map((item) => item.key));
-    if (known) tell(current.filter((item) => !known.has(item.key)));
+    if (known) {
+      for (const key of held.keys()) if (!keys.has(key)) held.delete(key);
+      tell(current.filter((item) => !known.has(item.key)));
+    }
     known = keys;
     // What was answered or cleared no longer needs its notification.
     for (const [key, note] of shown) {
@@ -443,7 +495,8 @@ export function createAttention({ select }) {
     setText(name, w.name);
     setText(time, item.at ? elapsed(view.now - item.at) : 'Start not recorded');
     const what = item.settling ? 'Just failed, may still react' : item.kind === 'long' ? '' : kinds[item.kind].text;
-    setText(text, [w.project, what, item.about].filter(Boolean).join(' · '));
+    const behind = item.waiting && `${item.waiting} ${item.waiting === 1 ? 'agent waits' : 'agents wait'} behind this`;
+    setText(text, [w.project, what, behind, item.about].filter(Boolean).join(' · '));
     if (item.kind !== 'failure') return;
     node.lastChild.hidden = !!view.replay;
     node.lastChild.setAttribute('aria-label', `Clear the failure of ${w.name}`);
@@ -477,7 +530,18 @@ export function createAttention({ select }) {
     const permission = globalThis.Notification?.permission;
     master.checked = prefs.on && permission === 'granted';
     master.disabled = !permission || permission === 'denied';
-    choices.disabled = manner.disabled = trial.disabled = !master.checked;
+    choices.disabled = manner.disabled = night.disabled = trial.disabled = !master.checked;
+    during.hidden = !prefs.quiet;
+    setText(
+      silence,
+      !prefs.quiet
+        ? 'Off. Notifications come at any time.'
+        : prefs.from === prefs.until
+          ? 'Both times are the same, so nothing is held.'
+          : isQuiet(prefs, new Date())
+            ? `Quiet until ${spoken(prefs.until)}. What is still open then is announced once.`
+            : `Quiet from ${spoken(prefs.from)} to ${spoken(prefs.until)} on this computer’s clock.`,
+    );
     setText(
       support,
       refused

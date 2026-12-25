@@ -63,7 +63,7 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function createInspector(
   container,
-  { select, close, customize, follow, terminal, changes, scrapbook, replayWorker },
+  { select, close, customize, follow, terminal, changes, scrapbook, replayWorker, handover, spotlight },
 ) {
   let view = { workers: [], memory: {}, connectedIds: [], selected: null, demo: false, online: false };
   let worker,
@@ -115,7 +115,19 @@ export function createInspector(
     changesButton = act('Changes', changes),
     replayButton = button('Replay', '', () => replayWorker(leadOf(worker).id)),
     scrapbookButton = act('Scrapbook', scrapbook),
-    reportButton = button('Activity report', 'ah-report-open', openReport);
+    reportButton = button('Activity report', 'ah-report-open', openReport),
+    // Both answer in words, shown under the buttons until someone else is opened.
+    spotlightButton = act('Waits', (id) => answer(id, spotlight(id))),
+    handoverButton = act('Copy handover', (id) => answer(id, handover(id))),
+    answered = h('p', 'ah-notice');
+  spotlightButton.title = 'Light up who this agent waits for, and who waits for them';
+  handoverButton.title = 'Copy what this page recorded about this agent. Nothing is sent anywhere.';
+  handoverButton.className = 'ah-handover';
+  answered.setAttribute('role', 'status');
+  async function answer(id, reply) {
+    const text = await reply;
+    if (worker?.id === id) setText(answered, text);
+  }
   const actions = h(
     'div',
     'ah-tools',
@@ -125,6 +137,8 @@ export function createInspector(
     changesButton,
     replayButton,
     scrapbookButton,
+    spotlightButton,
+    handoverButton,
     reportButton,
   );
   actions.setAttribute('role', 'group');
@@ -259,6 +273,7 @@ export function createInspector(
     'ah-detail',
     card,
     actions,
+    answered,
     need,
     h('h3', '', 'Current activity'),
     now,
@@ -773,7 +788,8 @@ export function createInspector(
     setFact(
       'Reported tokens',
       usage &&
-        `${usage.partial ? 'At least ' : ''}${usage.input.toLocaleString()} in, ${usage.cached.toLocaleString()} of them cached · ` +
+        `${usage.partial ? 'At least ' : ''}${usage.input.toLocaleString()} in` +
+          `${usage.cached === undefined ? '' : `, ${usage.cached.toLocaleString()} of them cached`} · ` +
           `${usage.output.toLocaleString()} out${usage.mixed ? ' · several models' : ''}`,
     );
     setFact('Oracle read', call && isRead(call) && oracle);
@@ -875,6 +891,7 @@ export function createInspector(
       delivery.value = 'assign';
       delivery.onchange();
       wholeHistory = false;
+      setText(answered, '');
       body.scrollTop = 0;
       if (worker) paintReceipts();
     }

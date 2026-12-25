@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
+import { createJournal } from './journal.mjs';
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, extname } from 'node:path';
@@ -21,7 +22,8 @@ let lastContact = Date.now();
 const root = resolve(process.env.OMP_SESSIONS_DIR || `${homedir()}/.omp/agent/sessions`);
 const rootId = idFor(root);
 const savings = createSavings(root);
-const logs = { sources: runtimeSources(), presence: new Map(), tally: savings };
+const journal = createJournal(root, { durable: process.env.AFTER_HOURS_JOURNAL === '1' });
+const logs = { sources: runtimeSources(), presence: new Map(), tally: savings, journal };
 const writes = new Map();
 const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE, stored) : null;
 if (reports) logs.savings = reports.savings;
@@ -36,7 +38,9 @@ logs.shortened = (id) => {
 };
 const eligible = id => !logs.scope || logs.scope.ids.has(id);
 const maxText = 4000,
-  maxBody = 32_768;
+  maxBody = 32_768,
+  maxVaultBody = 4 << 20,
+  maxVaultCalls = 4;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 // Every script and stylesheet beside this file belongs to the page; the server's own end in .mjs.
 const files = readdirSync(new URL('.', import.meta.url)).filter((file) => /\.(js|css)$/.test(file) || file === 'favicon.svg').sort();
@@ -47,9 +51,15 @@ const assets = new Map(
 const print = createHash('sha256');
 for (const [path, { data }] of assets) print.update(path).update(data);
 const release = `v/${print.digest('hex').slice(0, 16)}/`;
-const page = readFileSync(new URL('index.html', import.meta.url), 'utf8')
+const html = readFileSync(new URL('index.html', import.meta.url), 'utf8');
+// Every module the page needs to open. Those it imports on demand load only then.
+const modules = new Set(Array.from(html.matchAll(/<script [^>]*src="([\w-]+\.js)"/g), ([, file]) => file));
+for (const file of modules)
+  for (const [, next] of String(assets.get('/' + file)?.data).matchAll(/^\s*(?:import|export)\b(?:[^'"();]*?\bfrom)?\s*['"]\.\/([\w-]+\.js)['"]/gm))
+    modules.add(next);
+const page = html
   .replace(/(href|src)="([\w-]+\.(?:js|css|svg))"/g, `$1="${release}$2"`)
-  .replace('</title>', `</title>${files.filter((file) => file.endsWith('.js')).map((file) => `<link rel="modulepreload" href="${release}${file}">`).join('')}`);
+  .replace('</title>', `</title>${Array.from(modules, (file) => `<link rel="modulepreload" href="${release}${file}">`).join('')}`);
 const index = { type: types['.html'], data: Buffer.from(page) };
 assets.set('/', index).set('/index.html', index);
 
@@ -135,8 +145,8 @@ setInterval(() => {
   if (managed && clients.size === 0 && Date.now() - lastContact > 90000) process.exit(0);
 }, 15000);
 
-// Everything that can reach a session comes through here.
-async function command(req, res, run) {
+// Everything that can reach a session or the vault comes through here.
+async function command(req, res, run, limit = maxBody) {
   const reply = (status, error, result) =>
     res
       .writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -147,10 +157,10 @@ async function command(req, res, run) {
   }
   // Browsers always name the origin of a POST, so a missing one is refused too.
   if (!localPage(req) || !req.headers.origin || req.headers['x-after-hours'] !== '1')
-    return reply(403, 'Sessions can only be reached from the office page on this computer.');
-  if (!relay) return reply(403, 'This office is read-only. Restart it with AFTER_HOURS_CONTROL=1 to reach sessions.');
+    return reply(403, 'This is only available from the office page on this computer.');
+  if (run !== store && !relay) return reply(403, 'This office is read-only. Restart it with AFTER_HOURS_CONTROL=1 to reach sessions.');
   if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'])) return reply(415, 'Send JSON.');
-  if (!(Number(req.headers['content-length']) <= maxBody)) return reply(413, 'The message is too long.');
+  if (!(Number(req.headers['content-length']) <= limit)) return reply(413, 'The message is too long.');
   let body;
   try {
     const chunks = [];
@@ -159,8 +169,25 @@ async function command(req, res, run) {
   } catch {
     return reply(400, 'The request could not be read.');
   }
-  if (typeof body.id !== 'string' || !/^[0-9a-f]{16}$/.test(body.id)) return reply(400, 'Unknown session.');
+  if (run !== store && (typeof body.id !== 'string' || !/^[0-9a-f]{16}$/.test(body.id))) return reply(400, 'Unknown session.');
   return run(body, reply);
+}
+// Books, cartridges and the like in Oracle. The office runs without it, so nothing of
+// it loads before it is asked for. An error with a status is meant for the page.
+let storing = 0;
+async function store(body, reply) {
+  if (storing >= maxVaultCalls) return reply(429, 'The vault is busy. Try again in a moment.');
+  storing++;
+  try {
+    const { vault } = await import('./vault.mjs');
+    reply(200, undefined, await vault(body, journal));
+  } catch (e) {
+    const known = Number.isInteger(e?.status) && e.status >= 400 && e.status < 600;
+    if (!known) console.warn('Vault:', e?.code ?? e?.name);
+    reply(known ? e.status : 502, known ? e.message : 'The vault is unavailable.');
+  } finally {
+    storing--;
+  }
 }
 async function steer({ id, text, mode }, reply) {
   if (mode !== 'steer' && mode !== 'followUp') return reply(400, 'Unknown delivery mode.');
@@ -235,6 +262,7 @@ createServer((req, res) => {
   if (path === '/launch') return command(req, res, launch);
   if (path === '/terminal') return command(req, res, controls.terminal);
   if (path === '/changes') return command(req, res, controls.changes);
+  if (path === '/vault') return command(req, res, store, maxVaultBody);
   if (req.method !== 'GET') return res.writeHead(403).end();
   if (path === '/health') {
     lastContact = Date.now();
@@ -264,6 +292,15 @@ createServer((req, res) => {
       report ? reply(200, report) : reply(503, { error: 'Oracle activity history is unavailable.' }));
   }
   if (path === '/recordings') return archive(req, res);
+  if (path === '/journal') {
+    // What the crew did is for this computer only. It never enters the shared feed.
+    if (!localPage(req)) return res.writeHead(403).end();
+    const tag = `"${journal.cursor}"`;
+    res.setHeader('ETag', tag);
+    if (req.headers['if-none-match'] === tag) return res.writeHead(304).end();
+    const from = new URLSearchParams(req.url.slice(path.length + 1)).get('since');
+    return res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(journal.read(from));
+  }
   if (path === '/events') {
     res.local = localPage(req);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });

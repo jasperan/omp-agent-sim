@@ -22,6 +22,12 @@ import { createClouds } from './clouds.js';
 import { createLegacy } from './legacy.js';
 import { setSeason } from './outfits.js';
 import { terminal, changes } from './controls.js';
+import { createWing } from './wing.js';
+import { createJournal, createProjection, isolate, scopedStorage } from './wing-feed.js';
+import { incidents } from './incidents.js';
+import { checkBudgets, hasBudgets } from './budgets.js';
+import { createUtilities } from './utilities.js';
+import { loadPins, pinOf } from './academy-pins.js';
 
 const el = (id) => document.getElementById(id);
 const logo = el('wordmark').getContext('2d');
@@ -97,6 +103,7 @@ const saved = (() => {
     return {};
   }
 })();
+loadPins(saved);
 let motion = saved.motion,
   still = motion ? motion === 'off' : reducedMotion.matches,
   moving = false,
@@ -107,8 +114,8 @@ for (const [id, fallback] of [['screen', 'off'], ['season', 'auto']]) {
 }
 el('weather').value = saved.weather ?? 'auto';
 if (!el('weather').value) el('weather').value = 'auto';
-const buffer = reel(), deliveries = postOffice(), traffic = createTraffic();
-let recorded, board, flying, database;
+const buffer = reel(), rehearsal = reel(), deliveries = postOffice(), traffic = createTraffic();
+let recorded, board, flying, database, backdropAt = 0;
 const player = projector((frame, reset) => {
   recorded = { workers: frame.workers, memory: {}, connectedIds: [] };
   if (reset) {
@@ -164,6 +171,7 @@ updateLight();
 const camera = createCamera(el('room'), {
   onAgent: select, onManual: manual, onFixture: useFixture,
   onShot: shot => { if (shot?.text && el('screen').value === 'cinema') announce(shot.text); },
+  onTrack: ids => utilities.followed(ids),
 });
 const desk = createConsole(el('console'), { select, board: openBoard, team: showTeam, close: closePanel });
 const inspector = createInspector(el('people'), {
@@ -176,11 +184,15 @@ const inspector = createInspector(el('people'), {
   terminal,
   changes,
   scrapbook: id => legacy.open(id),
+  handover: id => utilities.handover([id]),
+  spotlight: id => utilities.spotlight(id),
   replayWorker(id) {
     openBoard('replay');
     panel.replayWorker(id);
   },
   customize(patch) {
+    // People in a recording may share a name with a real regular.
+    if (recorded) return;
     world.customize(selected, patch, now());
     sync();
   },
@@ -192,7 +204,66 @@ const chromeUI = initChrome(delta => {
 });
 const legacy = createLegacy();
 const attention = createAttention({ select });
-const tower = createBuilding({ select, showStudio, clouds });
+
+// The east wing. Rooms get everything they may see through `look` and act through `api`.
+const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const journal = createJournal({ changed: () => refresh() }), projection = createProjection();
+const showing = () => (player.active ? 'replay' : demo ? 'demo' : 'live');
+let look;
+// What stands out in the east wing right now, for its art, its keys and the lookout.
+const watch = { alerts: 0, warned: false, held: new Set(), notes: {} };
+const api = {
+  getView: () => look,
+  select(id) {
+    leaveWing();
+    select(id);
+  },
+  open(id) {
+    if (tower.isOpen) tower.close();
+    if (!wing.open(id)) return;
+    journal.touch();
+    refresh();
+  },
+  close: leaveWing,
+  // Plays frames from outside the feed. Its people get ids of their own first.
+  play(frames) {
+    const reel = isolate(frames);
+    leaveWing();
+    closePanel();
+    camera.fit();
+    player.open({ frames: reel });
+  },
+  // The recording on show, or this visit so far. The demo never gets the live one.
+  frames: () => (player.frames ?? (demo ? rehearsal : buffer).take()).map(({ at, workers }) => ({ at, workers })),
+  storage: scopedStorage(saved, showing),
+  announce(text) {
+    if (wing.isOpen) wing.announce(text);
+    else announce(text);
+  },
+};
+const wing = createWing({
+  api, state: () => watch,
+  back: () => tower.open('wing'),
+  left() {
+    dirty = true;
+    // Someone may have been given a pin in there.
+    for (const a of room.actors) decorate(a);
+    if (document.activeElement === document.body) el('room').focus({ preventScroll: true });
+  },
+});
+function leaveWing() {
+  if (tower.isOpen) tower.close();
+  wing.close();
+}
+const tower = createBuilding({ select, showStudio, clouds, watch: () => watch, openWing(id) {
+  wing.open(id, true);
+  journal.touch();
+  refresh();
+} });
+el('lookout').onclick = () => api.open(watch.room);
+const utilities = createUtilities({ ...api, camera, manual, redraw: mapTeam, tick: step, scene: () => ({ at: demoTime, scene: scenario }) });
+// Another window may be showing the office while this tab is behind.
+const hidden = () => document.hidden && !utilities.watching;
 const shift = createShift({ select, storage: saved });
 const layout = createLayout({ storage: saved, redraw: () => { dirty = true; } });
 
@@ -224,9 +295,8 @@ el('pixel-zoom').onchange = () => {
   dirty = true;
 };
 function mapTeam() {
-  overlay = demo || player.active || online()
-    ? fileMap(panel.file()) ?? (team ? threads(view.workers, selected) : undefined)
-    : undefined;
+  const lines = fileMap(panel.file()) ?? (team ? threads(view.workers, selected) : undefined);
+  overlay = demo || player.active || online() ? utilities.overlay(view.workers, lines) : undefined;
   dirty = true;
 }
 function manual() {
@@ -248,6 +318,7 @@ function sync(initial = false) {
         workers: online() ? feed.workers : feed.workers.map((w) => (gone(w) ? w : { ...w, state: 'offline', approval: false })),
         connectedIds: online() ? feed.connectedIds : [],
       });
+  if (demo && !recorded) rehearsal.add(view.workers, now(), 0, initial);
   const current = !demo && !recorded && online(), returning = current && !returned;
   world.sync(returning ? residence.restore(feed.workers) : view.workers, view.memory, now(), initial || returning);
   if (current) {
@@ -265,7 +336,7 @@ function sync(initial = false) {
         }
     previousDemo = now();
   }
-  clouds.settle(view.workers, initial || returning || document.hidden);
+  clouds.settle(view.workers, initial || returning || hidden());
   layout.load(recorded ? 'replay' : demo ? 'demo' : 'live');
   [room] = world.floors(now(), scene, still);
   cast = new Set(room.actors.map(a => a.id));
@@ -290,6 +361,7 @@ function updateDesk() {
 }
 function decorate(a) {
   a.legacy = legacy.get(a.id);
+  a.pin = demo || player.active ? undefined : pinOf(a.id);
 }
 function paint(synced = false) {
   if (!synced) [room] = world.floors(now(), scene, still);
@@ -302,11 +374,18 @@ function paint(synced = false) {
     book.active = new Set(book.days.map(d => Date.parse(d) / 86400000));
     if (!el('station').hidden) drawStationPage();
   }
-  if (document.hidden) { dirty = true; return; }
+  if (hidden()) { dirty = true; return; }
   dirty = false;
   clouds.motion(still);
   hadCloud = clouds.active();
   if (tower.isOpen) tower.frame(scene, now());
+  if (wing.isOpen) {
+    wing.frame(scene);
+    // Hardly anything of the office shows behind a room, unless a small window has it too.
+    const at = performance.now();
+    if (!utilities.watching && at - backdropAt < 250) return;
+    backdropAt = at;
+  }
   const at = now();
   moving = camera.draw(room, scene, {
     layout: layout.value,
@@ -406,7 +485,8 @@ function refresh() {
     'source',
     player.active ? 'REPLAY' : demo ? 'DEMO' : feed.connected ? (feed.available ? 'LIVE' : 'NO DATA') : feed.lost ? 'OFFLINE' : 'CONNECTING',
   );
-  text('mode', demo || player.active ? 'Go live' : 'Play demo');
+  text('mode', player.active && demo ? 'Back to demo' : demo || player.active ? 'Go live' : 'Play demo');
+  text('leave-replay', demo ? 'Back to demo' : 'Go live');
 
   const shared = { ...view, light, actors: room.actors, still, selected, online: online(), demo,
     replay: player.active, scene, now: now(), rates: !demo && !recorded && online() ? meter.samples(now()) : undefined };
@@ -414,6 +494,10 @@ function refresh() {
   // Keep history and session controls in Crew, but only draw people still here.
   tower.update(room.home.size ? { ...shared, workers: shared.workers.filter(w => !room.home.has(w.id)) } : shared);
   shift.update(shared);
+  look = { ...shared, replay: player.active, local, partial: false, events: [], ...evidence() };
+  keepWatch();
+  wing.update(look);
+  utilities.update(look);
   chromeUI({ ...shared, view, screen: el('screen').value, weather: el('weather').value, light });
   const { workers } = view;
   const worker =
@@ -464,6 +548,36 @@ function refresh() {
   );
 
   updatePanel();
+}
+// Live rooms read the journal. The demo and recordings only ever see their own people.
+function evidence() {
+  if (player.active) return { events: projection.replay(player.frames, now()), partial: true };
+  if (demo) return { events: projection.demo(view.workers) };
+  if (!local) return;
+  // Without a visitor, only limits and two people at once give a reason to look.
+  if (online() && !hidden()) {
+    if (wing.isOpen) journal.poll(5000);
+    else if (hasBudgets(saved) || view.workers.filter(active).length > 1) journal.poll(60_000);
+  }
+  const { events, partial, about } = journal;
+  return { events, partial, journal: about };
+}
+function keepWatch() {
+  const found = incidents(look).filter(i => i.level !== 'low'), warnings = checkBudgets(look, api);
+  watch.alerts = found.length;
+  watch.warned = warnings.length > 0;
+  watch.held = new Set(found.flatMap(i => i.ids));
+  watch.notes = { ...(found.length && { tower: { text: `${found.length} to check`, mark: `${found.length}` } }),
+    ...(watch.warned && { treasury: { text: warnings.some(w => w.level === 'over') ? 'Over limit' : 'Near limit', mark: '!' } }) };
+  watch.room = found.length ? 'tower' : 'treasury';
+  const button = el('lookout'), all = [...found, ...warnings];
+  button.hidden = !all.length;
+  if (!all.length) return;
+  button.dataset.level = found[0]?.level === 'high' || warnings.some(w => w.level === 'over') ? 'high' : 'medium';
+  text('lookout-label', found.length ? 'To check' : 'Budget');
+  text('lookout-count', String(all.length));
+  button.title = [found.length ? 'Control tower' : 'Power station', ...all.slice(0, 3).map(i => i.text), ...(all.length > 3 ? [`and ${all.length - 3} more`] : [])].join('\n');
+  button.setAttribute('aria-label', `${found.length ? 'Control tower' : 'Budget'}: ${all.length} to check. ${all[0].text}`);
 }
 function updatePanel() {
   if (el('inspector').hidden || el('people').hidden) return;
@@ -530,6 +644,8 @@ function drawStationPage() {
     add('p', 'The stats bar compares original → returned tool tokens and characters. Task cost compares an estimate without Oracle to reported spend. ≥ and ~ mark partial coverage. Reset token stats in Settings to start a new interval.');
     add('p', 'Press N for the next request. Team map: dashed lines link teams; solid cyan arrows point to recorded wait targets.');
     add('p', 'Greetings, games and naps are scenery, not activity reports. The lobby briefing marks a new delegation, not a recorded conversation.');
+    link('East wing · Waits, proof, costs and more', 'wing', () => tower.open('wing'));
+    add('p', 'Building shows every floor. A bridge leads from it to the east wing, where nine rooms work with the records of the office. A red key on the bar appears when agents hold each other up or a spending limit is close.');
     add('h3', 'Worker trays');
     for (const w of view.workers) link(`${w.name} · ${w.project}`, w.id, () => openStation('tray', w.id));
   } else if (pageKind === 'archive') {
@@ -637,6 +753,7 @@ function select(id) {
   openPanel();
 }
 
+el('palette').onclick = openFromMenu(() => utilities.palette());
 el('overview').onclick = () => {
   manual();
   el('pixel-zoom').value = '0';
@@ -822,13 +939,13 @@ function connect() {
     heard();
   });
   stream.addEventListener('tool-tokens', (e) => {
-    if (demo || recorded || !feed.connected || document.hidden) return;
+    if (demo || recorded || !feed.connected || hidden()) return;
     clouds.add(JSON.parse(e.data));
     dirty = true;
   });
   // Sent once, as it happens, so reconnecting never brings an old one back.
   stream.addEventListener('shortened', (e) => {
-    if (demo || recorded || !feed.connected || document.hidden) return;
+    if (demo || recorded || !feed.connected || hidden()) return;
     clouds.shortened(JSON.parse(e.data).id);
     dirty = true;
   });
@@ -842,6 +959,8 @@ function connect() {
     heard();
     const initial = !feed.connected;
     Object.assign(feed, { reports: false }, JSON.parse(e.data), { connected: true, lost: false });
+    if (initial) journal.reconnect();
+    else journal.touch();
     if (feed.available) buffer.add(feed.workers, Date.now() + clockOffset, e.data.length, initial);
     if (!demo && !recorded) sync(initial);
   };
@@ -868,9 +987,17 @@ function start() {
   sync(true);
 }
 start();
+// A link can lead straight into a room. A shared clip travels in the fragment, which
+// the arcade reads and clears itself.
+function arrive() {
+  if (location.hash.startsWith('#cartridge=')) api.open('arcade');
+  else if (query.has('room')) api.open(query.get('room'));
+}
+addEventListener('hashchange', () => { if (location.hash.startsWith('#cartridge=')) arrive(); });
 el('startup').remove();
 settings();
 wake();
+arrive();
 connect();
 
 setInterval(() => {
@@ -884,13 +1011,13 @@ document.addEventListener('visibilitychange', () => {
   // the first frame back for time when the viewer couldn't see the office.
   last = performance.now();
   dirty = true;
-  if (document.hidden) shift.leave(now());
+  if (hidden()) shift.leave(now());
   else refresh();
 });
 addEventListener('pagehide', () => { if (!document.hidden) shift.leave(now()); });
-function frame(at) {
+function step(at) {
   // Full frame rate while the camera travels, up to 30 Hz for the office.
-  if (!document.hidden && (moving || at - last >= 32)) {
+  if (!hidden() && (moving || at - last >= 32)) {
     const elapsed = Math.max(0, Math.min(0.15, (at - last) / 1000));
     last = at;
     if (player.playing) player.advance(elapsed);
@@ -903,6 +1030,9 @@ function frame(at) {
       sync();
     } else if (!still || moving || dirty || (hadCloud && clouds.expired())) paint();
   }
+}
+function frame(at) {
+  step(at);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

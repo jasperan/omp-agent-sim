@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alerts, clear, longCalls, queue, readPreferences, requests } from '../attention.js';
+import { alerts, clear, isQuiet, longCalls, queue, readPreferences, requests } from '../attention.js';
 
 const now = Date.UTC(2025, 0, 6, 9),
   minute = 60_000;
@@ -82,4 +82,21 @@ test('damaged notification settings never turn notifications on', () => {
     assert.deepEqual([prefs.on, prefs.about, prefs.approval], [false, false, true]);
   }
   assert.equal(readPreferences('{"approval":false}').approval, false);
+});
+
+test('within a kind, whoever holds up the most agents comes first', () => {
+  const asks = (id, ago) => worker(id, { approval: true, approvalAt: now - ago * minute });
+  const list = requests(view([asks('ivy', 9), asks('noah', 1), worker('mae', { waitingFor: ['noah'] }), worker('kit', { waitingFor: ['mae'] })]));
+  assert.deepEqual(list.map(({ id, waiting }) => [id, waiting]), [['noah', 2], ['ivy', 0]]);
+});
+
+test('quiet hours are off by default, run past midnight and ignore damaged times', () => {
+  const at = (hours, minutes = 0) => new Date(2026, 0, 6, hours, minutes);
+  assert.equal(isQuiet(readPreferences(null), at(23)), false);
+  const night = readPreferences('{"quiet":true,"from":"25:00","until":"06:30"}');
+  assert.deepEqual([night.from, night.until], ['22:00', '06:30']);
+  assert.deepEqual([at(21, 59), at(22), at(3), at(6, 29), at(6, 30)].map((date) => isQuiet(night, date)), [false, true, true, true, false]);
+  const lunch = { quiet: true, from: '12:00', until: '13:00' };
+  assert.deepEqual([at(11), at(12, 30), at(13)].map((date) => isQuiet(lunch, date)), [false, true, false]);
+  assert.equal(isQuiet({ quiet: true, from: '09:00', until: '09:00' }, at(9)), false);
 });

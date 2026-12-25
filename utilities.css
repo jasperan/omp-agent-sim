@@ -1,0 +1,382 @@
+/* Signs over the office for what the view is set to, and short answers to a command. */
+.util-signs,
+.util-note {
+  position: absolute;
+  z-index: 1;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  font-size: 13px;
+}
+.util-signs {
+  top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: none;
+}
+.util-sign {
+  max-width: 100%;
+  min-height: 32px;
+  gap: 8px;
+  padding: 4px 10px;
+  pointer-events: auto;
+  color: var(--cream);
+  background: var(--ink);
+  border: 2px solid var(--oak);
+}
+.util-sign b {
+  color: var(--gold);
+}
+.util-note {
+  bottom: 10px;
+  margin: 0;
+  padding: 8px 12px;
+  line-height: 1.4;
+  color: var(--paper);
+  background: var(--ink);
+  border: 2px solid var(--oak);
+  pointer-events: none;
+}
+#office:is(:fullscreen, [data-screen]) .util-signs {
+  top: calc(64px + var(--figures));
+}
+#office:is(:fullscreen, [data-screen]) .util-note {
+  bottom: 64px;
+}
+.idle #office[data-screen] .util-signs:not(:has(:focus-visible)) {
+  opacity: 0;
+}
+
+/* Find anything */
+.find {
+  width: min(620px, calc(100vw - 24px));
+  margin: 12vh auto auto;
+  padding: 10px;
+  color: #f8deb4;
+  background: var(--ink);
+  border: var(--plank) solid var(--frame);
+  box-shadow: var(--framed);
+}
+.find::backdrop,
+.util-copy::backdrop {
+  background: #0b1020b8;
+}
+#find-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--paper);
+  background: var(--well);
+  border: 0;
+  font: 16px var(--mono);
+}
+.find-list {
+  max-height: min(52vh, 460px);
+  margin-top: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--oak) transparent;
+}
+.find-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.find-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find-row small,
+.find-row kbd {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+.find-row kbd {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find-row:hover {
+  background: var(--raised);
+}
+.find-row[aria-selected='true'] {
+  color: var(--cream);
+  background: var(--hover);
+  box-shadow: inset 3px 0 var(--gold);
+}
+.find-none {
+  margin: 14px 12px 6px;
+  color: var(--muted);
+}
+
+.util-copy {
+  width: min(680px, calc(100vw - 24px));
+  color: #f8deb4;
+  background: var(--ink);
+  border: var(--plank) solid var(--frame);
+  box-shadow: var(--framed);
+}
+.util-copy h2 {
+  margin: 0;
+}
+.util-text {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  margin-bottom: 10px;
+  color: var(--paper);
+  background: var(--well);
+  border: 0;
+  padding: 10px;
+  font: 13px/1.5 var(--mono);
+}
+.util-copy button {
+  background: var(--raised);
+  padding-inline: 14px;
+}
+
+/* The utility room */
+.util-room {
+  display: grid;
+  gap: 22px;
+}
+.util-section {
+  min-width: 0;
+}
+.util-section h3 {
+  margin: 0 0 8px;
+}
+.util-section h4 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.util-section > p {
+  max-width: 76ch;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.util-status {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--ink);
+  background: var(--jade);
+}
+.util-status:empty {
+  /* Still announced once it speaks, unlike an element that is not displayed. */
+  position: absolute;
+  padding: 0;
+}
+.util-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.util-row > p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.util-field {
+  display: grid;
+  flex: 0 1 280px;
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.util-room :is(select, input[type='text']) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 8px;
+  color: var(--paper);
+  background: var(--well);
+  border: 0;
+  font: inherit;
+  font-size: 14px;
+}
+.util-room button {
+  padding: 6px 12px;
+  color: var(--cream);
+  background: var(--raised);
+}
+.util-room button:not(:disabled):hover {
+  background: var(--hover);
+}
+.util-crew {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 2px 10px;
+  max-height: 220px;
+  margin: 12px 0;
+  overflow-y: auto;
+}
+.util-crew label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.util-crew small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.util-waits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.util-waits button {
+  text-align: left;
+}
+.util-table {
+  margin-top: 10px;
+  overflow-x: auto;
+}
+.util-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.util-table :is(th, td) {
+  padding: 4px 10px 4px 0;
+  text-align: left;
+  white-space: nowrap;
+}
+.util-table th {
+  font-weight: 400;
+  color: var(--muted);
+}
+.util-table td {
+  vertical-align: middle;
+  border-top: 1px solid var(--edge);
+}
+.util-table button {
+  min-height: 30px;
+  padding: 2px 8px;
+}
+.util-table tr[data-kind='trouble'] td:nth-child(2) {
+  color: var(--coral);
+}
+.util-table tr:is([data-kind='person'], [data-kind='silent'], [data-kind='long']) td:nth-child(2) {
+  color: var(--gold);
+}
+.util-table tr[data-kind='ok'] td:nth-child(2) {
+  color: var(--jade);
+}
+.util-moments {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.util-moments li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 0;
+  border-top: 1px solid var(--edge);
+}
+.util-moments time {
+  color: var(--jade);
+}
+.util-moments span {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.util-moments button {
+  min-height: 30px;
+  padding: 2px 10px;
+}
+@media (pointer: coarse) {
+  .util-room :is(button, select, input[type='text']),
+  .util-crew label,
+  .util-sign,
+  .find-row {
+    min-height: 44px;
+  }
+  .util-room :is(select, input[type='text']) {
+    font-size: 16px;
+  }
+}
+
+/* A handover takes two of the inspector's three columns, which completes the grid. */
+.ah-inspector .ah-tools .ah-handover {
+  grid-column: span 2;
+}
+
+/* Desktop mode: the office, the hour and two counts. Moving the pointer brings a way out. */
+.desk-mode {
+  background: #0b1020;
+}
+.desk-mode #office > :is(header, footer, #transport),
+.desk-mode .util-signs {
+  visibility: hidden;
+}
+.desk-mode:not(.desk-awake) #room {
+  cursor: none !important;
+  outline: 0;
+}
+.desk-mode #office[data-screen] .util-note {
+  top: 24px;
+  bottom: auto;
+}
+.desk-plate {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 8px 14px;
+  color: var(--paper);
+  background: #15112ab8;
+  font-size: 15px;
+}
+.desk-plate time {
+  font: 40px/1.1 var(--display);
+  color: var(--gold);
+}
+.desk-plate button {
+  min-height: 32px;
+  padding: 2px 10px;
+  color: var(--ink);
+  background: var(--gold);
+}
+.desk-plate .desk-leave {
+  color: var(--cream);
+  background: var(--raised);
+}
+.desk-mode:not(.desk-awake) .desk-leave:not(:focus-visible) {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #office:not([data-still]) .desk-plate {
+    transition: translate 2s;
+  }
+}

@@ -1,0 +1,112 @@
+/* Air traffic control and the evidence factory, plus the briefing in Shift and quiet hours in Alerts. */
+.coordination { --stuck: #ff8f7c; --held: #ffc071; line-height: 1.5; font-size: 14px; overflow-wrap: anywhere; }
+:where(.coordination) :is(h3, h4, p, ul, ol, dl, dd, figure) { margin: 0; padding: 0; }
+.coordination h3 { margin: 22px 0 8px; font: 20px/1.2 var(--display); color: var(--gold); outline: 0; }
+.coordination h4 { margin: 0 0 4px; font: 700 13px/1.4 var(--mono); }
+.coordination :is(ul, ol) { list-style: none; }
+.coordination .fine { margin-top: 10px; max-width: 76ch; font-size: 12px; color: var(--muted); }
+.coordination .fine li { margin-top: 6px; }
+.coordination summary { cursor: pointer; }
+.coordination :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.coordination button { min-height: 36px; padding: 4px 10px; background: var(--raised); border: 1px solid var(--edge); text-align: left; }
+.coordination button:hover { background: var(--hover); }
+
+/* The scope sits in a console of dark metal. */
+.coordination .scope-frame { padding: 10px 10px 8px; background: #33414f; box-shadow: inset 0 0 0 2px #0c1a22, inset 0 4px #56697a; }
+.scope { width: 100%; height: auto; box-shadow: 0 0 0 4px #0c1a22; }
+.coordination .scope-note { margin-top: 10px; font-size: 12px; color: #d6e6e4; }
+
+/* Flight strips: buff card in a coloured holder, most urgent bay first. */
+.strips { display: grid; gap: 6px; }
+.strip { color: #3a2740; background: var(--paper); border-left: 14px solid var(--holder); box-shadow: 0 3px #c9a97a; }
+[data-level=high] { --holder: #a83246; }
+[data-level=medium] { --holder: #b8742a; }
+[data-level=low] { --holder: #3b6d8c; }
+.strip summary { display: grid; grid-template-columns: minmax(150px, 26%) minmax(0, 1fr) auto; gap: 2px 14px; align-items: baseline; padding: 9px 12px; list-style: none; }
+.strip summary::-webkit-details-marker, .case summary::-webkit-details-marker { display: none; }
+.strip summary b { font: 20px/1.1 var(--display); color: var(--holder); }
+.strip summary time { font-size: 12px; color: #6b5160; white-space: nowrap; }
+.strip summary:hover { background: #fff1cf; }
+.strip details[open] summary { border-bottom: 1px dashed #c9a97a; }
+.strip details > :not(summary) { margin: 8px 12px; }
+.trail li { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 10px; padding: 2px 0; font-size: 13px; }
+.trail time { color: #6b5160; }
+.crew-links { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.strip, .case) button { min-height: 32px; color: #1b4f63; background: #fff6dc; border-color: #b99868; }
+:is(.strip, .case) button:hover { color: #201c37; background: #ffe0a6; }
+:is(.strip, .case) button:disabled { opacity: 1; color: #6b5160; background: none; border-color: transparent; }
+:is(.strip, .case) :focus-visible { outline-color: #201c37; }
+
+.coordination table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.coordination th { padding: 4px 10px 4px 0; font-size: 12px; font-weight: 400; color: var(--muted); text-align: right; }
+.coordination td { padding: 5px 10px 5px 0; text-align: right; border-top: 1px solid #3b335c; }
+.coordination :is(th, td):first-child, .holding :is(th, td):nth-child(2) { text-align: left; }
+/* Fixed columns: `overflow-wrap: anywhere` would let automatic ones shrink to single letters. */
+.holding { table-layout: fixed; }
+.coordination .holding td { vertical-align: middle; }
+.holding th { overflow-wrap: normal; }
+.holding th:first-child { width: 34%; }
+.holding th:nth-child(n + 3) { width: 17%; }
+.holding button { max-width: 100%; }
+
+/* Manila folders. The stamp and the spend can be read without opening one. */
+.case-tools { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 14px; }
+.case-tools label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.case-tools select { max-width: 240px; padding: 4px 8px; background: var(--raised); border: 1px solid var(--edge); }
+.case-tools input { width: 18px; height: 18px; accent-color: #65c5b0; }
+.coordination .cases { display: grid; gap: 22px; margin: 26px 0 14px; }
+.case { position: relative; color: #3a2740; background: #ecca8c; box-shadow: 0 0 0 2px #201c37, inset 0 3px #ffe6b3, 0 5px 0 2px #a9824c; }
+.case::before { content: ''; position: absolute; left: 12px; top: -12px; width: 116px; height: 12px; background: #ecca8c; box-shadow: 0 -2px #201c37, -2px 0 #201c37, 2px 0 #201c37, inset 0 3px #ffe6b3; }
+.case summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 12px 14px; list-style: none; }
+.case summary:hover { background: #f7dba5; }
+.case summary strong { font: 20px/1.2 var(--display); color: inherit; }
+.case summary time { font-size: 12px; color: #5f4636; }
+.case-goal { grid-column: 1; font-size: 13px; }
+.case-stamp { grid-area: 1 / 2; justify-self: end; padding: 4px 8px 2px; border: 2px solid; font: 20px/1 var(--display); transform: rotate(-1.5deg); color: #5f4636; }
+[data-evidence=passed] .case-stamp { color: #1a5c4b; }
+[data-evidence=stale] .case-stamp { color: #7d4500; }
+[data-evidence=failed] .case-stamp { color: #97243a; }
+.case-gaps { grid-area: 2 / 2; justify-self: end; font-size: 12px; font-weight: 700; }
+.case-spend { grid-area: 3 / 2; justify-self: end; font-size: 12px; }
+.case-body { display: grid; gap: 14px; margin: 0 10px 10px; padding: 14px; background: #fff6dc; box-shadow: 0 0 0 1px #c9a97a; font-size: 13px; }
+.case-body ul li { padding: 2px 0 2px 16px; text-indent: -16px; }
+.case-body ul li::before { content: '· '; display: inline-block; width: 16px; text-indent: 0; }
+.case-body ul li > * { display: inline-flex; margin-right: 10px; text-indent: 0; }
+.case-body ol { max-height: 320px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #a9824c transparent; }
+.case-body ol li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 10px; padding: 3px 0; border-top: 1px dashed #dcc392; }
+.case-body :is(ol time, th, dt) { color: #6b5160; }
+.case-body td { border-color: #dcc392; }
+.case-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; }
+.case-facts dt { font-size: 12px; }
+.case-facts dd { font-weight: 700; }
+
+/* The first lines of a shift report. */
+.briefing { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+.logbook .briefing button { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 12px; width: 100%; padding: 8px 12px; justify-items: start; text-align: left; border-left: 6px solid var(--tag); }
+.logbook .briefing button:disabled { opacity: 1; }
+.briefing b { grid-row: 1 / 3; white-space: nowrap; align-self: center; font: 20px/1 var(--display); color: var(--tag); }
+.briefing span { color: var(--muted); font-size: 13px; }
+.briefing [data-kind=you] { --tag: var(--gold); }
+.briefing [data-kind=trouble], .briefing [data-kind=red] { --tag: var(--coral); }
+.briefing [data-kind=check] { --tag: var(--metal); }
+.briefing [data-kind=good] { --tag: var(--jade); }
+
+.quiet-hours { margin-left: 28px; }
+.quiet-hours span { min-width: 48px; }
+.quiet-hours input[type=time] { width: auto; height: auto; min-height: 36px; padding: 4px 8px; color: inherit; background: var(--raised); border: 1px solid var(--edge); font: inherit; }
+
+@media (max-width: 620px) {
+  .strip summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .strip summary span { grid-area: 2 / 1 / 3 / 3; }
+  .case summary { grid-template-columns: minmax(0, 1fr); }
+  .case summary > * { grid-area: auto !important; justify-self: start; }
+  .case-body ol li, .trail li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .holding :is(th, td) { padding-right: 6px; font-size: 13px; }
+  .holding th { font-size: 11px; }
+  .holding th:first-child { width: 36%; }
+  .holding th:nth-child(n + 3) { width: 19%; }
+  .holding button { padding-inline: 6px; }
+}
+@media (pointer: coarse) {
+  .coordination button, .case-tools label, .quiet-hours input[type=time] { min-height: 44px; }
+}

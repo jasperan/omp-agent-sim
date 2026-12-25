@@ -1,0 +1,124 @@
+.library-tools,
+.library-actions,
+.library-actions span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+.library-tools > label:not(.library-field) {
+  padding-bottom: 7px;
+}
+.library-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.library-tools .library-field:has(input) {
+  flex: 1 1 240px;
+}
+.library-field :is(input, textarea) {
+  width: 100%;
+}
+.library-field textarea {
+  resize: vertical;
+}
+.library-form {
+  display: grid;
+  gap: 12px;
+  max-width: 78ch;
+  padding: 12px 0;
+}
+.library-form > button {
+  justify-self: start;
+}
+.library-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.library-proof label {
+  display: block;
+  padding: 4px 0;
+}
+.library-status {
+  min-height: 1.5em;
+  margin: 8px 0;
+  color: var(--muted);
+}
+.library-status[data-failed],
+.library-warning {
+  color: var(--coral);
+}
+.library-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+.library-card {
+  padding: 10px 14px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+}
+.library-card[data-status='stale'] strong {
+  text-decoration: line-through;
+}
+.library-card > * + * {
+  margin-top: 6px;
+}
+.library summary {
+  cursor: pointer;
+}
+.library-card summary small {
+  display: block;
+}
+.library-body,
+.library-preview:not(:empty),
+.library-run:not(:empty) {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+}
+.library-run:not(:empty) {
+  padding: 10px 14px;
+}
+.library-card h4,
+.library-run h4 {
+  margin: 8px 0 0;
+}
+.library-text {
+  white-space: pre-wrap;
+}
+.library-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.library-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.library-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.library-steps li {
+  padding: 4px 10px;
+  background: var(--raised);
+  border-left: 3px solid var(--gold);
+}
+.library-lines {
+  padding: 10px 14px;
+  background: var(--well);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.library-setup {
+  overflow-x: auto;
+  margin: 8px 0;
+  padding: 10px 14px;
+  background: var(--well);
+  font: 13px/1.7 var(--mono);
+}

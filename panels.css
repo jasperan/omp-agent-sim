@@ -9,6 +9,7 @@
 .logbook,
 .controls,
 .ah-tower,
+.ah-wing,
 .ah-triage,
 .sb-book,
 .ah-inspector {
@@ -26,7 +27,7 @@
   margin: 4px;
   box-shadow: 0 0 0 4px var(--ink), inset 0 6px #ffc27266;
 }
-:is(.logbook, .controls, .ah-tower, .ah-triage, .scrapbook)::backdrop {
+:is(.logbook, .controls, .ah-tower, .ah-wing, .ah-triage, .scrapbook)::backdrop {
   background: #0b1020b8;
 }
 @media (max-width: 720px) {

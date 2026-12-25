@@ -108,6 +108,7 @@ export default function vectorAgent(pi) {
       entry.callId = callId;
       if (outcome.artifact_ref) {
         entry.originalChars = outcome.stats.chars_in;
+        entry.originalTokens = outcome.in_tokens;
         entry.savedTokens = outcome.in_tokens - outcome.out_tokens;
       }
     }

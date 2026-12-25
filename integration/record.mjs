@@ -9,7 +9,18 @@ import assert from 'node:assert/strict';
 import { openOffice, pause } from './browser.mjs';
 
 const click = id => `document.getElementById('${id}').click()`;
+const press = selector => `document.querySelector('${selector}').click()`;
 const film = { width: 1280, height: 720, fps: 20 };
+const evening = 'at=60&light=dusk&weather=clear&season=autumn';
+const still = room => ({ width: 1280, height: 960, query: `${evening}&room=${room}`, wait: 2.5 });
+// The bridge is only drawn, so it is pressed where it hangs in the 640 by 360 picture.
+const bridge = `(() => {
+  const c = document.querySelector('.tower-canvas'), r = c.getBoundingClientRect();
+  c.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width * 584 / 640, clientY: r.top + r.height * 223 / 360 }));
+})()`;
+// Over the bridge and into each room in turn: four seconds inside, one on the way.
+const tour = ['tower', 'workshop', 'library', 'laboratory', 'academy', 'museum', 'arcade', 'treasury', 'utilities']
+  .flatMap((room, i) => [[4 + i * 5, press(`dialog.ah-tower button[data-room="${room}"]`)], [8 + i * 5, press('.wing-back')]]);
 const oracle = { scale: 2, clip: { x: 540, y: 90, width: 640, height: 360 } };
 const takes = {
   'office.mp4': { ...film, query: 'at=40&light=night&weather=clear&season=winter', seconds: 26 },
@@ -17,12 +28,26 @@ const takes = {
   'shift.mp4': { ...film, query: 'at=0&light=dusk&weather=clear&season=autumn', seconds: 64, speed: 2.5 },
   'board.mp4': { ...film, query: 'at=20&light=dusk&weather=clear&season=autumn', run: click('board'), seconds: 12 },
   'oracle.mp4': { ...film, ...oracle, query: 'at=0&scene=server&light=night&weather=clear&season=winter', seconds: 14 },
+  'building.mp4': { ...film, query: evening, run: click('building'), acts: [[1.5, bridge], ...tour], seconds: 50 },
+  'arcade.mp4': { ...film, query: `${evening}&room=arcade`, wait: 2.5, seconds: 15,
+    acts: [[0, `document.querySelector('.machine-screen').scrollIntoView({ block: 'center' })`], [1, press('[data-action="play"]')],
+      // The lesson has stopped at its first note, long enough to read it.
+      [10, press('[data-action="play"]')]] },
   'after-hours.gif': { width: 1036, height: 583, fps: 10, query: 'at=44&light=dusk&weather=clear&season=autumn', seconds: 8 },
   'evening.png': { width: 1280, height: 720, query: 'at=52&light=night&weather=clear&season=winter' },
   'rooftop.png': { width: 1440, height: 900, query: 'at=20&light=dusk&weather=clear&season=autumn' },
   'board.png': { width: 1280, height: 720, query: 'at=20&light=dusk&weather=clear&season=autumn', run: click('board') },
   'team.png': { width: 1706, height: 960, query: 'at=60&light=dusk&weather=clear&season=autumn', run: click('team') },
   'oracle.png': { width: 1280, height: 720, ...oracle, query: 'at=0&scene=server&light=night&weather=clear&season=winter', wait: 3.8 },
+  'tower.png': still('tower'),
+  'workshop.png': still('workshop'),
+  'library.png': still('library'),
+  'laboratory.png': still('laboratory'),
+  'academy.png': still('academy'),
+  'museum.png': still('museum'),
+  'arcade.png': still('arcade'),
+  'treasury.png': still('treasury'),
+  'utilities.png': still('utilities'),
 };
 const wanted = process.argv.slice(2);
 for (const name of wanted) assert.ok(takes[name], `Unknown recording ${name}. Choose from ${Object.keys(takes).join(', ')}`);
@@ -59,17 +84,27 @@ function clapper() {
 }
 
 mkdirSync('media', { recursive: true });
-const office = await openOffice({ limit: 30 * 60_000 });
+const office = await openOffice({ limit: 30 * 60_000, settings: { AFTER_HOURS_VAULT: '0' } });
 try {
   await office.call('Page.addScriptToEvaluateOnNewDocument', { source: `(${clapper})()` });
   await office.call('Emulation.setTimezoneOverride', { timezoneId: 'UTC' });
-  for (const [name, { width, height, fps = 20, seconds = 0, speed = 1, scale = 1, clip, query, run, keys, wait = run || keys ? 1.5 : 0.5 }] of Object.entries(takes)) {
+  for (const [name, { width, height, fps = 20, seconds = 0, speed = 1, scale = 1, clip, query, run, keys, acts = [], wait = run || keys ? 1.5 : 0.5 }] of Object.entries(takes)) {
     if (wanted.length && !wanted.includes(name)) continue;
     await office.size(width, height, scale);
     await office.visit(query);
     for (let n = 0; n < 100 && !(await office.evaluate(`!!window.step && document.readyState === 'complete' && !document.getElementById('startup')`)); n++) await pause(50);
     await office.evaluate('document.fonts.ready.then(() => {})');
-    const step = 1000 / fps, advance = () => office.evaluate(`step(${step})`);
+    const step = 1000 / fps;
+    // The page's clock stands still while a room is being fetched.
+    const advance = async () => {
+      await office.evaluate(`step(${step})`);
+      for (let n = 0; ; n++) {
+        const state = await office.evaluate(`document.querySelector('.wing')?.dataset.state`);
+        assert.ok(state !== 'failed' && n < 200, `${name}: the room did not open`);
+        if (state !== 'loading') break;
+        await pause(50);
+      }
+    };
     if (run) await office.evaluate(run);
     if (keys) await office.press(...keys);
     // Let the camera and any panel arrive before the first frame.
@@ -85,6 +120,7 @@ try {
       { stdio: ['pipe', 'inherit', 'inherit'] });
       const done = once(encode, 'exit');
       for (let i = 0; i < seconds * fps; i++) {
+        for (const [at, act] of acts) if (Math.round(at * fps) === i) await office.evaluate(act);
         for (let n = 0, whole = Math.floor((i + 1) * speed) - Math.floor(i * speed); n < whole; n++) await advance();
         if (!encode.stdin.write(await shoot('jpeg'))) await once(encode.stdin, 'drain');
       }
@@ -92,6 +128,7 @@ try {
       assert.equal((await done)[0], 0, `${name}: ffmpeg failed`);
     }
     assert.deepEqual(office.errors, []);
+    if (/\broom=/.test(query)) assert.ok(await office.evaluate(`document.querySelector('.wing')?.dataset.state === 'ready'`), `${name}: the room is missing`);
     console.log(name);
   }
 } finally {

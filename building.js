@@ -10,6 +10,9 @@ import { palette } from './infrastructure.js';
 import { openWork, results, rests } from './work-log.js';
 import { isRead } from './server-room.js';
 import { lighting } from './atmosphere.js';
+import { drawBridge, drawWing } from './wing-art.js';
+import { wingInfo, wings } from './wing-rooms.js';
+import { draw as icon } from './icons.js';
 
 const { ink, paper, oak, honey, mint } = palette;
 const { round, min, max } = Math;
@@ -17,6 +20,7 @@ const clamp = (v, a, b) => max(a, min(b, v));
 const ease = (k) => k * k * (3 - 2 * k);
 const glowing = 60_000; // A floor stays lit this long after its last recorded result.
 const zoom = 460, shut = 300, tick = 90, part = 380; // Milliseconds of an elevator ride.
+const stroll = 620; // Milliseconds to cross the bridge
 
 function make(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -75,12 +79,14 @@ function elevatorDoors(g, closed, dial) {
   disc(g, 320, 42, 4, 3, paper);
 }
 
-export function createBuilding({ showStudio, select, clouds }) {
+// `openWing` lets a visitor into a room of the east wing, and `watch` tells what is up there:
+// { alerts, warned, held, notes }, where a room's note is { text, mark }.
+export function createBuilding({ showStudio, select, clouds, openWing, watch }) {
   const tower = createTower();
   let view = { workers: [], actors: [], memory: {}, now: Date.now() },
     actors = new Map(), scene = 0, updatedAt = 0;
   let place = 'tower', ride = null, hover = null, pointer = null, hits = [];
-  let raf = 0, sized = 0, ratio = 1;
+  let raf = 0, sized = 0, ratio = 1, toured;
   tower.update(view);
 
   const stage = document.createElement('canvas');
@@ -179,9 +185,16 @@ export function createBuilding({ showStudio, select, clouds }) {
   const under = (p) => p && hits.findLast((h) => p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h);
   function paintPlace(id) {
     const labels = [], p = view.still ? 0 : scene, still = !!view.still;
-    if (id === 'tower') {
+    if (id === 'wing') {
+      const looks = new Map([...actors].map(([id, a]) => [id, a.outfit ?? a.look])), { held, notes, ...state } = watch(), crew = working();
+      hits = drawWing(g, { p, hover, labels, notes, light: view.light ?? lighting(), now: view.now,
+        state: { ...state, active: crew.length, crew: crew.map((w) => ({ id: w.id, look: looks.get(w.id), held: held.has(w.id) })) } });
+    } else if (id === 'tower') {
       hits = drawTower(g, tower, { p, scene, hover, labels, lit, sceneFor, actor: (id) => actors.get(id),
         light: view.light ?? lighting(), now: view.now });
+      const { x, y, w, h } = drawBridge(g, 529, 111, hover === 'bridge');
+      labels.push({ text: 'To the east wing', x: x + w / 2, y: y + 30.5, size: 6.2, color: '#ffedc4' });
+      hits.push({ x, y, w, h, place: 'wing' });
     } else {
       const here = tower.on(id, scene), moving = here.find((q) => q.phase !== 'at');
       const doors = !moving ? 0 : moving.phase === 'in' ? clamp(3 - moving.k * 6, 0, 1) : clamp(moving.k * 6 - 4.6, 0, 1);
@@ -244,6 +257,7 @@ export function createBuilding({ showStudio, select, clouds }) {
       out.drawImage(stage, 0, 0, sized, canvas.height);
       return receipts(lettering(out, labels, scale, px), scale, px);
     }
+    if (ride.stroll) return cross(at);
     const age = at - ride.start, { closeAt, rideFor } = ride, arrive = closeAt + shut + rideFor;
     if (age >= closeAt + shut && !ride.changed) {
       ride.changed = true;
@@ -267,6 +281,28 @@ export function createBuilding({ showStudio, select, clouds }) {
     const cx = 320 + (x + w / 2 - 320) * k, cy = 180 + (y + h / 2 - 180) * k;
     out.drawImage(stage, clamp(cx - sw / 2, 0, width - sw), clamp(cy - sh / 2, 0, height - sh), sw, sh, 0, 0, sized, canvas.height);
   }
+  // Over the bridge the two houses pass by side by side. Going into a room, the view closes in on it.
+  function cross(at) {
+    const k = clamp((at - ride.start) / ride.stroll, 0, 1), { to, rect } = ride;
+    if (k === 1) {
+      ride = null;
+      if (rect) return visit(to);
+      place = to;
+      refresh();
+      return draw();
+    }
+    const move = ease(k);
+    paintPlace(place);
+    if (rect) {
+      const w = width + (rect.w - width) * move, h = (w * height) / width;
+      const x = clamp(320 + (rect.x + rect.w / 2 - 320) * move - w / 2, 0, width - w), y = clamp(180 + (rect.y + rect.h / 2 - 180) * move - h / 2, 0, height - h);
+      return out.drawImage(stage, x, y, w, h, 0, 0, sized, canvas.height);
+    }
+    const side = to === 'wing' ? 1 : -1, far = round(sized * move);
+    out.drawImage(stage, -side * far, 0, sized, canvas.height);
+    paintPlace(to);
+    out.drawImage(stage, side * (sized - far), 0, sized, canvas.height);
+  }
   // Rides run at the display's own rate; everything else waits for the office.
   function animate() {
     raf = 0;
@@ -276,7 +312,21 @@ export function createBuilding({ showStudio, select, clouds }) {
   const wake = () => (raf ||= requestAnimationFrame(animate));
 
   // ——— Getting around ———
-  const dial = (id) => (id === 'tower' ? 0 : tower.floor(id).level / floors[0].level);
+  const dial = (id) => (tower.floor(id)?.level ?? 0) / floors[0].level;
+  const nameOf = (id) => (id === 'tower' ? 'The whole building' : id === 'wing' ? 'The east wing' : tower.floor(id).name);
+  function visit(id) {
+    dialog.close();
+    openWing(id);
+  }
+  // Rooms of the east wing open on a page of their own.
+  function call(id) {
+    if (ride) return;
+    const rect = place === 'wing' && !view.still && hits.find((hit) => hit.wing === id);
+    if (!rect) return visit(id);
+    ride = { to: id, start: performance.now(), stroll: zoom, rect };
+    hover = null;
+    wake();
+  }
   function enter() {
     dialog.close();
     showStudio();
@@ -285,13 +335,19 @@ export function createBuilding({ showStudio, select, clouds }) {
     if (ride && !ride.changed && ride.to === id) return;
     if (!ride && id === place) return;
     const f = tower.floor(id);
-    status.textContent = id === 'tower' ? 'The whole building' : `Going to ${f.name}`;
+    status.textContent = f ? `Going to ${f.name}` : nameOf(id);
     if (view.still) {
       if (id === 'studio') return enter();
       place = id;
       ride = null;
       refresh();
       return draw();
+    }
+    if (id === 'wing' || place === 'wing') {
+      ride = { to: id, start: performance.now(), stroll };
+      hover = null;
+      refresh();
+      return wake();
     }
     const from = place, levels = Math.abs((f?.level ?? 0) - (tower.floor(from)?.level ?? 0));
     const rect = from === 'tower' && id !== 'tower' ? hits.find((hit) => hit.floor === id) : undefined;
@@ -302,6 +358,7 @@ export function createBuilding({ showStudio, select, clouds }) {
   }
   function reveal(id) {
     hover = id;
+    if (place === 'wing') refresh();
     draw();
   }
   function pick(id) {
@@ -310,7 +367,7 @@ export function createBuilding({ showStudio, select, clouds }) {
   }
 
   // ——— The elevator panel and the notes beside the view ———
-  const written = new Map(), plates = new Map();
+  const written = new Map(), plates = new Map(), keys = new Map();
   // Rebuilds a part only when its content changes, and keeps the keyboard's place in it.
   function fill(node, signature, build) {
     if (written.get(node) === signature) return;
@@ -343,13 +400,24 @@ export function createBuilding({ showStudio, select, clouds }) {
     node.onpointerleave = node.onblur = () => hover === id && !ride && reveal(null);
     plates.set(id, node);
     return node;
-  }));
+  }), make('h3', { textContent: 'East wing' }), make('div', { className: 'wing-keys' }, ...wings.map(({ id, name, hint }) => {
+    const art = make('canvas', {}), node = button([art, make('span', { textContent: name })], `wing-${id}`, () => call(id));
+    icon(art, id);
+    art.setAttribute('aria-hidden', 'true');
+    node.dataset.room = id;
+    node.title = hint;
+    node.onpointerenter = node.onfocus = () => place === 'wing' && !ride && reveal(id);
+    node.onpointerleave = node.onblur = () => hover === id && !ride && reveal(null);
+    keys.set(id, node);
+    return node;
+  })));
   function refresh() {
     const goal = ride ? ride.to : place, f = tower.floor(place);
     const mode = view.replay ? 'Replay' : view.demo ? 'Demo' : view.online ? 'Live' : 'Last seen';
     if (source.textContent !== mode) source.textContent = mode;
     source.dataset.mode = mode.toLowerCase();
     back.hidden = goal === 'tower';
+    title.textContent = goal === 'wing' ? 'East wing' : 'Building';
 
     const rows = floors.map((floor) => ({ floor, text: state(floor), lit: lit(floor) }));
     for (const { floor, text, lit } of rows) {
@@ -360,6 +428,29 @@ export function createBuilding({ showStudio, select, clouds }) {
       else node.removeAttribute('aria-current');
     }
 
+    const { notes: flags } = watch();
+    for (const { id, name, hint } of wings) {
+      const node = keys.get(id), note = flags[id];
+      if (node.title === (note?.text ?? hint)) continue;
+      node.title = note?.text ?? hint;
+      if (note) node.dataset.note = note.mark;
+      else delete node.dataset.note;
+      node.setAttribute('aria-label', note ? `${name}, ${note.text}` : name);
+    }
+    if (place !== toured) {
+      toured = place;
+      // On a phone the keys are far down the panel.
+      if (place === 'wing') panel.scrollTop = panel.scrollHeight;
+    }
+    if (place === 'wing') {
+      canvas.setAttribute('aria-label', 'Cutaway of the east wing, nine rooms on three floors.');
+      for (const key of ['running', 'here', 'record']) fill(parts[key], '', () => []);
+      const room = wingInfo.get(hover);
+      return fill(parts.intro, `wing|${room?.id}`, () => [
+        make('h3', { textContent: room?.name ?? 'The east wing' }),
+        make('p', { textContent: room?.about ?? 'Nine rooms that work with the records of the office. Choose one to go in.' }),
+      ]);
+    }
     if (!f) {
       const active = working().length, bright = rows.filter((r) => r.lit).length;
       const text = !connected() ? 'No live feed. Everyone is shown where they were last seen: off shift.'
@@ -417,19 +508,20 @@ export function createBuilding({ showStudio, select, clouds }) {
     // A finger has no hover.
     pointer = e.pointerType === 'touch' ? null : locate(e);
     if (ride) return;
-    const hit = under(locate(e)), next = hit?.floor ?? null;
+    const hit = under(locate(e)), next = hit?.floor ?? hit?.wing ?? (hit?.place ? 'bridge' : null);
     canvas.style.cursor = hit ? 'pointer' : 'default';
-    canvas.title = hit?.back ? 'Back to the whole building' : hit?.floor && !hit.worker ? tower.floor(hit.floor)?.name ?? '' : '';
+    canvas.title = hit?.back ? 'Back to the whole building' : !hit || hit.worker ? '' : hit.wing ? wingInfo.get(hit.wing).name : nameOf(hit.floor ?? hit.place);
     const key = `${next}|${hit?.worker}`;
     if (key === touched) return;
     touched = key;
-    hover = next;
-    draw();
+    reveal(next);
   });
   canvas.addEventListener('click', (e) => {
     if (ride) return;
     const hit = under(locate(e));
-    if (hit?.floor) go(hit.floor);
+    if (hit?.wing) call(hit.wing);
+    else if (hit?.place) go(hit.place);
+    else if (hit?.floor) go(hit.floor);
     else if (hit?.back) go('tower');
     else if (hit?.worker) pick(hit.worker);
   });
@@ -464,6 +556,8 @@ export function createBuilding({ showStudio, select, clouds }) {
     raf = 0;
     ride = hover = pointer = null;
     place = 'tower';
+    // Back from a room, whoever opened the building may have lost their place on the page.
+    if (document.activeElement === document.body) document.getElementById('building').focus({ preventScroll: true });
   });
   new ResizeObserver(() => !ride && draw()).observe(canvas);
 
@@ -471,10 +565,10 @@ export function createBuilding({ showStudio, select, clouds }) {
     get isOpen() {
       return dialog.open;
     },
-    // `floor` can name a special floor, such as 'ci', to open on.
+    // `floor` can name a special floor, such as 'ci', or the east wing to open on.
     open(floor) {
       if (dialog.open) return floor && go(floor);
-      place = roomInfo.has(floor) ? floor : 'tower';
+      place = roomInfo.has(floor) || floor === 'wing' ? floor : 'tower';
       tower.settle();
       refresh();
       dialog.showModal();

@@ -26,6 +26,9 @@ export function identity(root, file) {
   };
 }
 
+// The ID of the main session at the root of a session's team.
+const treeOf = (root, file) => idFor(join(root, ...relative(root, file).split(sep).slice(0, 2)).replace(/(?:\.jsonl)?$/, '.jsonl'));
+
 // OMP names a project's folder after its path, so the same project gets the
 // same name whichever runtime works in it.
 export function projectOf(cwd) {
@@ -83,7 +86,8 @@ export function readHead(file, visit) {
 
 // Replaces the names of awaited agents with worker IDs. A name counts only
 // within its own team, so an agent who isn't in the office is left out.
-export function attachWaits(workers) {
+// `note` is told of each worker, whom it waits for and by which name.
+export function attachWaits(workers, note) {
   if (!workers.some((worker) => worker.waits)) {
     for (const worker of workers) delete worker.aliases;
     return;
@@ -102,9 +106,14 @@ export function attachWaits(workers) {
     delete worker.aliases;
   });
   workers.forEach((worker, i) => {
-    const ids = new Set(worker.waits?.map((name) => roster.get(`${homes[i]}/${name}`)));
+    const ids = new Set();
+    for (const name of worker.waits ?? []) {
+      const id = roster.get(`${homes[i]}/${name}`);
+      if (!id || id === worker.id) continue;
+      ids.add(id);
+      note?.(worker, id, name);
+    }
     delete worker.waits;
-    for (const id of [undefined, null, worker.id]) ids.delete(id);
     if (ids.size) worker.waitingFor = [...ids];
   });
 }
@@ -121,10 +130,14 @@ class TaskStats {
   shortened = 0;
   originals = new Map();
   receipts = new Map();
+  constructor(ledger) {
+    this.ledger = ledger;
+  }
 
-  original(id, chars, tokens) {
+  // `tokens` were saved, of `whole` where the plugin recorded that.
+  original(id, chars, tokens, whole) {
     if (!id || !Number.isSafeInteger(chars) || chars <= 0 || !Number.isSafeInteger(tokens) || tokens < 0) return;
-    this.originals.set(id, { chars, tokens });
+    this.originals.set(id, { chars, tokens, whole: Number.isSafeInteger(whole) && whole >= tokens ? whole : undefined });
     this.match(id);
   }
 
@@ -136,8 +149,10 @@ class TaskStats {
     if (original.chars <= receipt.chars) return;
     this.charsSaved += original.chars - receipt.chars;
     if (original.tokens > 0) this.shortened++;
-    if (receipt.rate) this.avoided += receipt.rate * original.tokens;
+    const avoided = receipt.rate * original.tokens;
+    if (receipt.rate) this.avoided += avoided;
     else this.unpriced++;
+    if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, avoided });
   }
 
   message({ role, usage, content, toolCallId }) {
@@ -152,19 +167,19 @@ class TaskStats {
       return;
     }
     if (role !== 'toolResult') return;
-    let chars = 0, artifact = false;
+    let chars = 0, artifact;
     const count = text => {
       if (typeof text !== 'string') return;
       // Match Python len(), not the number of UTF-16 code units.
       chars += text.length;
       for (const _ of text.matchAll(/[\u{10000}-\u{10ffff}]/gu)) chars--;
-      if (text.includes('\nFull output: local://')) artifact = true;
+      if (text.includes('\nFull output: local://')) artifact = text;
     };
     if (Array.isArray(content)) for (const part of content) count(typeof part === 'string' ? part : part?.text);
     else count(content);
     this.chars += chars;
     if (artifact && toolCallId) {
-      this.receipts.set(toolCallId, { chars, rate: this.rate });
+      this.receipts.set(toolCallId, { chars, rate: this.rate, event: this.ledger?.receipt(toolCallId, artifact) });
       this.match(toolCallId);
     }
   }
@@ -200,10 +215,13 @@ class Session {
   linked = false;
   shortened = 0; // Results found to be shortened by lines that are news.
   leftAt = 0; // When an open main session closed its link.
-  constructor(file, { who, translator }) {
+  // `tree` is the ID of the main session it belongs to.
+  constructor(file, { who, translator }, journal, tree) {
     this.file = file;
     this.who = who;
     this.translator = translator;
+    this.journal = journal;
+    this.tree = tree;
     this.signals = new Signals(!who.parent);
   }
 
@@ -220,6 +238,7 @@ class Session {
         if (!bytes.subarray(0, this.mark.length).equals(this.mark)) bytes = undefined;
       }
       const added = bytes ? this.advance(bytes, from, this.mark.length, 0) : this.open(fd, size, since);
+      this.ledger?.flush();
       this.ino = ino;
       this.size = size;
       this.mtimeMs = mtimeMs;
@@ -232,12 +251,24 @@ class Session {
     const results = [];
     const take = (record) => {
       if (record?.type === 'session') this.header(record);
+      this.signals.push(record);
+      this.marks.push(record);
+      const action = this.actions.push(record);
+      let at, event;
+      if (action) {
+        at = Date.parse(record.timestamp);
+        event = this.signals.events.findLast(e => e.at === at && e.tool && e.outcome !== 'start' && e.outcome !== 'input');
+        // Keep durationMs for matching logged start/result pairs. Batches can
+        // share a timestamp even though each tool reports a different wall time.
+        if (event && action.elapsedMs !== undefined && action.elapsedMs !== event.durationMs) event.elapsedMs = action.elapsedMs;
+      }
+      if (record) this.ledger?.push(record, action);
       const before = this.task?.shortened;
       if (record?.type === 'message' && record.message) this.task?.message(record.message);
       if (record?.type === 'custom' && record.customType === 'after-hours:vector-reduction' &&
           this.sessionId && record.data?.session === this.sessionId) {
-        const { reduction: value, saved, callId, originalChars, savedTokens } = record.data;
-        if (originalChars) this.task?.original(callId, originalChars, savedTokens);
+        const { reduction: value, saved, callId, originalChars, savedTokens, originalTokens } = record.data;
+        if (originalChars) this.task?.original(callId, originalChars, savedTokens, originalTokens);
         if (!Number.isFinite(value) || value <= 0 || value > 100) this.vector = undefined;
         else {
           // The plugin logs the unrounded ratio: 100 * saved / original tool tokens.
@@ -248,16 +279,7 @@ class Session {
         }
       }
       if (this.task?.shortened > before && Date.parse(record.timestamp) > since) this.shortened++;
-      this.signals.push(record);
-      this.marks.push(record);
-      const action = this.actions.push(record);
-      if (!action) return;
-      const at = Date.parse(record.timestamp);
-      const event = this.signals.events.findLast(e => e.at === at && e.tool && e.outcome !== 'start' && e.outcome !== 'input');
-      // Keep durationMs for matching logged start/result pairs. Batches can
-      // share a timestamp even though each tool reports a different wall time.
-      if (event && action.elapsedMs !== undefined && action.elapsedMs !== event.durationMs) event.elapsedMs = action.elapsedMs;
-      if (at > since) results.push({ ...record, action, event });
+      if (action && at > since) results.push({ ...record, action, event });
     };
     const end =
       skip +
@@ -282,6 +304,7 @@ class Session {
       this.scope?.ids.delete(this.who.id);
       this.marks = new Postmarks(this.who);
       this.actions = new Actions();
+      this.ledger = this.journal?.ledger(this.who, this.tree, this.signals, this.marks);
       this.translate = this.translator?.();
       // A translator states what the header holds by itself.
       if (from && !this.translate) this.assign(fd, size);
@@ -291,10 +314,11 @@ class Session {
   }
   header(record) {
     this.createdAt = Date.parse(record.timestamp);
+    this.ledger?.header(record.cwd, this.createdAt);
     this.sessionId = this.signals.session = record.id;
     this.vector = this.task = undefined;
     if (!this.scope) {
-      if (!this.translator) this.task = new TaskStats();
+      if (!this.translator) this.task = new TaskStats(this.ledger);
       return;
     }
     this.scope.ids.delete(this.who.id);
@@ -303,7 +327,7 @@ class Session {
     try {
       if (realpathSync(record.cwd) === this.scope.path) {
         this.scope.ids.add(this.who.id);
-        this.task = new TaskStats();
+        this.task = new TaskStats(this.ledger);
       }
     } catch { /* Missing or inaccessible working directories stay out of scope. */ }
   }
@@ -328,8 +352,9 @@ class Session {
 // `record.action` is what result-tokens.mjs knows of it, raw text included.
 // `sources` are the logs of other runtimes, as runtimeSources() returns them.
 // `tally` keeps what Oracle saved each day; `shortened` hears of every tool result that
-// Oracle Vector Agent made shorter, once it was delivered.
-export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope, savings, tally: daily, shortened } = {}) {
+// Oracle Vector Agent made shorter, once it was delivered. `journal` takes in everything
+// that is read, as createJournal() returns it.
+export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope, savings, tally: daily, shortened, journal } = {}) {
   const files = new Map(), // Path -> Session
     dirs = new Map(), // Path -> its listener
     pending = new Map(), // Path -> the source it belongs to
@@ -477,6 +502,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
                 vector.retryAt = undefined;
                 for (const [id, chars, tokens] of result.originals ?? [])
                   task?.original(id, chars, tokens);
+                session.ledger?.flush();
                 credit(session);
               } else vector.retryAt = Date.now() + 30_000;
             });
@@ -500,7 +526,15 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       workers.push({ id, name: 'OMP', project: 'OMP', parent: null, role: 'lead', state: 'quiet', at, events: [] });
     }
     attachPostmarks(workers);
-    attachWaits(workers);
+    if (journal) {
+      const sessions = new Map(Array.from(files.values(), (session) => [session.who.id, session]));
+      for (const { id, mail } of workers) if (mail) sessions.get(id).ledger.mail(mail, now);
+      attachWaits(workers, ({ id }, target, name) => {
+        const { ledger, signals } = sessions.get(id);
+        ledger.wait(target, signals.waitingSince.get(name));
+      });
+      for (const { ledger } of sessions.values()) ledger.flush();
+    } else attachWaits(workers);
     const json = JSON.stringify({ available: available || presence.size > 0, workers, totals });
     if (previous !== json) {
       previous = json;
@@ -518,11 +552,12 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
         const stale = Date.now() - stat.mtimeMs > expireAfter;
         const shown = !stale || ancestor || (source === sources[0] && links.size && open(identity(root, file)));
         // Work that ended while the office was closed still counts towards its day.
-        const missed = !shown && began === Infinity && source === sources[0] && daily?.missed(stat.mtimeMs);
+        const missed = !shown && began === Infinity &&
+          (journal?.missed(stat.mtimeMs) || (source === sources[0] && daily?.missed(stat.mtimeMs)));
         if (!shown && !missed) return;
         const opened = source.open(file);
         if (!opened) return; // The log doesn't say yet whose it is.
-        session = new Session(file, opened);
+        session = new Session(file, opened, journal, source === sources[0] ? treeOf(root, file) : opened.who.id);
         if (source === sources[0]) session.scope = scope;
         if (missed) {
           session.read();

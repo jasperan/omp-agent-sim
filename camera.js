@@ -30,7 +30,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 const swing = (p) => p * p * p * (p * (p * 6 - 15) + 10);
 const brake = (p) => 1 - (1 - p) ** 3;
 
-// `onTrack` hears whom the camera follows, or null once it stops. `onShot` hears each new
+// `onTrack` hears the ids the camera follows, or null once it stops. `onShot` hears each new
 // directed shot as { kind, type, title, text, ids }, or null for the plain wide view.
 export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, onShot }) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -66,7 +66,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     framing = null,
     shown = null,
     directedAt = 0;
-  // Someone the camera was asked to stay with, and the view to return to from the board.
+  // The ids of whoever the camera was asked to stay with, and the view to return to from the board.
   let tracked = null,
     trackedW = 0,
     desktop = null;
@@ -189,12 +189,14 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     }
     const { id, width = medium, gap = margin } = shown;
     const needed = Math.max(width, right - left + 2 * gap, (bottom - top + 2 * gap) * aspect);
-    // Whole pixels if that shows little more. A shot keeps its width while its people
-    // move about in it, instead of zooming with every step.
+    return { id, x: (left + right) / 2, y: (top + bottom) / 2, w: fitting(needed, framing?.id === id ? framing.w : 0) };
+  }
+  // Whole pixels if that shows little more. A shot keeps its `current` width while its people
+  // move about in it, instead of zooming with every step.
+  function fitting(needed, current) {
+    if (current >= needed && current <= needed * 1.35) return current;
     const even = preset(Math.floor(canvasWidth() / needed));
-    let w = even >= needed && even <= needed * 1.2 ? even : needed;
-    if (framing?.id === id && framing.w >= needed && framing.w <= needed * 1.35) w = framing.w;
-    return { id, x: (left + right) / 2, y: (top + bottom) / 2, w };
+    return even >= needed && even <= needed * 1.2 ? even : needed;
   }
   // Whoever moves the camera now, if anyone does. The aquarium outranks following, and
   // nobody pulls the camera away from the whiteboard.
@@ -215,10 +217,10 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     shown = shot;
     onShot?.(shot);
   }
-  function stay(id) {
-    if (id === tracked) return;
-    tracked = id;
-    onTrack?.(id);
+  function stay(ids) {
+    if (ids === tracked) return;
+    tracked = ids;
+    onTrack?.(ids);
   }
   const person = (id) => (id ? room?.actors.find((a) => a.id === id) : undefined);
   // A screensaver starts from the whole room. Leaving one returns there too,
@@ -280,12 +282,31 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     if (!framing) dolly = null;
     return false;
   }
-  // Follows the person the camera was asked to stay with.
+  // The picture around everyone followed who is in sight.
+  function gathered() {
+    let left = Infinity,
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity;
+    for (const a of room.actors) {
+      if (!tracked.includes(a.id)) continue;
+      const { x0, x1, y0, y1 } = body(a);
+      left = Math.min(left, x0);
+      right = Math.max(right, x1);
+      top = Math.min(top, y0);
+      bottom = Math.max(bottom, y1);
+    }
+    if (left === Infinity) return;
+    // One person is kept at a chosen distance, a group in full.
+    if (tracked.length > 1)
+      trackedW = Math.min(base, fitting(Math.max(medium, right - left + 2 * margin, (bottom - top + 2 * margin) * aspect), trackedW));
+    return within({ x: (left + right) / 2, y: (top + bottom) / 2, w: trackedW });
+  }
+  // Follows whoever the camera was asked to stay with.
   function keepUp(seconds) {
-    const a = person(tracked);
+    const to = gathered();
     // Someone inside the elevator is out of sight for a moment, not gone.
-    if (!a) return false;
-    const to = centred(a, trackedW);
+    if (!to) return false;
     flight = null;
     if (still) {
       view = goal = to;
@@ -469,7 +490,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     ctx.drawImage(stage, x, y, w, h);
     ctx.imageSmoothingEnabled = false;
     const px = W / cssW,
-      inspected = selected ?? tracked;
+      inspected = selected ?? (tracked?.length === 1 ? tracked[0] : undefined);
     if (fresh && !still) trails.note(room.actors, time);
     if (inspected) trails.draw(inspected, time, covered, block);
     options.overlay?.(ctx, room.actors, body, X, Y, px, time);
@@ -478,7 +499,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     const chosen = person(selected);
     if (chosen) brackets(chosen);
     const words = caption(now, px);
-    const focus = new Set(tracked ? [tracked] : shown?.ids);
+    const focus = new Set(tracked ?? shown?.ids);
     // Test against this frame, not the agent that was under the last mousemove.
     const hover = pointer && !drag && characterAt(pointer)?.id;
     const placed = signs.draw(room.actors, { W, H, s, px, X, Y, body, options, hover, focus, reserved: words?.box });
@@ -669,20 +690,35 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       clearTimeout(settling);
       show(id);
     },
-    // Stays with someone wherever they go, until any other camera control is used.
-    // Without an id it lets go of them. Tells whether anyone is being followed.
-    track(id) {
-      if (!person(id)) {
+    // Stays with someone wherever they go, or keeps several people in one picture, until
+    // any other camera control is used. Takes an id or a list of them; without anyone in
+    // the room it lets go. Tells whether anyone is being followed.
+    track(who) {
+      const ids = Array.isArray(who) ? [...new Set(who)] : [who];
+      if (!ids.some(person)) {
         if (tracked) letGo();
         return false;
       }
-      if (tracked === id) return true;
-      letGo();
-      clearTimeout(settling);
-      trackedW = goal.w > 520 ? clamp(crisp(420), closest, base) : goal.w;
-      stay(id);
+      if (tracked?.length === ids.length && ids.every((id) => tracked.includes(id))) return true;
+      // Someone joining or leaving a group does not restart the shot.
+      if (!(tracked?.length > 1 && ids.length > 1)) {
+        letGo();
+        clearTimeout(settling);
+        trackedW = ids.length > 1 ? 0 : goal.w > 520 ? clamp(crisp(420), closest, base) : goal.w;
+      }
+      stay(ids);
       request();
       return true;
+    },
+    // The view as numbers to return to, in room pixels. Nothing while it shows the whole room.
+    where() {
+      if (goal === rest || goal.w >= base) return;
+      return { x: Math.round(goal.x), y: Math.round(goal.y), w: Math.round(goal.w) };
+    },
+    look(v) {
+      letGo();
+      clearTimeout(settling);
+      glide(within(v), 0);
     },
     // Moves up to the whiteboard, or with `false` back to where the camera was before,
     // unless it has been moved since. Returns the milliseconds that takes.

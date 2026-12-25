@@ -1,0 +1,233 @@
+.eco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  line-height: 1.5;
+}
+.eco > * {
+  margin: 0;
+}
+.eco h3 {
+  margin: 0 0 8px;
+  font: 20px/1.2 var(--display);
+  color: var(--cream);
+}
+.eco p {
+  margin: 0;
+  max-width: 78ch;
+}
+.eco p + p,
+.eco .eco-scroll + p,
+.eco ul + p {
+  margin-top: 8px;
+}
+.eco .eco-basis {
+  color: var(--gold);
+}
+.eco small,
+.eco .eco-quiet {
+  color: var(--muted);
+}
+.eco canvas {
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.eco figure {
+  margin: 0;
+  background: var(--well);
+}
+.eco figcaption {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 4px 24px;
+  padding: 10px 14px 12px;
+}
+.eco figcaption p {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.eco figcaption span {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.eco figcaption i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.eco figcaption small {
+  flex: none;
+}
+.eco figcaption b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cream);
+  font-weight: 500;
+}
+.eco-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+.eco-figures dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.eco-figures dd {
+  margin: 0;
+  color: var(--cream);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.eco .eco-figures dd small {
+  display: block;
+  font-size: 13px;
+}
+.eco-figures p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.eco-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin-bottom: 10px;
+}
+.eco-bar h3 {
+  margin: 0;
+}
+.eco-choice {
+  display: flex;
+  background: var(--well);
+}
+.eco .eco-choice button {
+  padding: 4px 14px;
+}
+.eco .eco-choice button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--gold);
+}
+.eco-scroll {
+  overflow-x: auto;
+}
+.eco-scroll + .eco-scroll,
+.eco form + div {
+  margin-top: 16px;
+}
+.eco table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.eco caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.eco :is(th, td) {
+  padding: 7px 18px 7px 0;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  border-bottom: 1px solid var(--edge);
+}
+.eco thead th {
+  color: var(--muted);
+  font-size: 13px;
+  vertical-align: bottom;
+}
+.eco tbody th {
+  color: var(--cream);
+  min-width: 130px;
+}
+.eco :is(th, td).n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.eco :is(th, td) small {
+  display: block;
+}
+.eco [data-tone='good'] {
+  color: var(--mint);
+}
+.eco [data-tone='bad'] {
+  color: var(--coral);
+}
+.eco [data-tone='warn'] {
+  color: var(--gold);
+}
+.eco tbody th button {
+  min-height: 24px;
+  padding: 0;
+  text-align: left;
+  color: var(--cream);
+  background: none;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.eco form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+  margin-top: 12px;
+}
+.eco form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.eco form label > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.eco form :is(select, input:not([type='checkbox'])) {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 10px;
+  color: inherit;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  font: inherit;
+}
+.eco form input[type='number'] {
+  width: 130px;
+}
+.eco form .eco-check {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 10px;
+}
+.eco form .eco-check > span {
+  color: inherit;
+  font-size: inherit;
+}
+.eco form > p {
+  flex-basis: 100%;
+}
+.eco form button,
+.eco .eco-more {
+  padding: 4px 16px;
+  color: var(--ink);
+  background: var(--gold);
+}
+.eco form button:disabled {
+  color: var(--muted);
+  background: var(--raised);
+  cursor: default;
+}
+.eco meter {
+  width: 150px;
+  height: 12px;
+}

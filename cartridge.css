@@ -1,0 +1,293 @@
+/* Night Shift: an oak cabinet with a dark screen and a deck of real keys. The recording on
+   the screen has the color; the cabinet around it keeps to wood, ink and brass. */
+.machine {
+  position: relative;
+  color: #f8deb4;
+  background: var(--oak);
+  border: 4px solid var(--ink);
+  box-shadow: inset 4px 0 var(--oak-light), inset -4px 0 var(--oak-dark), inset 0 -4px var(--oak-dark);
+  padding: 0 16px 16px;
+  min-width: 0;
+}
+.machine-marquee {
+  position: relative;
+  margin: 0 -16px;
+  height: 72px;
+  overflow: hidden;
+  background: #1b2450;
+  border-bottom: 4px solid var(--ink);
+}
+.machine-marquee canvas {
+  position: absolute;
+  left: 50%;
+  width: 1280px;
+  max-width: none;
+  height: 72px;
+  transform: translateX(-50%);
+}
+.machine .machine-marquee h3 {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font: 40px/1 var(--display);
+  color: var(--cream);
+  text-shadow: 4px 4px var(--ink);
+}
+.machine .machine-label {
+  max-width: none;
+  margin: 12px 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #3a2740;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  overflow-wrap: anywhere;
+}
+.machine-screen {
+  position: relative;
+  background: #0d0a1c;
+  border: 12px solid var(--well);
+  outline: 4px solid var(--ink);
+}
+.machine-tube {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.machine-card {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #3a2740;
+  background: var(--paper);
+  border: 4px solid var(--ink);
+  scrollbar-width: thin;
+}
+.machine-card strong {
+  color: #7a3f2a;
+  font: 20px/1.2 var(--display);
+}
+.machine-card[data-kind='incident'] strong { color: #a83246; }
+.machine-card[data-kind='question'] strong { color: #2b4f96; }
+.machine .machine-card p {
+  margin: 4px 0 8px;
+  color: inherit;
+}
+.machine-answers {
+  display: grid;
+  gap: 4px;
+}
+.machine .machine-card button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  text-align: left;
+  color: #3a2740;
+  background: #ffeec8;
+  border: 1px solid #b98f63;
+}
+.machine .machine-card button:hover { background: #ffe0a6; }
+.machine .machine-card button[data-right] {
+  background: #bfe8cd;
+  border-color: #1d6b57;
+}
+.machine .machine-card button[aria-pressed='true']:not([data-right]) {
+  background: #f5c3b4;
+  border-color: #a83246;
+}
+.machine .machine-card .machine-go {
+  width: auto;
+  margin-top: 8px;
+  color: var(--cream);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.machine .machine-card .machine-go:hover { background: var(--hover); }
+
+.machine-deck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 20px;
+  padding: 12px;
+  font-size: 13px;
+  background: var(--raised);
+  border: 4px solid var(--ink);
+}
+.machine .machine-deck button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--cream);
+  background: var(--hover);
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 2px #7d74a8, inset 0 -4px #332d52;
+}
+.machine .machine-deck button:active:not(:disabled) {
+  box-shadow: inset 0 4px #332d52;
+}
+.machine .machine-deck .machine-play {
+  min-width: 80px;
+  color: #3a2017;
+  background: var(--gold);
+  box-shadow: inset 0 2px #ffe7bd, inset 0 -4px #c98345;
+}
+.machine-steps {
+  display: flex;
+  gap: 4px;
+}
+.machine-track {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 120px;
+}
+.machine-track svg {
+  display: block;
+  width: calc(100% - 16px);
+  height: 16px;
+  margin: 0 8px;
+}
+.machine-track path {
+  fill: none;
+  stroke: var(--metal);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.machine-track input {
+  display: block;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+}
+.machine-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.machine-deck select {
+  min-height: 36px;
+  padding: 0 8px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+}
+.machine-stops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.machine-stops input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+[data-kind='failure'] { --mark: var(--coral); }
+[data-kind='pass'] { --mark: var(--jade); }
+[data-kind='approval'], [data-kind='note'] { --mark: var(--gold); }
+[data-kind='input'], [data-kind='question'] { --mark: var(--metal); }
+[data-kind='handoff'] { --mark: #c9b3f0; }
+[data-kind='incident'] { --mark: var(--coral); }
+.machine-track path { stroke: var(--mark, var(--metal)); }
+
+.machine-papers {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+  margin-top: 24px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.machine-papers h3 {
+  margin: 0 0 8px;
+  font: 20px/1.2 var(--display);
+  color: var(--gold);
+}
+.machine-papers :is(ol, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machine-moments {
+  max-height: 340px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--oak) transparent;
+}
+.machine-papers button {
+  display: grid;
+  align-items: center;
+  gap: 0 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 8px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #3b335c;
+  box-shadow: none;
+}
+.machine-moments button {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  border-left: 4px solid var(--mark, var(--edge));
+}
+.machine-crew {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--oak) transparent;
+}
+.machine-crew button {
+  grid-template: auto auto / 32px minmax(0, 1fr);
+  min-height: 48px;
+}
+.machine-crew canvas { grid-row: 1 / 3; }
+.machine-papers button:hover { background: var(--raised); }
+.machine-papers button[aria-pressed='true'] { background: var(--hover); }
+.machine-papers :is(small, time, dt, .machine-none) {
+  color: var(--muted);
+  font-size: 12px;
+}
+.machine-papers time { font-variant-numeric: tabular-nums; }
+.machine-papers span { overflow-wrap: anywhere; }
+.machine-person {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--well);
+}
+.machine-person h4 {
+  margin: 0 0 8px;
+  font: 20px/1.2 var(--display);
+  color: var(--cream);
+}
+.machine-person dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
+}
+.machine-person ol { margin-top: 8px; border-top: 1px solid var(--edge); }
+.machine-person li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding-top: 4px;
+}
+@media (max-width: 720px) {
+  .machine { padding-inline: 8px; }
+  .machine-marquee { margin-inline: -8px; }
+  .machine-screen { border-width: 4px; }
+  .machine-papers { grid-template-columns: minmax(0, 1fr); }
+  /* Below the picture, where there is room to read it. */
+  .machine-card { position: static; width: auto; max-height: none; border-width: 4px 0 0; }
+}

@@ -19,6 +19,7 @@ const list = (value) => (Array.isArray(value) ? value.filter((v) => v && typeof 
 const digest = (text) =>
   typeof text === 'string' && text.trim() ? createHash('sha256').update(text.trim()).digest('base64') : undefined;
 const ran = ({ mode, exitCode }) => mode === 'execute' && exitCode === 0;
+const keyOf = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const isFile = (path) => typeof path === 'string' && path !== '' && !address.test(path);
 
 // Paths an edit result shows as changed, leaving out rejected and deleted files.
@@ -46,12 +47,16 @@ const callsign = ({ parent, name }) => (parent ? name : 'Main');
 const isPeer = (name) => typeof name === 'string' && /^[\w.-]{1,64}$/.test(name) && !/^\d+$/.test(name);
 
 export class Postmarks {
+  // Keys of the files that the last record confirms were changed, or read if it
+  // is the result of a read. Only the server's journal uses them.
+  touched = [];
   edits = [];
   mail = []; // Agent names, until attachPostmarks resolves them.
   #self;
   #cwd;
   #writes = new Set(); // Outstanding write calls that name a file, not an address
   #bodies = new Map(); // Outstanding write calls -> digest of what they write
+  #reads = new Map(); // Outstanding reads whose results name no file -> what they asked for
   #asked = 0; // When the outstanding calls were made
 
   constructor(who) {
@@ -59,6 +64,7 @@ export class Postmarks {
   }
 
   push(record) {
+    if (this.touched.length) this.touched = [];
     if (!record || typeof record !== 'object') return;
     if (record.type === 'session') {
       if (typeof record.cwd === 'string' && isAbsolute(record.cwd)) this.#cwd = record.cwd;
@@ -70,9 +76,14 @@ export class Postmarks {
     if (record.type === 'message' && message?.role === 'assistant') {
       this.#writes.clear();
       this.#bodies.clear();
+      this.#reads.clear();
       this.#asked = at;
-      for (const c of list(message.content))
-        if (c.type === 'toolCall' && c.name === 'write') this.#expect(c.id, c.arguments);
+      for (const c of list(message.content)) {
+        if (c.type !== 'toolCall') continue;
+        if (c.name === 'write') this.#expect(c.id, c.arguments);
+        // Another runtime gives the plain path. OMP's own may end in a line range.
+        else if (c.name === 'read' && 'input' in c) this.#reads.set(c.id, c.arguments?.path);
+      }
     } else if (record.type === 'message' && message?.role === 'toolResult') this.#result(message, at);
     else if (record.type === 'message' && message?.role === 'user' && message.parentIrc) {
       // OMP steers a busy agent with its parent's message. This only confirms a send.
@@ -104,6 +115,13 @@ export class Postmarks {
       // A rejected hunk fails the call, yet the other files were changed.
       if (isError === false || details.rejected) this.#changed(details, at);
     } else if (toolName === 'bash') this.#commands(details, at);
+    else if (toolName === 'read') {
+      const asked = this.#reads.get(toolCallId), { type, value } = details.meta?.source ?? {};
+      this.#reads.delete(toolCallId);
+      if (isError !== false || details.isDirectory) return;
+      const file = this.#file(type === 'path' ? value : asked);
+      if (file) this.touched.push(keyOf(file));
+    }
   }
 
   // Tools run from a shell command report their own outcomes.
@@ -119,12 +137,18 @@ export class Postmarks {
     for (const path of changedPaths(details)) this.#edit(path, at);
   }
 
-  #edit(path, at) {
-    if (!isFile(path)) return;
-    if (!isAbsolute(path) && !this.#cwd) return;
+  // Where a project file is, if that is known.
+  #file(path) {
+    if (!isFile(path) || (!isAbsolute(path) && !this.#cwd)) return;
     const file = resolve(this.#cwd ?? '/', path);
-    if (artifact.test(file)) return;
-    const key = createHash('sha256').update(file).digest('hex').slice(0, 16);
+    if (!artifact.test(file)) return file;
+  }
+
+  #edit(path, at) {
+    const file = this.#file(path);
+    if (!file) return;
+    const key = keyOf(file);
+    this.touched.push(key);
     this.edits.push({ at, key, name: cleanIntent(basename(file)) || 'file' });
     if (this.edits.length > keepEdits) this.edits.shift();
   }

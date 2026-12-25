@@ -2,6 +2,7 @@ import { box, line, disc, slab } from './workbench.js';
 import { builds, colors, drawHead, moods } from './workers.js';
 import { accessory, faceware } from './clothes.js';
 import { bearing } from './gait.js';
+import { drawPin } from './academy-pins.js';
 
 const ink = '#211e38', cream = '#fff3cd', gold = '#ffc272', mint = '#85facd', coral = '#ff8271', oak = '#bf7851';
 const { round, sin, cos, floor, min, max, abs, PI } = Math;
@@ -212,6 +213,7 @@ export function wear(g, a, face, t, bounce = 0) {
     style = a.walk ? undefined : quirk(a, t);
   const chosen = a.lookExtras;
   accessory(g, a.accessory, 0, 0);
+  if (a.pin) drawPin(g, a.pin, 0, 0);
   if (a.personality === 4 && !chosen?.headphones) {
     const lift = (odd === 'listen' ? 2 : 0) + bounce;
     line(g, -12, -3 - lift, -9, -11 - lift, 3, ink);

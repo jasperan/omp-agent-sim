@@ -1,3 +1,5 @@
+import { queue } from './attention.js';
+import { incidents } from './incidents.js';
 import { hash } from './profiles.js';
 import { pose, snapshot } from './whiteboard.js';
 
@@ -43,7 +45,10 @@ export function digest(since, days = {}) {
       }
       if (w.events?.length >= 12 && w.events[0].at > (p.events?.at ?? since)) partial = true;
       p.events = arrivals(w.events, p.events, since, e => {
-        if (e.outcome === 'finished') bump(e.at, 'finished');
+        if (e.outcome === 'finished') {
+          bump(e.at, 'finished');
+          p.ended = e.at;
+        }
         if (e.outcome === 'failed') {
           bump(e.at, 'failed');
           if (e.state === 'checking' && e.tool === 'bash' || e.artifact === 'test') p.red = true;
@@ -52,10 +57,12 @@ export function digest(since, days = {}) {
           bump(e.at, 'passed');
           if (p.red) p.recovered = true;
           p.red = false;
+          p.covered = Math.max(p.covered ?? 0, e.at - (e.durationMs ?? 0));
         }
       });
       p.changes = arrivals(w.edits, p.changes, since, e => {
         bump(e.at, 'edits');
+        p.edited = Math.max(p.edited ?? 0, e.at);
         projects.add(w.project);
         if (!files.has(e.key)) files.set(e.key, new Set());
         files.get(e.key).add(w.id);
@@ -64,6 +71,36 @@ export function digest(since, days = {}) {
     return changed;
   }
   return { since, people, files, projects, observe, gap() { partial = true; }, get partial() { return partial; } };
+}
+
+// What to look at first, in this order: who waits for you, what goes wrong between
+// agents, failed tests nobody has fixed, finished work to check, and good news.
+// Each worker appears once, under the most pressing of its reasons.
+const asks = { approval: 'Needs your approval', question: 'Asked you a question', failure: 'Failed, no activity since' };
+export function briefing(view, data) {
+  const list = [], told = new Set(), here = new Map(view.workers.filter(w => !w.absent).map(w => [w.id, w]));
+  const add = (kind, ids, title, text) => {
+    list.push({ key: `${kind}:${ids.join()}:${text}`, kind, id: ids.find(id => here.has(id)), title, text });
+    for (const id of ids) told.add(id);
+  };
+  for (const { id, kind, waiting, settling } of queue(view)) {
+    if (settling || told.has(id)) continue;
+    add('you', [id], here.get(id)?.name, asks[kind] + (waiting ? ` · ${waiting} ${waiting === 1 ? 'agent waits' : 'agents wait'} behind this` : ''));
+  }
+  for (const { level, ids, text, next } of incidents(view)) {
+    // A bottleneck that needs an answer is already at the top.
+    if (level !== 'low' && !told.has(ids[0])) add('trouble', [ids[0]], text, next);
+  }
+  const rest = [...data.people].filter(([id]) => !told.has(id));
+  for (const [id, p] of rest) if (p.red) add('red', [id], p.name, 'Tests failed and were not seen to pass again');
+  for (const [id, p] of rest) {
+    if (told.has(id) || !p.finished || !p.edits) continue;
+    if (p.covered === undefined) add('check', [id], p.name, `Finished after ${p.edits} ${p.edits === 1 ? 'edit' : 'edits'} · no test pass recorded in this period`);
+    else if (p.edited > p.covered) add('check', [id], p.name, 'Finished · edited files after its last passing test run began');
+  }
+  for (const [id, p] of rest) if (!told.has(id) && p.recovered) add('good', [id], p.name, 'Fixed a failing test run');
+  for (const [id, p] of rest) if (!told.has(id) && p.finished) add('good', [id], p.name, p.passed ? 'Finished · tests passed' : 'Finished its turn');
+  return list;
 }
 
 // Shares of the server's daily sums, never averages of percentages. A day without a
@@ -169,6 +206,26 @@ export function createShift({ select, storage }) {
     else card.append(make('p', '', 'Nothing stamped yet.'));
     content.append(card);
   }
+  // A short list to start from. Everything else is on the card below it.
+  const tags = { you: 'Needs you', trouble: 'Incident', red: 'Tests', check: 'Check', good: 'Done' };
+  function brief(data) {
+    const items = briefing(view, data), shown = items.slice(0, 7);
+    add('h3', 'Start here');
+    if (!shown.length) {
+      return add('p', !view.online && !synthetic() ? 'The watcher is offline, so nothing can be checked.'
+        : data.partial ? 'Nothing needs you in what was recorded. Some records are missing.' : 'Nothing needs you right now.');
+    }
+    content.append(make('ol', 'briefing', ...shown.map(({ key, kind, id, title, text }) => {
+      const row = make('button', '', make('b', '', tags[kind]), make('strong', '', title ?? 'An agent'), make('span', '', text));
+      row.dataset.brief = key;
+      row.disabled = id === undefined;
+      row.onclick = () => { dialog.close(); select(id); };
+      const item = make('li', '', row);
+      item.dataset.kind = kind;
+      return item;
+    })));
+    if (items.length > shown.length) add('small', `${items.length - shown.length} more, less pressing. They are on the card below or in Needs you.`);
+  }
   const percent = n => n === undefined ? '—' : `${n > 0 ? '−' : ''}${n > 0 && n < 0.1 ? '<0.1' : Number(n.toFixed(1))}%`;
   function trends(record) {
     const { total, days: list } = savingsTrend(record, view.now);
@@ -205,7 +262,7 @@ export function createShift({ select, storage }) {
   }
   function draw() {
     const { workers, now, rates } = view;
-    const focused = document.activeElement?.dataset.worker;
+    const { worker: focused, brief: read } = document.activeElement?.dataset ?? {};
     content.replaceChildren();
     const data = synthetic() ? digest(0) : report;
     if (synthetic()) data.observe(workers);
@@ -214,6 +271,7 @@ export function createShift({ select, storage }) {
       const toggle = add('button', data === shift ? 'Since you left' : 'Whole shift');
       toggle.onclick = () => { report = report === shift ? away : shift; draw(); };
     }
+    brief(data);
     timecard(data, synthetic() ? 'Recent events only · not saved in shift history'
       : `From ${new Date(data.since).toLocaleString()} · ${data.partial || !view.online ? 'Partial coverage: disconnected or missing records' : 'Observed activity only'}`);
     add('h3', 'Open requests & long-running tools');
@@ -237,6 +295,7 @@ export function createShift({ select, storage }) {
       if (focused === w.id) button.focus({ preventScroll: true });
     }
     if (!any) add('p', 'None observed');
+    if (read) [...content.querySelectorAll('[data-brief]')].find(row => row.dataset.brief === read)?.focus({ preventScroll: true });
     if (!view.replay) trends(view.demo ? view.savingsDays : view.totals?.daily ?? {});
     add('h3', 'Model comparison');
     table(['Model', 'Tokens/s', 'Input', 'Output'], models(workers, view.demo ? view.modelRates : rates).map(m => [m.model,

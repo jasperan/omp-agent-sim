@@ -75,10 +75,11 @@ If your browser requests reduced motion, the office starts paused. Click **Resum
 
 ### Getting back to work
 
-- **Needs you** groups outstanding approvals, questions and unresolved failures. A worker can be running **and** awaiting approval. Press `N` for the next request, or open **Crew** and press `/` to search by name, project, role or model. Failed results get a 30-second grace period for retries. Browser notifications are opt-in under settings and require an open page.
-- **Shift** (`S`) opens a time card with a portrait and stamps for everyone who finished, failed or passed tests. Below it are shared edits, open requests, tools running for a minute or more, and measured model rates and usage. After 30 minutes away it opens on return. A coverage warning means some records may be missing. The last 14 active days of totals stay in this browser; demo and replay don’t contribute. **Oracle savings by day** charts tool tokens, tool output and task cost over the last 14 UTC days. The computer running the office keeps this record, so every browser shows the same chart. Work done while the office was closed is added to its own day the next time it starts. Savings from before the record began aren’t counted, and a day without measurements stays blank.
-- **Building** (`E`) opens the floor directory: the main studio, where every project works together, plus the rooftop garden and shared infrastructure rooms. The sky outside follows your light setting. Choose the studio to go back to the crew. Work artifacts such as a package, stamp or packet illustrate observed activity, not the status of an entire deployment. **Settings → Arrange the office** exchanges workstation designs and changes rug colours without moving walkways.
+- **Needs you** groups outstanding approvals, questions and unresolved failures. A worker can be running **and** awaiting approval. Press `N` for the next request, or open **Crew** and press `/` to search by name, project, role or model. Failed results get a 30-second grace period for retries. If other agents are recorded as waiting behind a request, it says how many and moves up the list. Browser notifications are opt-in under settings and require an open page. Add **quiet hours** there to hold them overnight; whatever is still open afterwards is announced once.
+- **Shift** (`S`) begins with **Start here**, a short list of what to look at first: requests, incidents, failed tests, then finished work edited after its last passing run began. A time card follows, with a portrait and stamps for everyone who finished, failed or passed tests. Below it are shared edits, open requests, tools running for a minute or more, and measured model rates and usage. After 30 minutes away it opens on return. A coverage warning means some records may be missing. The last 14 active days of totals stay in this browser; demo and replay don’t contribute. **Oracle savings by day** charts tool tokens, tool output and task cost over the last 14 UTC days. The computer running the office keeps this record, so every browser shows the same chart. Work done while the office was closed is added to its own day the next time it starts. Savings from before the record began aren’t counted, and a day without measurements stays blank.
+- **Building** (`E`) opens the floor directory: the main studio, where every project works together, plus the rooftop garden and shared infrastructure rooms. The sky outside follows your light setting. Choose the studio to go back to the crew, or cross the bridge to [the east wing](#the-east-wing). Work artifacts such as a package, stamp or packet illustrate observed activity, not the status of an entire deployment. **Settings → Arrange the office** exchanges workstation designs and changes rug colours without moving walkways.
 - **Scrapbook** (`K`) collects portraits and shared history. **Personalize** includes seasonal layers, desk accessories, presets and a project uniform. Appearance codes share the look, not the resident’s name or session. These choices and keepsakes live in your browser.
+- **Find anything** (`Ctrl K` or `⌘ K`) jumps to any person, project, room or control by typing part of its name.
 
 ### Watching a team
 
@@ -106,7 +107,7 @@ Use **Fold** to keep the room visible. In replay, use the coloured marks to jump
 
 An **amber desk beacon** stays on while a recorded question is open. It goes dark when the request ends or the feed disconnects.
 
-Saved recordings, scrubbed note text and file basenames are for the direct local page only. A shared viewer gets anonymous file labels, note statuses and visit replay. Keep the viewer access-controlled: names, activity and tool descriptions may still identify your work.
+Saved recordings, the journal, scrubbed note text and file basenames are for the direct local page only. A shared viewer gets anonymous file labels, note statuses and visit replay. Keep the viewer access-controlled: names, activity and tool descriptions may still identify your work.
 
 ### The server room
 
@@ -172,6 +173,115 @@ https://github.com/user-attachments/assets/4a959a2a-ead4-4a6f-a655-b40b18b7e49f
 
 </details>
 
+## The east wing
+
+Open **Building** (`E`) and cross the bridge **To the east wing**, or choose a room from the list beside it. Its nine rooms work with the records of the office.
+
+<p align="center"><a href="assets/museum.png"><img src="assets/museum.png" width="49%" alt="The museum’s entrance hall in the demo: a glasshouse, a newspaper stand, a crate on a plinth, a trophy cabinet and a window onto the building district."></a> <a href="assets/arcade.png"><img src="assets/arcade.png" width="49%" alt="The cartridge arcade in the demo: lesson cartridges beside the Night Shift machine, which plays the office on its screen."></a></p>
+
+| Room | What you can do there |
+| --- | --- |
+| **Control tower** | See who holds up whom, waits that go in circles, files several agents touched, and commands that keep failing. |
+| **Evidence factory** | Open one folder per turn, with its files, handoffs, tests, reported cost and gaps. |
+| **Power station** | Read costs by project, model or turn, and set limits that warn you. |
+| **Oracle laboratory** | Compare what shortening removed with what agents had to read back. |
+| **Academy** | Look up what each worker has done, and run the same task with different setups. |
+| **Museum** | Visit releases, the project garden, trophies and the daily paper. |
+| **Cartridge arcade** | Play a recording, annotate it and pass it on. |
+| **Knowledge library** | Keep solutions worth reusing in your own Oracle database. Off by default. |
+| **Utility room** | Follow several agents, light one project, copy a handover and check the connection. |
+
+The rooms repeat records; they don’t judge the work. A gap means no record was found, not that something was skipped. Amounts marked **≥** are missing some prices. Visit any room in the demo by its address, for example `?demo&room=museum`.
+
+<details>
+<summary>Checking work: control tower and evidence factory</summary>
+
+- **Edited since tests** marks a folder whose files changed after its last passing test run began. **Last tests passed** covers only what that command tested. Edits made by shell commands are often not recorded.
+- The tower counts a wait only when a session recorded whom it waits for. Shared files, older reads and repeated searches cover the last 30 minutes. They show an order of events, not a conflict.
+
+</details>
+
+<details>
+<summary>Views and handovers: utility room</summary>
+
+- **Follow together** keeps a group in the picture until you drag the office. **Focus on it** lights one project and dims everyone else; requests stay bright, whoever they come from.
+- **Copy handover** puts a worker’s or project’s state, open requests, tests, file names and recent actions on your clipboard, with the gaps named. It goes nowhere else. It includes session IDs and activity summaries, so read it before you share it.
+- **Bookmark this moment** stores the time and your note in this browser. The replay behind it is gone when the page closes, unless you make a cartridge of it.
+- **Small window** floats above other apps (desktop Chrome or Edge). **Desktop mode** fills a spare screen with the office, the time and two counts. Open `/?ambient` to start in it.
+- **Copy a link to this scene** always opens the demo. It holds nothing from your sessions, and never a shared office’s address or access key.
+
+</details>
+
+<details>
+<summary>Costs, limits and savings: power station and laboratory</summary>
+
+- Costs are the amounts the runtimes reported, not a bill. Spending around a failure says when the money went, not that the failure caused it.
+- Limits are off until you add one: per day, per project or per turn, in dollars or tokens. Each warning is announced once, and none ever pauses or stops a session.
+- The laboratory subtracts originals that agents opened again from what Oracle Vector Agent removed.
+- To compare fairly, do the same task once with `/oracle-vector-agent off` and once with `on`, then pair the two turns. Both must have finished in the same checkout, with the same role and models, and you confirm that the task was the same. A few pairs prove little.
+
+</details>
+
+<details>
+<summary>Records and trials: academy and museum</summary>
+
+- Every session has its own record. A shared name proves nothing, so sessions are joined only if you link them.
+- Reliability comes with a range that widens when there is little to go on. A specialty needs eight confirmed results. Pins stand for counted results, such as turns whose tests passed after the last edit. Tokens and tool calls earn nothing.
+- In the **training arena** you write a brief and its pass rules, then give it to different models, roles, teams or contexts yourself. The arena never sends or runs anything, and its limits only affect the grade. A run without the evidence a rule needs is **Not proven**, which isn’t a pass. Setups are called different only after at least three runs each, with no overlap.
+- **Your briefs are saved as you typed them, in this browser.** The journal holds no prompts, so only you can confirm that a turn was given the brief. A brief you paste to an agent becomes part of that session, like any other message.
+- A commit is not a release. The museum shows confirmed deployments as unnamed until you name them. The garden grows with milestones, not with activity.
+- The museum adds what the journal holds whenever you visit. If you drop by rarely, [keep the journal](#what-the-rooms-remember) across restarts. **Archive → Save a copy** backs up the collection, including project and contributor names and your notes.
+
+</details>
+
+<details>
+<summary>Recordings to share: cartridge arcade</summary>
+
+A cartridge holds a replay or visit as plain data. Save it as a file, or as a single web page that plays offline without After Hours. Recordings you don’t save are gone when the page closes. The machine always plays exactly what would be saved, so watch it before you share.
+
+| Mode | What it contains |
+| --- | --- |
+| **Public** | Numbered roles and crews, general tool names, results and times counted from the start. No names, summaries or note text. |
+| **Educational** | The same, plus your description, notes and quiz questions. |
+| **Private** | The same, plus only the details you tick: worker, project and file names, summaries, models, token totals or the date. |
+
+You write the title, and every file includes it. **Copy link to this moment** makes a short anonymous clip that opens in the reader’s own After Hours. An imported cartridge is checked field by field and refused if it holds anything unknown. It is played, never run. Six scripted lessons on agents and Oracle AI Database need no database. With the knowledge library connected, you can also run them for real and keep cartridges in Oracle, searchable by meaning.
+
+</details>
+
+<details>
+<summary>Set up the knowledge library (optional, needs Oracle AI Database)</summary>
+
+The library needs `uv`, an ONNX embedding model in the database and a database user of its own. It refuses a user that already holds other tables. That user needs `CREATE SESSION`, `CREATE TABLE` and `CREATE MINING MODEL`, plus a quota on a tablespace with automatic segment space management.
+
+```sh
+npm run vault:install
+npm run vault:configure                          # asks for user, password, address and model
+npm run vault:model -- /path/to/model.onnx       # skip if another database user shares a model
+npm run vault:doctor                             # if a check fails, prints the SQL for a new user
+AFTER_HOURS_VAULT=1 npm start
+```
+
+The model file has to include its tokenizer. The settings go to a file only you can read, under `~/.local/share/after-hours/vault/`. The library answers only the direct local page.
+
+**What you save is stored as text in that database.** Nothing is shelved by itself: you write a problem and its solution, look at a masked preview, then approve it. Masking removes common forms of keys, passwords, email addresses and home folder names. It can miss some, so read the preview. Cartridges are masked too, but without a preview. Drafts nobody approved are deleted once they are a day old, the next time the library connects. Everything else, including lesson runs, stays until you delete it.
+
+**Each checkout has its own shelf**, even when two share a project name; those show a short code beside the name. A checkout that moves to another folder starts an empty shelf, and the old one stays listed. **Hand over** puts a copy on another shelf. It counts as unconfirmed there, because its tests ran elsewhere. Search runs inside Oracle and leaves out what you marked stale.
+
+**Evidence comes from the server’s own journal.** You can attach a passing test run from the same checkout. That shows the run was recorded, not that it tested this solution. Without one, a package says **Unverified**. It warns you if a file behind it was edited after that run began. Without `AFTER_HOURS_JOURNAL=1`, test runs from before a restart may no longer be there to attach.
+
+**Your own LangGraph threads stay hidden** unless you name them when you start the server: `AFTER_HOURS_VAULT_THREADS=name1,name2`. Only threads in the library’s schema can be opened. The page shows the number and order of their steps, and whether one is waiting or failed. It never shows thread names, node names, saved values or real times.
+
+</details>
+
+### What the rooms remember
+
+Most rooms read the **journal**, a list of what the followed session logs confirm. It holds session IDs, project names, roles, models, tool kinds, results, times, token counts and reported costs. Checkouts, files and repeated actions appear only as digests. It has no messages, commands, paths or tool output. Only the direct local page can read it, so shared viewers see less in these rooms.
+
+The journal stays in memory and ends with the server. It holds at most 20,000 events from the last 30 days. To keep it across restarts, start the server with `AFTER_HOURS_JOURNAL=1`. It is then also saved beside the activity totals, in a file only you can read, and picks up work logged while the office was closed. Turning the setting off later leaves that file in place; delete the one ending in `-journal.jsonl` to remove it. The journal and the knowledge library are separate: neither turns the other on.
+
+Limits, pairs, bookmarks, pins, drills with their briefs, and the museum’s collection live in your browser, unencrypted. Clearing site data removes them. A saved pair keeps its figures, project and model names, and opaque turn IDs. The demo and replays never read the journal, and what you change there is gone when the page closes.
+
 ## What’s real, what’s drawn
 
 <p align="center"><img src="assets/evening.png" width="800" alt="The woodland crew shares one isometric studio, with a café, arcade, reading nook and a long rug for extra teammates."></p>
@@ -195,13 +305,17 @@ Set these before launching OMP. Use a separate port for a second session store o
 | `AFTER_HOURS_RUNTIMES=claude,codex` | Also watch Claude Code and Codex session logs, read-only. Uses `CLAUDE_CONFIG_DIR/projects` and `CODEX_HOME/sessions` (defaults: `~/.claude/projects` and `~/.codex/sessions`). Omit to watch OMP alone. |
 | `AFTER_HOURS_DATA=/path/to/data` | Choose where to keep local activity totals and daily savings. |
 | `AFTER_HOURS_CONTROL=1` | Opt into local messaging on macOS or Linux. Off by default. |
+| `AFTER_HOURS_JOURNAL=1` | Keep the journal of the east wing’s rooms across restarts, for up to 30 days. Off by default. |
+| `AFTER_HOURS_VAULT=1` | Open the knowledge library, once it is set up. Off by default. |
 
 </details>
 
 ## Reproducible scenes
 
-Run `npm start`, then open `http://127.0.0.1:4317/?demo&at=0&motion=off&scene=crowd&light=day`. `at` is seconds into the demo. Try `scene=sleep`, `incident` or `server`, or omit `scene` for the regular shift. To follow 50 workers across the bridge and back, open `?demo&scene=changeover&at=0` with motion on. At 45 seconds everyone is on break. Demo tool counts are illustrative, never measured usage.
+Run `npm start`, then open `http://127.0.0.1:4317/?demo&at=0&motion=off&scene=crowd&light=day`. `at` is seconds into the demo. Try `scene=sleep`, `incident` or `server`, or omit `scene` for the regular shift. Add `room=museum`, or any of `tower`, `workshop`, `library`, `laboratory`, `academy`, `arcade`, `treasury` and `utilities`, to open a room of the east wing. To follow 50 workers across the bridge and back, open `?demo&scene=changeover&at=0` with motion on. At 45 seconds everyone is on break. Demo tool counts are illustrative, never measured usage.
 
-Run `npm test` for the Node checks. `npm run test:visual` compares ten demo views against saved pixel samples in a temporary Chrome profile. Set `CHROME` to the browser executable or `SHOTS` to a directory for full screenshots. Use `npm run test:visual -- --accept` only after reviewing intended art changes. GitHub runs both checks on every pull request, on Node.js 22 and 24.
+Run `npm test` for the Node checks. `npm run test:visual` compares ten demo views against saved pixel samples in a temporary Chrome profile. Set `CHROME` to the browser executable or `SHOTS` to a directory for full screenshots. Use `npm run test:visual -- --accept` only after reviewing intended art changes. GitHub runs both checks and the east wing check below on every pull request, on Node.js 22 and 24.
 
-`npm run record` films the demo again for this page, using Chrome and `ffmpeg`. Every take starts afresh with the same crew at the same hour. Add names to record only some, such as `npm run record -- desk.mp4 board.png`. Pictures go to `assets/`. Films go to `media/`, which Git ignores; they are published on the [media release](https://github.com/jasperan/omp-agent-sim/releases/tag/media).
+`npm run test:wing` opens every room of the east wing in a private Chrome profile, at desktop and phone size, first in the demo and then on made-up session logs. It checks that live work never shows in the demo, that a later edit marks tests as out of date, and that a public cartridge names nobody. It needs no database. Set `SHOTS` to a directory for a picture of each room.
+
+`npm run record` films the demo again for this page, using Chrome and `ffmpeg`. Every take starts afresh with the same crew at the same hour. Add names to record only some, such as `npm run record -- desk.mp4 board.png`. Each room of the east wing has a still under its address name, such as `museum.png`. Pictures go to `assets/`. Films go to `media/`, which Git ignores. The films linked on this page are on the [media release](https://github.com/jasperan/omp-agent-sim/releases/tag/media). The east wing tour `building.mp4` and `arcade.mp4` are not published; record them to watch them on your own computer.

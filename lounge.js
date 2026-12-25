@@ -3,6 +3,7 @@ import { steam } from './desks.js';
 import { sprite, colors } from './workers.js';
 import { glow } from './studio.js';
 import { accessory } from './clothes.js';
+import { drawPin } from './academy-pins.js';
 
 const ink = '#1c293c',
   cream = '#fff2c7',
@@ -453,6 +454,7 @@ export function sleeper(g, a) {
   g.rotate(-Math.PI / 6);
   g.drawImage(sprite(a), 280, 7, 40, 28, -20, -14, 40, 28);
   accessory(g, a.accessory, 0, 0);
+  if (a.pin) drawPin(g, a.pin, 0, 0);
   g.restore();
   quilt(g, x + 7 + (shift >> 1), y + 1 + breath, a.walk.dir > 0);
   for (let i = 0; i < 2; i++) {

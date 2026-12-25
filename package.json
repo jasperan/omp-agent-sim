@@ -8,13 +8,18 @@
   "engines": { "node": ">=22" },
   "keywords": ["omp-package", "omp-extension", "pixel-art", "agents"],
   "omp": { "extensions": ["./after-hours-extension.mjs"] },
-  "files": ["/*.mjs", "/*.js", "/*.css", "/favicon.svg", "/index.html", "/encoding", "/plugins/oracle-vector-agent"],
+  "files": ["/*.mjs", "/*.js", "/*.css", "/favicon.svg", "/index.html", "/encoding", "/plugins/oracle-vector-agent", "/plugins/vault", "!/plugins/**/__pycache__", "!/plugins/**/.venv"],
   "scripts": {
     "start": "node server.mjs",
     "oracle:install": "node plugins/oracle-vector-agent/install.mjs install",
     "oracle:doctor": "node plugins/oracle-vector-agent/install.mjs doctor",
+    "vault:install": "node plugins/vault/install.mjs install",
+    "vault:configure": "node plugins/vault/install.mjs configure",
+    "vault:doctor": "node plugins/vault/install.mjs doctor",
+    "vault:model": "node plugins/vault/install.mjs model",
     "test": "node --test test/*.test.mjs",
     "test:visual": "node integration/visual.mjs",
+    "test:wing": "node --test integration/wing.mjs",
     "record": "node integration/record.mjs"
   }
 }

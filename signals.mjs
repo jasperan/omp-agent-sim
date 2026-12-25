@@ -45,7 +45,7 @@ const driverTimeout = 20_000; // Upper bound on an unanswered plugin request.
 const killGrace = 10_000; // How long a command may outlive its time limit.
 const largeRead = 20_000; // Characters returned, more than a usual page of code.
 
-const toolName = (name) => (typeof name === 'string' && /^[\w.:-]{1,48}$/.test(name) ? name : 'tool');
+export const toolName = (name) => (typeof name === 'string' && /^[\w.:-]{1,48}$/.test(name) ? name : 'tool');
 // SQL, from the keyword that opens it to the end of the text. "Select the row
 // from the table" is English; SQL has no article after FROM.
 const article = String.raw`(?:the|an?|this|that|these|those|each|every|all|any|our|your|its|their|multiple|several|which)\b`;
@@ -163,6 +163,17 @@ function commandKey(name, args) {
   const command = JSON.stringify([args.command.trim(), args.cwd, args.env]);
   return createHash('sha256').update(command).digest('base64');
 }
+// Tells whether two calls asked for the same, whatever tool was used. `abridged`
+// marks arguments of which another runtime's log gave only a part. A call without
+// arguments can't be told from another. The answer keeps none of the text.
+function sameCall(name, args, abridged) {
+  if (name === 'bash') return commandKey(name, args);
+  if (!args || typeof args !== 'object' || (abridged && !isWeb(name, args))) return;
+  const { i, ...rest } = args, // OMP's `i` says why, not what.
+    keys = Object.keys(rest).sort();
+  if (keys.length) return createHash('sha256').update(JSON.stringify(keys.map((key) => [key, rest[key]]))).digest('base64');
+}
+const isWeb = (name, args) => name === 'read' && /^https?:\/\//i.test(args?.path);
 // Agents that a result says were started as background jobs.
 function startedAgents({ async, progress } = {}) {
   if (async?.type !== 'task') return [];
@@ -209,6 +220,10 @@ export class Signals {
   #failures = new Set(); // Keys of commands that failed and have not succeeded since
   #reads = []; // Oracle reads whose outcome was recorded
   session; // The session whose log this is, once its header was read
+  // Told of each event as it is logged, with the call it belongs to. An event may
+  // gain an artifact until push() returns. Only the server's journal listens.
+  tell;
+  #waitingAt = 0; // When the turn ended with background work still running
   #driver; // Operations observed inside the session's Python worker.
   #selected; // When the model was last switched, once any model is known
   #idle = false; // The turn has ended.
@@ -308,12 +323,18 @@ export class Signals {
   }
   // Names of the agents this one is waiting for, as its own records give them.
   get waits() {
+    const since = this.waitingSince;
+    return since && [...since.keys()];
+  }
+  // The same names, each with the time from which it was awaited.
+  get waitingSince() {
     if (this.done) return;
-    const names = new Set();
-    for (const { targets } of this.#calls.values()) for (const name of targets ?? []) names.add(name);
+    const names = new Map();
+    for (const { targets, asked } of this.#calls.values())
+      for (const name of targets ?? []) if (!names.has(name)) names.set(name, asked);
     if (!names.size && this.state === 'waiting')
-      for (const { agents } of this.#jobs.values()) for (const name of agents ?? []) names.add(name);
-    return names.size ? [...names] : undefined;
+      for (const { agents } of this.#jobs.values()) for (const name of agents ?? []) names.set(name, this.#waitingAt);
+    return names.size ? names : undefined;
   }
   // Agents may end one by one before the call that started them all does.
   #settle(jobs) {
@@ -438,6 +459,7 @@ export class Signals {
     if (call?.started && at >= call.started && outcome !== 'start' && outcome !== 'input')
       event.durationMs = at - call.started;
     if (cue) event.cue = cue;
+    this.tell?.(event, call);
     this.events.push(event);
     if (this.events.length > keep) this.events.shift();
     return event;
@@ -527,12 +549,15 @@ export class Signals {
     return !!shown;
   }
   // `targets` names the agents a call waits for, where a runtime records them.
-  #call(name, intent, args, targets) {
+  #call(id, asked, name, intent, args, targets, abridged) {
     const test = isTest(name, args);
     // Writing to an internal address sends a message or controls a job.
     const edits = name !== 'write' || !/^(?:agent|proc|mcp):/.test(args?.path);
     const read = oracleRead(name, args);
     return {
+      id,
+      asked, // When the agent made this call
+      same: this.tell && sameCall(name, args, abridged),
       tool: toolName(name),
       // The agent's own words may name the host, schema or data.
       intent: read ? 'Reading Oracle AI Database' : cleanIntent(intent),
@@ -542,7 +567,7 @@ export class Signals {
       proof: commitProof(name, args),
       target: name === 'write' ? args?.path : undefined,
       work: name === 'bash' && !args?.name ? shellWork(args?.command) : undefined,
-      web: name === 'read' && /^https?:\/\//i.test(args?.path),
+      web: isWeb(name, args),
       targets,
       agents: undefined, // Those a background task has not finished with
       started: 0,
@@ -571,7 +596,7 @@ export class Signals {
     }
     for (const c of blocks(content))
       if (c.type === 'toolCall' && c.id)
-        this.#calls.set(c.id, open.get(c.id) ?? this.#call(c.name, c.intent, c.arguments, c.targets));
+        this.#calls.set(c.id, open.get(c.id) ?? this.#call(c.id, at, c.name, c.intent, c.arguments, c.targets, 'input' in c));
     this.#idle = false;
     if (this.#busy(at)) return;
     if (stopReason === 'length') return this.#end('stopped', at);
@@ -579,6 +604,7 @@ export class Signals {
     this.#idle = true;
     // Jobs a subagent leaves running pass to its parent, so its turn is over.
     if (this.role !== 'lead') this.#jobs.clear();
+    this.#waitingAt = at;
     if (this.#jobs.size) this.#show('waiting', at, [...this.#jobs.values()].at(-1));
     else this.#end('finished', at);
   }
@@ -586,7 +612,7 @@ export class Signals {
   #start(data, at) {
     if (!data?.toolCallId || this.#closed) return;
     let call = this.#calls.get(data.toolCallId);
-    if (!call) this.#calls.set(data.toolCallId, (call = this.#call(data.toolName, data.intent, data.args)));
+    if (!call) this.#calls.set(data.toolCallId, (call = this.#call(data.toolCallId, at, data.toolName, data.intent, data.args)));
     call.started = at;
     this.#beginRead(data.toolCallId, call, data.args, at);
     this.#idle = false;
@@ -598,14 +624,22 @@ export class Signals {
   #result(message, at) {
     const { toolCallId, details } = message;
     const isError = failed(message);
-    const call = this.#calls.get(toolCallId) ?? this.#call(message.toolName);
+    const call = this.#calls.get(toolCallId) ?? this.#call(toolCallId, at, message.toolName);
     const expected = this.#calls.delete(toolCallId);
     // The start alone does not prove that an agent was created.
-    if (call.event && call.tool === 'task' && spawned(details)) call.event.cue = 'delegate';
+    if (call.tool === 'task' && spawned(details)) {
+      call.delegated = true;
+      if (call.event) call.event.cue = 'delegate';
+    }
     if (details?.async?.state === 'running') {
       if (call.read?.id && details.timeoutSeconds > 0) {
         call.read.seconds = details.timeoutSeconds;
         this.#timeRead(call.read, call.read.since);
+      }
+      // The call has returned although its work goes on, so no event is logged.
+      if (call.delegated) {
+        call.delegated = false;
+        this.tell?.({ at, tool: call.tool, outcome: 'ok', cue: 'delegate' }, call);
       }
       call.agents = new Set(startedAgents(details));
       call.targets = undefined;
@@ -650,7 +684,7 @@ export class Signals {
 
   #job(data, at) {
     const id = data?.toolCallId;
-    const call = this.#jobs.get(id) ?? this.#calls.get(id) ?? this.#call(data?.toolName);
+    const call = this.#jobs.get(id) ?? this.#calls.get(id) ?? this.#call(id, at, data?.toolName);
     if (!this.#jobs.delete(id) && id) this.#settled.add(id);
     this.#endRead(id, call, data?.result, at);
     const state = data?.result?.details?.async?.state;

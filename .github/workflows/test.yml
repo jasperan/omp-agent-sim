@@ -11,7 +11,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -23,6 +23,9 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
       - run: npm run test:visual
+        env:
+          SHOTS: shots
+      - run: npm run test:wing
         env:
           SHOTS: shots
       - uses: actions/upload-artifact@v7

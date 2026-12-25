@@ -155,6 +155,34 @@ test('the screensaver drifts toward a tool call and stops at the first touch', (
   for (const frame of rest) assert.deepEqual(frame, held);
 });
 
+test('a followed group stays in one picture without zooming at every step, until the camera is taken back', (t) => {
+  const [x, y] = seatAt(1);
+  const near = { x: x + 30, y: y + 30, moving: true }, far = { x: x + 420, y: y + 40, moving: true };
+  const actors = [actor('a', 1), actor('b', 2, near)];
+  const o = office(t, actors);
+  const shows = ([ox, , w], at) => { const s = w / width, u = ox + (at - left) * s; return u > 0 && u < width; };
+  o.play({ still: true });
+  assert.equal(o.camera.track(['a', 'b']), true);
+  const [close] = o.play({ still: true });
+  assert.ok(close[2] > width, 'moves in on people who are close');
+  assert.ok(shows(close, x) && shows(close, near.x));
+  near.x += 8;
+  assert.equal(o.play({ still: true })[0][2], close[2]);
+  actors[1].walk = far;
+  const [wide] = o.play({ still: true });
+  assert.ok(wide[2] < close[2], 'opens up when they part');
+  assert.ok(shows(wide, x) && shows(wide, far.x));
+  // Someone out of sight for a moment does not end it; a hand on the office does.
+  actors.pop();
+  o.play({ still: true });
+  assert.equal(o.camera.track(['a', 'b']), true);
+  o.click(5, 5);
+  const [held] = o.play({ still: true });
+  actors[0].walk = far;
+  assert.deepEqual(o.play({ still: true })[0], held);
+  assert.equal(o.camera.track(['nobody']), false);
+});
+
 test('props are clickable beside people, but never through them', (t) => {
   const board = [440, 95],
     [x, y] = seatAt(1);

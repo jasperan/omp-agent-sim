@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { digest, models, savingsTrend } from '../shift.js';
+import { briefing, digest, models, savingsTrend } from '../shift.js';
 import { waitLinks } from '../threads.js';
 import { showcase } from '../demo.js';
 
@@ -68,4 +68,23 @@ test('crowd, quiet, failure and server fixtures have deterministic and distinct 
   const next = showcase(9, now + 9000, 'incident').workers.find(w => w.id === first.id);
   assert.equal(next.report.outcome, 'passed');
   assert.ok(showcase(3, now, 'server').workers.some(w => w.oracle?.[0].phase === 'running'));
+});
+
+test('the briefing puts whoever waits for you first and names each worker once', () => {
+  const at = now + 60000, w = (id, extra) => ({ id, name: id, project: 'garden', state: 'finished', at, events: [], ...extra });
+  const done = { at: at + 9, outcome: 'finished' }, edits = [{ at: at + 5, key: 'f' }];
+  const pass = { at: at + 7, outcome: 'tests-passed', durationMs: 1 }, fail = { at: at + 1, outcome: 'failed', state: 'checking', tool: 'bash' };
+  const workers = [
+    w('fine', { events: [pass, done], edits: [{ at: at + 5, key: 'g' }] }),
+    w('untested', { events: [done], edits: [{ at: at + 5, key: 'h' }] }),
+    w('during', { events: [{ ...pass, durationMs: 4 }, done], edits: [{ at: at + 5, key: 'i' }] }),
+    w('red', { events: [fail, done], edits: [{ at: at + 5, key: 'j' }] }),
+    w('asks', { state: 'blocked', events: [fail] }),
+    w('waits', { state: 'waiting', waitingFor: ['asks'] }),
+  ];
+  const data = digest(now);
+  data.observe(workers);
+  const list = briefing({ workers, now: at + 60000, online: true, demo: false, replay: false }, data);
+  assert.deepEqual(list.map(({ kind, id }) => `${kind} ${id}`), ['you asks', 'red red', 'check untested', 'check during', 'good fine']);
+  assert.match(list[0].text, /1 agent waits behind this/);
 });

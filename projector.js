@@ -154,6 +154,7 @@ export function projector(display, exit, { name = () => undefined, focus = () =>
     get active() { return !!frames; },
     get playing() { return playing; },
     get at() { return frames && time; },
+    get frames() { return frames; },
     open(data) {
       frames = data.frames;
       partial = data.truncated;

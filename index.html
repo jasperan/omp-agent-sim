@@ -10,9 +10,11 @@
   <link rel="stylesheet" href="inspector.css" />
   <link rel="stylesheet" href="noticeboard.css" />
   <link rel="stylesheet" href="logbook.css" />
+  <link rel="stylesheet" href="coordination.css" />
   <link rel="stylesheet" href="controls.css" />
   <link rel="stylesheet" href="legacy.css" />
   <link rel="stylesheet" href="building.css" />
+  <link rel="stylesheet" href="wing.css" />
   <main id="office">
     <header>
       <canvas id="wordmark" width="90" height="12" role="img" aria-label="After Hours"></canvas>
@@ -24,6 +26,10 @@
         <canvas id="sky" width="12" height="12" role="img" aria-label="Office weather"></canvas>
         <time id="clock" title="Local time"></time>
       </span>
+      <button id="lookout" data-icon="lookout" hidden aria-label="Control tower" title="Control tower">
+        <span id="lookout-label"></span>
+        <b id="lookout-count"></b>
+      </button>
       <button id="attention" data-icon="attention" data-kind="none" data-hint="N" aria-keyshortcuts="N" aria-label="Needs you" title="Needs you">
         <span>Needs you</span>
         <b id="attention-count">–</b>
@@ -110,6 +116,7 @@
               </select>
             </label>
             <hr />
+            <button id="palette" aria-keyshortcuts="Control+K Meta+K">Find anything</button>
             <button id="reset-tokens" hidden title="Start counting input, output and Oracle savings from now in this tab">Reset token stats</button>
             <button id="restore-tokens" hidden>Show full token totals</button>
             <button id="guide">Office guide</button>
@@ -207,7 +214,7 @@
     <p id="keys" class="unseen">
       Left and right arrows choose an agent, Enter opens their details. Plus and minus zoom, zero fits the office.
       N visits the next agent who needs you. F follows handoffs, T draws the team map, B opens the board, E the building,
-      S the shift report, K the scrapbook and C the crew.
+      S the shift report, K the scrapbook and C the crew. Control or Command with K finds rooms, people and commands.
     </p>
     <p id="announce" class="unseen" aria-live="polite"></p>
   </main>

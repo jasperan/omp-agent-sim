@@ -22,9 +22,81 @@ export function waitLinks(workers, selected) {
   return edges;
 }
 
+// The recorded waits around one worker: everyone it waits for, directly or through others,
+// and everyone who waits for it. `ends` are the last in the chain, who wait for nobody.
+// In a `loop` the worker ends up waiting for itself. Unknown targets are left out.
+export function dependencies(workers, id) {
+  const present = new Set(workers.map((w) => w.id));
+  if (!present.has(id)) return;
+  const edges = waitLinks(workers).filter((edge) => present.has(edge.id));
+  function reach(from, to) {
+    const seen = new Set([id]);
+    // A set also visits what is added to it on the way.
+    for (const here of seen) for (const edge of edges) if (edge[from] === here) seen.add(edge[to]);
+    return seen;
+  }
+  const ahead = reach('parent', 'id'),
+    behind = reach('id', 'parent');
+  const links = edges.filter(
+    (edge) => (ahead.has(edge.parent) && ahead.has(edge.id)) || (behind.has(edge.parent) && behind.has(edge.id)),
+  );
+  ahead.delete(id);
+  behind.delete(id);
+  const waits = new Set(edges.map((edge) => edge.parent));
+  return {
+    id,
+    links,
+    ahead: [...ahead],
+    behind: [...behind],
+    ends: [...ahead].filter((other) => !waits.has(other)),
+    loop: [...ahead].some((other) => behind.has(other)),
+  };
+}
+
+// Dims the room except around the people in `ids`. It is painted small and enlarged, which
+// also softens its edges. Signs and requests are drawn later, so they stay bright for everyone.
+const coarse = 8;
+let shade;
+export function dim(ids) {
+  return (g, actors, body, X, Y) => {
+    shade ??= document.createElement('canvas');
+    const { width, height } = g.canvas,
+      w = Math.ceil(width / coarse),
+      h = Math.ceil(height / coarse),
+      mask = shade.getContext('2d');
+    if (shade.width !== w || shade.height !== h) {
+      shade.width = w;
+      shade.height = h;
+    }
+    mask.globalCompositeOperation = 'copy';
+    mask.fillStyle = '#0b1020a6';
+    mask.fillRect(0, 0, w, h);
+    mask.globalCompositeOperation = 'destination-out';
+    mask.fillStyle = '#000';
+    for (const actor of actors) {
+      if (!ids.has(actor.id)) continue;
+      const { x0, x1, y0, y1 } = body(actor),
+        left = X(x0 - 26),
+        right = X(x1 + 26),
+        top = Y(y0 - 20),
+        bottom = Y(y1 + 14);
+      mask.beginPath();
+      mask.ellipse((left + right) / 2 / coarse, (top + bottom) / 2 / coarse, (right - left) / 2 / coarse,
+        (bottom - top) / 2 / coarse, 0, 0, Math.PI * 2);
+      mask.fill();
+    }
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.drawImage(shade, 0, 0, w * coarse, h * coarse);
+    g.restore();
+  };
+}
+
 // Draw behind labels and selection corners, in the camera's projected pixels.
 export function threads(workers, selected) {
-  const links = teamLinks(workers, selected).concat(waitLinks(workers, selected));
+  return cords(teamLinks(workers, selected).concat(waitLinks(workers, selected)));
+}
+export function cords(links) {
   if (!links.length) return;
   const visible = new Map();
   return (g, actors, body, X, Y, px) => {

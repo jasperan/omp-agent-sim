@@ -1,0 +1,264 @@
+/* The rooms of the east wing. The rules for what a room holds are kept weak on purpose,
+   so that any class a room brings along wins over them. */
+.ah-wing {
+  width: min(1120px, 96vw);
+  max-width: none;
+  height: 92dvh;
+  max-height: 92dvh;
+  padding: 0;
+  overflow: hidden;
+}
+.ah-wing[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ah-wing > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 18px;
+}
+.ah-wing h2 {
+  margin: 0;
+  color: var(--cream);
+}
+.ah-wing h2:focus {
+  outline: 0;
+}
+.ah-wing .wing-close {
+  min-height: 40px;
+  margin-left: 0;
+}
+.wing-hall {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--oak) transparent;
+}
+.wing-art {
+  width: 100%;
+  height: 144px;
+}
+.wing-about {
+  margin: 0;
+  padding: 10px 24px;
+  color: var(--cream);
+  background: #413052;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wing {
+  padding: 20px 24px 32px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.wing-wait {
+  margin: 0;
+  color: var(--muted);
+}
+.wing-fault p {
+  max-width: 64ch;
+}
+
+:where(.wing) :where(h3, h4, p, ul, ol, dl, dd, figure, fieldset) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:where(.wing) :where(h3) {
+  margin: 24px 0 8px;
+  font: 20px/1.2 var(--display);
+  color: var(--gold);
+}
+:where(.wing > h3:first-child, .wing section:first-child > h3:first-child, .wing-fault h3) {
+  margin-top: 0;
+}
+:where(.wing) :where(h4) {
+  margin: 16px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cream);
+}
+:where(.wing) :where(p) {
+  max-width: 78ch;
+}
+:where(.wing) :where(p + p) {
+  margin-top: 8px;
+}
+:where(.wing) :where(small) {
+  color: var(--muted);
+  font-size: 12px;
+}
+:where(.wing) :where(ul, ol) {
+  list-style: none;
+}
+:where(.wing) :where(a) {
+  color: var(--mint);
+  text-underline-offset: 3px;
+}
+:where(.wing) :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+:where(.wing) :where(th, td) {
+  padding: 8px 12px 8px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--edge);
+}
+:where(.wing) :where(thead th) {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+:where(.wing) button {
+  padding: 6px 12px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+:where(.wing) button:where([type='submit']) {
+  color: var(--ink);
+  background: var(--gold);
+  box-shadow: none;
+}
+:where(.wing) button[aria-pressed='true'],
+:where(.wing) button[aria-pressed='true'] strong {
+  color: var(--ink);
+  background: var(--gold);
+}
+:where(.wing) :is(input, select, textarea):where(:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])) {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: inherit;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  font: inherit;
+}
+:where(.wing) :where(label) {
+  color: var(--muted);
+}
+:where(.wing) :where(canvas) {
+  max-width: 100%;
+}
+.wing-fault button {
+  margin-top: 16px;
+}
+
+/* The nine keys under the elevator's own, laid out as the wing is built. */
+.tower-panel h3 {
+  margin: 12px 8px 8px;
+  padding-top: 12px;
+  border-top: 2px solid var(--oak);
+  font: 20px/1.2 var(--display);
+  color: var(--gold);
+}
+.wing-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.tower-panel .wing-keys button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 76px;
+  padding: 8px 4px 6px;
+  text-align: center;
+  background: var(--raised);
+  box-shadow: inset 0 2px var(--edge), inset 0 -3px #1a1630;
+}
+.tower-panel .wing-keys button:is(:hover, [data-lit='true']) {
+  background: var(--hover);
+}
+.wing-keys canvas {
+  width: 24px;
+  height: 24px;
+}
+.tower-panel .wing-keys span {
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+}
+.wing-keys button[data-note]::after {
+  content: attr(data-note);
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  padding: 2px 4px;
+  color: var(--ink);
+  background: var(--coral);
+  font: 700 11px/1.2 var(--mono);
+}
+
+/* On the bar only while something is about to collide or a limit is close. */
+#lookout {
+  margin-left: auto;
+}
+#lookout:not([hidden]) + #attention {
+  margin-left: 0;
+}
+#office > header #lookout {
+  color: var(--cream);
+  background: #7a3543;
+  box-shadow: inset 0 2px #994957, inset 0 -3px var(--coral);
+}
+#office > header #lookout[data-level='medium'] {
+  background: #6d3f35;
+  box-shadow: inset 0 2px #8d5743, inset 0 -3px var(--gold);
+}
+#lookout b {
+  font: 20px/1 var(--display);
+}
+@container bar (width < 1100px) {
+  #office > header #lookout span {
+    display: none;
+  }
+}
+
+@media (max-width: 860px), (orientation: portrait), (max-height: 600px) {
+  .ah-wing {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+  }
+  .ah-wing > header {
+    padding-left: 14px;
+    gap: 10px;
+  }
+}
+@media (max-width: 600px) {
+  .wing-art {
+    height: 108px;
+  }
+  .wing-about {
+    padding: 10px 14px;
+  }
+  .wing {
+    padding: 16px 14px 28px;
+  }
+}
+@media (max-height: 600px) {
+  .wing-art {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  :where(.wing) :where(button, select, input:not([type='checkbox'], [type='radio'])) {
+    min-height: 44px;
+  }
+  .ah-wing .wing-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

@@ -3,6 +3,7 @@ import { builds, colors, drawHead, moods } from './workers.js';
 import { clothes, accessory, faceware } from './clothes.js';
 import { box, disc, line } from './workbench.js';
 import { kinds } from './attention.js';
+import { drawPin } from './academy-pins.js';
 
 const ink = '#201c37',
   gold = '#ffbf56',
@@ -107,9 +108,9 @@ export function createPortrait(canvas) {
     else if (!still && !request && !typing && t % 53 < 6) mood = moods.aside;
     const breath = still ? 0 : Math.floor(t / 9) % 2,
       twitch = !still && !away && t % 47 < 2 ? -1 : 0;
-    const { look, outfit, garment, role } = actor;
+    const { look, outfit, garment, role, pin } = actor;
     const worn = Object.values(actor.lookExtras ?? {});
-    const key = [look, outfit, garment, actor.accessory, worn, role, request, away, typing, mood, breath, twitch].join();
+    const key = [look, outfit, garment, actor.accessory, worn, pin?.kind, pin?.tier, pin?.color, role, request, away, typing, mood, breath, twitch].join();
     if (key === drawn) return;
     drawn = key;
 
@@ -130,6 +131,7 @@ export function createPortrait(canvas) {
     clothes(g, { ...actor, walk: null, seat: 0 }, x, y + 18);
     drawHead(g, actor, mood, x, y, request === 'failure', 0, twitch, 0, 0);
     accessory(g, actor.accessory, x, y - 1);
+    if (pin) drawPin(g, pin, x, y - 1);
     faceware(g, actor, x, y - 1);
     if (role === 'lead') crown(g, x, y - 16);
     box(g, 0, 51, width, 9, ink);
