@@ -8,15 +8,14 @@
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { storeFor } from './memory.mjs';
-import { createCounter } from './result-tokens.mjs';
+import { estimate, tokenScale } from './token-size.mjs';
 import { toolName } from './signals.mjs';
 
 const version = 1,
   keptEvents = 20_000,
   keptFor = 30 * 86_400_000;
 const maxFiles = 40, // Files named by one event
-  maxHeld = 32, // Reads kept until it is known whether Oracle shortened the original
-  maxHeldText = 1 << 20;
+  maxHeld = 32; // Reads kept until it is known whether Oracle shortened the original
 // Both ends of a message log it, and OMP writes the logs one after another.
 const mailSettles = 5000;
 
@@ -44,7 +43,7 @@ export class Ledger {
   #created; // Records from before this were copied from another session.
   #heard = [];
   #out = [];
-  #fetched = []; // Reads of saved originals, with what they returned
+  #fetched = []; // Reads of saved originals
   #turn; // { id, at } of the task at hand
   #ended;
   #total; // The running total that some runtimes report
@@ -145,8 +144,11 @@ export class Ledger {
     } else if (message?.role === 'toolResult') {
       const file = this.#originals.get(message.toolCallId);
       if (!file || message.isError !== false || !action?.output) return;
+      const { count, texts } = action.output;
       const event = this.#make('recover', at, message.toolCallId, { tool: 'read', outcome: 'ok', ref: hash(this.#tree, file) });
-      if (event) this.#fetched.push([event, action.output]);
+      if (!event) return;
+      event.output = count ?? estimate(texts.reduce((sum, text) => sum + text.length, 0), event.model);
+      this.#fetched.push(event);
     }
   }
 
@@ -169,6 +171,9 @@ export class Ledger {
   // `avoided` and `returned` are those of replies before the savings were known.
   shorten(event, { saved, tokens, avoided, returned }) {
     if (!(saved > 0)) return;
+    const scale = tokenScale(event.model);
+    saved = Math.round(saved * scale);
+    tokens = tokens && Math.round(tokens * scale);
     this.#out.push({ ...event, saved, input: tokens, output: tokens && tokens - saved, avoided: avoided || undefined, returned: returned || undefined });
   }
 
@@ -228,22 +233,11 @@ export class Ledger {
     this.#tail = false;
     this.#journal.add(this.#out);
     this.#out = [];
-    for (const [event, output] of this.#fetched.splice(0)) this.#journal.recover(event, output);
+    for (const event of this.#fetched.splice(0)) this.#journal.recover(event);
   }
 }
 
-// Counts tokens in a thread that starts with the first text. Answers keep their order.
-function tokenCounter() {
-  const asked = [];
-  let ask;
-  return (output, answer) => {
-    ask ??= createCounter((receipt) => asked.shift()(receipt.output));
-    asked.push(answer);
-    ask('', { action: { output } });
-  };
-}
-
-export function createJournal(root, { durable = false, now = Date.now, wait = 1000, keep = keptEvents, tokens = tokenCounter() } = {}) {
+export function createJournal(root, { durable = false, now = Date.now, wait = 1000, keep = keptEvents } = {}) {
   const store = durable ? storeFor(root, '-journal') : undefined,
     file = store?.file.replace(/json$/, 'jsonl');
   const boot = randomBytes(4).toString('hex'),
@@ -373,10 +367,7 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
       }
       for (const ref of found)
         for (let i = held.length - 1; i >= 0; i--)
-          if (held[i].event.ref === ref) {
-            const [{ event, output }] = held.splice(i, 1);
-            journal.recover(event, output);
-          }
+          if (held[i].ref === ref) journal.recover(...held.splice(i, 1));
     },
     // Records from before `at` are known to be missing.
     gap(at) {
@@ -385,11 +376,10 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
       seq++;
       later(JSON.stringify({ v: version, gap: at }));
     },
-    recover(event, output) {
+    recover(event) {
       if (ids.has(event.id) || event.at < horizon()) return;
-      if (refs.has(event.ref)) return tokens(output, (n) => journal.add([{ ...event, output: n }]));
-      if (output.texts?.reduce((sum, text) => sum + text.length, 0) > maxHeldText) return;
-      held.push({ event, output });
+      if (refs.has(event.ref)) return journal.add([event]);
+      held.push(event);
       if (held.length > maxHeld) held.shift();
     },
     get cursor() {

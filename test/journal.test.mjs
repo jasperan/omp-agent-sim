@@ -50,7 +50,7 @@ function studio(t) {
     },
     office({ sources, ...options } = {}) {
       let shown;
-      const journal = createJournal(root, { tokens: ({ texts }, answer) => answer(texts.join('').length), ...options });
+      const journal = createJournal(root, options);
       const watcher = watchOffice(root, (json) => (shown = json), undefined, undefined, { sources, journal });
       const close = () => {
         watcher.stop();
@@ -172,7 +172,7 @@ test('only a shortened result that arrived is told, and each exact recovery of i
   const [before, after] = events.filter((e) => e.kind === 'usage');
   assert.deepEqual([before.avoided, told.avoided, after.avoided.toFixed(6)], [undefined, undefined, '0.012000'], 'told with the reply that saved it');
   assert.deepEqual([key, task], [result.key, result.task]);
-  assert.deepEqual(recover.map((e) => [e.worker === idFor(lead), e.ref, e.output]), [[true, ref, 12], [false, ref, 4]]);
+  assert.deepEqual(recover.map((e) => [e.worker === idFor(lead), e.ref, e.output]), [[true, ref, 3], [false, ref, 1]]);
   assert.doesNotMatch(JSON.stringify(events), /SECRET|local:/);
 });
 

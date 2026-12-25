@@ -6,6 +6,7 @@ import { Signals } from './signals.mjs';
 import { Postmarks, attachPostmarks } from './postmarks.mjs';
 import { Actions } from './result-tokens.mjs';
 import { originalOf, savedAs } from './journal.mjs';
+import { estimate, tokenScale } from './token-size.mjs';
 
 export const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const quietAfter = 120_000;
@@ -176,10 +177,13 @@ class TaskStats {
     if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, avoided, returned });
   }
 
-  // One reply was asked for with every held receipt in place of its original.
-  sent(usage) {
-    const priced = usage.cost?.total > 0,
-      { fresh, held } = priced ? inputRates(usage) : { fresh: 0, held: 0 };
+  // One reply was asked for with every held receipt in place of its original. Sizes are
+  // the plugin's estimates, so the prices make up for how this model counts.
+  sent(usage, model) {
+    const scale = tokenScale(model),
+      rates = usage.cost?.total > 0 ? inputRates(usage) : { fresh: 0, held: 0 },
+      fresh = rates.fresh * scale,
+      held = rates.held * scale;
     let first = 0,
       later = 0,
       returned = 0,
@@ -211,11 +215,11 @@ class TaskStats {
     this.held = [];
   }
 
-  message({ role, usage, content, toolCallId, isError }) {
+  message({ role, model, usage, content, toolCallId, isError }) {
     if (role === 'assistant') {
       if (Number.isFinite(usage?.cost?.total) && usage.cost.total > 0) this.cost += usage.cost.total;
       // A request that failed or was stopped early reports no input.
-      if (usage?.input > 0 || usage?.cacheRead > 0 || usage?.cacheWrite > 0) this.sent(usage);
+      if (usage?.input > 0 || usage?.cacheRead > 0 || usage?.cacheWrite > 0) this.sent(usage, model);
       this.reads.clear();
       for (const part of Array.isArray(content) ? content : []) {
         if (part?.type !== 'toolCall' || part.name !== 'read') continue;
@@ -238,8 +242,7 @@ class TaskStats {
     this.chars += chars;
     const of = !isError && this.reads.get(toolCallId);
     if (of) {
-      // Counted as the plugin counts what it saves.
-      const read = { of, tokens: Math.ceil(chars / 4), first: 0, later: 0 };
+      const read = { of, tokens: estimate(chars), first: 0, later: 0 };
       of.reads.push(read);
       this.held.push(read);
     } else if (artifact && toolCallId) {
@@ -293,6 +296,14 @@ class Session {
     this.signals = new Signals(!who.parent);
   }
 
+  // What Oracle saved, in tokens of the first model the session used.
+  get reduced() {
+    const { saved, toolInput } = this.vector ?? {};
+    if (!saved) return {};
+    if (this.signals.model) this.scale ??= tokenScale(this.signals.model);
+    const { scale = 1 } = this;
+    return { saved: Math.round(saved * scale), toolInput: Math.round(toolInput * scale) };
+  }
   // Returns the records that ended an action, each with that `action`. A session
   // read anew has only those logged after `since`, so that its history isn't kept.
   read(since = Infinity) {
@@ -461,10 +472,10 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
   }
   // A session is credited whenever its log is read, whether or not it is on show. Sizes
   // still being looked up are credited once they are known.
-  function credit({ who, signals, vector, task, createdAt, mtimeMs }) {
+  function credit({ who, signals, vector, reduced, task, createdAt, mtimeMs }) {
     if (!daily || !(task || vector)) return;
     if (savings && (vector?.retryAt !== undefined || (vector?.legacy && task?.receipts.size))) return;
-    const seen = !scope || scope.ids.has(who.id) ? vector : undefined;
+    const seen = !scope || scope.ids.has(who.id) ? reduced : undefined;
     daily.observe(who.id, { created: createdAt, at: Math.min(Date.now(), signals.at || mtimeMs), partial: signals.partial,
       counted: { ...task, saved: seen?.saved, toolInput: seen?.toolInput } });
   }
@@ -543,12 +554,13 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       }
       if (vector && (!scope || scope.ids.has(who.id))) {
         if (vector.saved) {
-          totals.saved += vector.saved;
-          totals.toolInput += vector.toolInput;
-          counter.saved += Math.max(0, vector.saved - counted.saved);
-          counter.toolInput += Math.max(0, vector.toolInput - counted.toolInput);
-          counted.saved = vector.saved;
-          counted.toolInput = vector.toolInput;
+          const { saved, toolInput } = session.reduced;
+          totals.saved += saved;
+          totals.toolInput += toolInput;
+          counter.saved += Math.max(0, saved - counted.saved);
+          counter.toolInput += Math.max(0, toolInput - counted.toolInput);
+          counted.saved = saved;
+          counted.toolInput = toolInput;
         }
         if (vector.legacy && task?.receipts.size && vector.retryAt === undefined) {
           vector.legacy = false;
