@@ -152,13 +152,21 @@ test('percentage-only sessions recover exact savings in scope without replacing 
   assert.equal(totals.counter.toolInput, 9000);
 });
 
-test('only delivered summaries save characters and input cost, including legacy receipts and unchanged tool text', async t => {
+test('delivered summaries save characters once and cost on every reply until a compaction, including legacy receipts', async t => {
   const root = mkdtempSync(join(tmpdir(), 'office-cost-'));
   mkdirSync(join(root, 'grove'));
   const timestamp = new Date().toISOString();
   const summary = 'short\nFull output: local://1.log';
   const receipt = (toolCallId, text) => ({ type: 'message', message: { role: 'toolResult', toolName: 'read',
     toolCallId, content: [{ type: 'text', text }] } });
+  const reply = usage => ({ type: 'message', message: { ...calls('read'), usage } });
+  // New input costs 0.0001 a token here, and reading the cache a tenth of that.
+  const next = reply({ input: 2, output: 4, cacheRead: 100, cacheWrite: 50,
+    cost: { total: 0.01, input: 0.0001, cacheRead: 0.001, cacheWrite: 0.005 } });
+  // Eight tokens of a shortened original, and a file that Oracle never shortened.
+  const back = { type: 'message', message: { ...next.message, content: ['1', '9'].map(n =>
+    ({ type: 'toolCall', id: `back${n}`, name: 'read', arguments: { path: `local://${n}.log:1-9` } })) } };
+  const stopped = reply({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } });
   for (const id of ['one', 'two']) {
     const rows = [
       { type: 'session', id },
@@ -169,6 +177,7 @@ test('only delivered summaries save characters and input cost, including legacy 
         ...(id === 'one' && { saved: 10, callId: 'private', originalChars: 100, savedTokens: 10 }) } },
       receipt('private', summary),
       receipt('failed', 'original'),
+      stopped, next, back, receipt('back1', 'x'.repeat(32)), receipt('back9', 'x'.repeat(32)), next, next, { type: 'compaction' }, next,
     ];
     writeFileSync(join(root, 'grove', `${id}.jsonl`), rows.map(row => JSON.stringify({ ...row, timestamp }) + '\n').join(''));
   }
@@ -181,10 +190,14 @@ test('only delivered summaries save characters and input cost, including legacy 
   watcher.refresh();
   watcher.refresh();
   const { counter } = JSON.parse(snapshot).totals;
-  assert.equal(counter.chars, 2 * (summary.length + 10));
+  assert.equal(counter.chars, 2 * (summary.length + 10 + 64));
   assert.equal(counter.charsSaved, 300 - 2 * summary.length);
-  assert.equal(counter.cost, 0.004);
-  assert.equal(counter.avoided, 0.002);
+  assert.equal(counter.cost.toFixed(6), '0.104000');
+  // 30 tokens in all, sent as new input once and read from the cache three times.
+  assert.equal(counter.avoided.toFixed(6), '0.003900');
+  assert.equal(counter.reread.toFixed(6), '0.000900');
+  // 16 tokens came back, sent as new input once and read from the cache once.
+  assert.equal(counter.returned.toFixed(6), '0.001760');
   assert.doesNotMatch(JSON.stringify(counter), /private|local:/);
 });
 
@@ -202,7 +215,7 @@ test('a finished task reports its own savings as shares, measured from the end o
       data: { session: 'lead', reduction, saved, callId: id, originalChars: original, savedTokens: 10 } },
     { type: 'message', message: { role: 'toolResult', toolName: 'read', toolCallId: id, content: summary } },
   ].map(line).join('');
-  const stop = line({ type: 'message', message: turn[2] });
+  const stop = line({ type: 'message', message: { ...turn[2], usage: { input: 10, output: 4, cost: { total: 0.01, input: 0.01 } } } });
   writeFileSync(file, line({ type: 'session', id: 'lead' }));
   const watcher = watchOffice(root, json => { snapshot = JSON.parse(json); next?.(); }, () => [identity(root, file).id]);
   t.after(() => { watcher.stop(); rmSync(root, { recursive: true, force: true }); });
@@ -214,12 +227,13 @@ test('a finished task reports its own savings as shares, measured from the end o
   };
   assert.equal(await append(task('a', 10, 50, 100)), undefined, 'not before the task is done');
   const { at, ...first } = await append(stop);
-  assert.deepEqual(first, { tokens: 50, chars: 50, cost: 25 });
+  assert.deepEqual(first, { tokens: 50, chars: 50, cost: 20 });
   assert.equal(await append(task('b', 100, 80, 200)), undefined);
   const second = await append(stop);
   assert.ok(second.at >= at);
   // 90 of 105 tokens and 150 of 200 characters, without the first task's 10 of 20 and 50 of 100.
-  assert.deepEqual([second.tokens, second.chars, second.cost], [85.71, 75, 25]);
+  // Both replies of the second task still went out without what the first one saved.
+  assert.deepEqual([second.tokens, second.chars, second.cost], [85.71, 75, 42.86]);
 });
 
 function office(t) {

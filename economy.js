@@ -9,7 +9,7 @@ const known = (n) => Number.isFinite(n) && n >= 0;
 export const emptySum = () => ({
   replies: 0, priced: 0, cost: 0, input: 0, cached: 0, output: 0, // `input` includes what was read from cache.
   calls: 0, failures: 0, requestFailures: 0, passes: 0, failedTests: 0, shipped: 0,
-  shortened: 0, saved: 0, avoided: 0, unpricedSavings: 0, readBack: 0,
+  shortened: 0, saved: 0, avoided: 0, returned: 0, unpricedSavings: 0, readBack: 0,
   stopped: 0, repair: 0, unresolved: 0, // Parts of `cost`
 });
 export function addSum(sum, more) {
@@ -27,6 +27,9 @@ function count(sum, e) {
       if (known(e.input)) sum.input += e.input;
       if (known(e.cache)) sum.cached += e.cache;
       if (known(e.output)) sum.output += e.output;
+      if (known(e.avoided)) sum.avoided += e.avoided;
+      if (known(e.returned)) sum.returned += e.returned;
+      if (known(e.unpricedSavings)) sum.unpricedSavings += e.unpricedSavings;
       break;
     case 'result':
       if (e.tool) sum.calls++;
@@ -39,7 +42,7 @@ function count(sum, e) {
       sum.shortened++;
       if (known(e.saved)) sum.saved += e.saved;
       if (known(e.avoided)) sum.avoided += e.avoided;
-      else sum.unpricedSavings++;
+      if (known(e.returned)) sum.returned += e.returned;
       break;
     case 'recover':
       if (e.outcome !== 'failed' && known(e.output)) sum.readBack += e.output;

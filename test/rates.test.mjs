@@ -21,13 +21,16 @@ test('reset measures only new model usage and weighted tool savings even after a
 });
 
 test('character and dollar savings compare sums from the same interval, never an unpriced estimate', () => {
-  const mark = { since: start, chars: 100, charsSaved: 30, cost: 0.001, avoided: 0.0001, unpriced: 1 };
-  const counter = { since: start, chars: 18732, charsSaved: 73377, cost: 0.005, avoided: 0.0035, unpriced: 1 };
+  const mark = { since: start, chars: 100, charsSaved: 30, cost: 0.001, avoided: 0.0001, reread: 0.00005, unpriced: 1 };
+  const counter = { since: start, chars: 18732, charsSaved: 73377, cost: 0.005, avoided: 0.0035, reread: 0.00105, unpriced: 1 };
   const stats = tokenStats({ counter }, mark);
   assert.deepEqual(stats.chars, { before: 91979, after: 18632, reduction: '−79.74%' });
   assert.equal(stats.cost.before.toFixed(4), '0.0074');
   assert.equal(stats.cost.after.toFixed(4), '0.0040');
   assert.equal(stats.cost.reduction, '−45.95%');
+  assert.equal(stats.reread.toFixed(4), '0.0010');
+  const read = (returned) => tokenStats({ counter: { ...counter, cost: 0.01, avoided: 0.002, returned, unpriced: 0 } }).cost.reduction;
+  assert.deepEqual([read(0.001), read(0.004)], ['−9.09%', '+25%'], 'reading originals back can cost more than was saved');
   assert.deepEqual(tokenStats({ counter: { ...counter, avoided: 0 } }).cost,
     { before: null, after: 0.005, reduction: '—' });
 });

@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { storeFor, writeStore } from './memory.mjs';
 
 const version = 1, dayLength = 86_400_000, keptDays = 14, keptSessions = 30 * dayLength;
-const sums = ['saved', 'toolInput', 'charsSaved', 'chars', 'avoided', 'cost'];
+// Rows are kept in this order, so a new sum goes last.
+const sums = ['saved', 'toolInput', 'charsSaved', 'chars', 'avoided', 'cost', 'returned'];
 
 export function createSavings(root, { now = Date.now, wait = 1000 } = {}) {
   const store = storeFor(root, '-savings');
@@ -45,7 +46,7 @@ export function createSavings(root, { now = Date.now, wait = 1000 } = {}) {
         const value = counted[key] ?? 0, mark = row?.[i + 1] ?? (fresh ? 0 : value);
         if (value > mark) {
           day ??= days[new Date(at).toISOString().slice(0, 10)] ??= Object.fromEntries(sums.map((k) => [k, 0]));
-          day[key] += value - mark;
+          day[key] = (day[key] ?? 0) + value - mark;
         }
         next.push(partial ? value : Math.max(value, mark));
         changed ||= next[i + 1] !== mark;

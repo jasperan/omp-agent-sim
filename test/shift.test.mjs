@@ -30,7 +30,7 @@ test('overlapping tails count equal-time results once and distinguish a later pa
 test('the savings trend compares sums and leaves unmeasured days blank', () => {
   const none = { charsSaved: 0, chars: 0, avoided: 0, cost: 0 };
   const { total, days } = savingsTrend({
-    '2026-12-23': { saved: 20, toolInput: 40, charsSaved: 60, chars: 140, avoided: 2, cost: 6 },
+    '2026-12-23': { saved: 20, toolInput: 40, charsSaved: 60, chars: 140, avoided: 3, returned: 1, cost: 6 },
     '2026-12-24': { ...none, saved: 1, toolInput: 40 },
   }, now);
   assert.equal(days.length, 14);

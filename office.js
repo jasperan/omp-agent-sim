@@ -464,17 +464,19 @@ function showTotals() {
   if (!totals) return;
   // Do not charge a lookup already in progress at reset to the new interval.
   if (baseline?.since === totals.counter.since && baseline.pendingDetails && !totals.pendingDetails) {
-    const { saved, toolInput, charsSaved, avoided, unpriced } = totals.counter;
-    setBaseline({ ...baseline, ...(baseline.pending && { saved, toolInput }), charsSaved, avoided, unpriced, pendingDetails: false });
+    const { saved, toolInput, charsSaved, avoided, reread, returned, unpriced } = totals.counter;
+    setBaseline({ ...baseline, ...(baseline.pending && { saved, toolInput }), charsSaved, avoided, reread, returned, unpriced, pendingDetails: false });
   }
-  const { input, output, tokens, chars, cost, tracking } = tokenStats(totals, baseline);
+  const { input, output, tokens, chars, cost, avoided, reread, returned, tracking } = tokenStats(totals, baseline);
   const prefix = totals.counter.partial && !tracking ? '≥' : '';
   text('token-in', prefix + digits.format(input));
   text('token-out', prefix + digits.format(output));
   text('stats-period', tracking ? `Since ${baseline.at}` : 'Cumulative');
   showComparison('tool', tokens, digits, 'Tool tokens processed by Oracle Vector Agent: original → returned');
   showComparison('chars', chars, digits, 'All observed OMP tool text, including unchanged results: original → delivered');
-  showComparison('cost', cost, usd, 'Estimated without Oracle → reported task cost (USD). Each saved token priced once at the requesting model’s uncached input rate.');
+  showComparison('cost', cost, usd, 'Estimated without Oracle → reported task cost (USD). Saved tokens are priced as new input once, then as cache reads for every later reply until a compaction. Reading originals back is taken off.');
+  if (cost.before != null && avoided > 0)
+    el('cost-stat').title += `: ${usd.format(avoided - reread)} at first, ${usd.format(reread)} on later replies, less ${usd.format(returned)} for reading originals back`;
 }
 
 function refresh() {

@@ -157,7 +157,8 @@ test('only a shortened result that arrived is told, and each exact recovery of i
     saved(3, 'a'), answers(4, 'a', 'bash', {}, full(7)),
     saved(5, 'b'), answers(6, 'b', 'bash'), // Oracle shortened it, but the original was delivered.
     answers(7, 'c', 'bash', {}, full(8)), // Shortened by something else
-    asks(8, [call('d', 'read', { path: 'local://7.log:1-40' }), call('e', 'read', { path: 'local://8.log' }), call('f', 'read', { path: 'local://7.log' })]),
+    asks(8, [call('d', 'read', { path: 'local://7.log:1-40' }), call('e', 'read', { path: 'local://8.log' }), call('f', 'read', { path: 'local://7.log' })],
+      { usage: { input: 10, output: 1, cost } }),
     answers(9, 'd', 'read', {}, 'twelve chars'), answers(9, 'e', 'read'), answers(9, 'f', 'read', { isError: true }));
   // A teammate shares the lead's local files.
   log('lead/Helper.jsonl', row(1, { type: 'session', id: 'two', cwd: '/grove' }), user(2),
@@ -165,10 +166,11 @@ test('only a shortened result that arrived is told, and each exact recovery of i
   const { events } = office().read();
   const shorten = events.filter((e) => e.kind === 'shorten'), recover = events.filter((e) => e.kind === 'recover');
   assert.equal(shorten.length, 1);
-  const [{ ref, key, task, avoided, ...told }] = shorten;
+  const [{ ref, key, task, ...told }] = shorten;
   const result = events.find((e) => e.kind === 'result' && e.at === told.at);
   assert.deepEqual([told.saved, told.input, told.output, told.tool, told.at], [60, 100, 40, 'bash', start + 4000]);
-  assert.ok(Math.abs(avoided - 0.012) < 1e-12);
+  const [before, after] = events.filter((e) => e.kind === 'usage');
+  assert.deepEqual([before.avoided, told.avoided, after.avoided.toFixed(6)], [undefined, undefined, '0.012000'], 'told with the reply that saved it');
   assert.deepEqual([key, task], [result.key, result.task]);
   assert.deepEqual(recover.map((e) => [e.worker === idFor(lead), e.ref, e.output]), [[true, ref, 12], [false, ref, 4]]);
   assert.doesNotMatch(JSON.stringify(events), /SECRET|local:/);

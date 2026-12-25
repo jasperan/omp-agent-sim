@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createSavings } from '../savings.mjs';
 
 const day = 86_400_000, start = Date.UTC(2026, 11, 20, 12);
-const count = (k) => ({ saved: 10 * k, toolInput: 20 * k, charsSaved: 30 * k, chars: 70 * k, avoided: k, cost: 3 * k });
+const count = (k) => ({ saved: 10 * k, toolInput: 20 * k, charsSaved: 30 * k, chars: 70 * k, avoided: k, cost: 3 * k, returned: 4 * k });
 
 test('daily savings survive restarts, credit work done meanwhile to its own day and never count twice', async (t) => {
   const data = mkdtempSync(join(tmpdir(), 'office-daily-')), before = process.env.AFTER_HOURS_DATA;

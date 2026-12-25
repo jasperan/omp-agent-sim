@@ -25,6 +25,9 @@ const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
 const list = (value) => (Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : []);
 const kinds = { start: 'start', input: 'input', finished: 'finish', stopped: 'finish' };
 const original = /^local:\/\/([\w.-]+)(?::[\w,+:-]*)?$/;
+// The local:// file that a read asks for, and the one a shortened result names.
+export const originalOf = (path) => original.exec(path)?.[1];
+export const savedAs = (text) => /\nFull output: local:\/\/([\w.-]+)/.exec(text.slice(text.lastIndexOf('\nFull output: local://')))?.[1];
 
 // Writes one session's part of the journal. Signals and Postmarks must have taken
 // each record before push() does. Events wait in `#out` until flush(), since a long
@@ -46,6 +49,7 @@ export class Ledger {
   #ended;
   #total; // The running total that some runtimes report
   #last; // The event of the result just read
+  #reply; // The event of the usage just read
   #originals = new Map(); // Outstanding reads of local:// files -> their names
   #instant; // Events at one time are told apart by their order.
   #order = new Map();
@@ -80,7 +84,7 @@ export class Ledger {
       heard = this.#heard,
       at = Date.parse(record.timestamp);
     this.#heard = [];
-    this.#last = undefined;
+    this.#last = this.#reply = undefined;
     if (!Number.isFinite(at)) return;
     if (this.#ended && signals.state && !signals.done) this.#turn = { id: hash(this.#who.id, 'turn', at), at };
     this.#ended = signals.done || (this.#ended && !signals.state);
@@ -125,7 +129,7 @@ export class Ledger {
       spent = Object.fromEntries(Object.entries(spent).map(([key, n]) => [key, n - before[key]]));
     }
     const cost = Number.isFinite(usage?.cost?.total) && usage.cost.total > 0 ? usage.cost.total : undefined;
-    if (spent.input || spent.output || cost) this.#add('usage', at, undefined, { ...spent, cost });
+    if (spent.input || spent.output || cost) this.#reply = this.#add('usage', at, undefined, { ...spent, cost });
   }
 
   // The agent fetched a saved original again. Whether Oracle had shortened it is the
@@ -135,7 +139,7 @@ export class Ledger {
     if (message?.role === 'assistant') {
       this.#originals.clear();
       for (const { type, id, name, arguments: args } of list(message.content)) {
-        const file = type === 'toolCall' && name === 'read' && original.exec(args?.path)?.[1];
+        const file = type === 'toolCall' && name === 'read' && originalOf(args?.path);
         if (file) this.#originals.set(id, file);
       }
     } else if (message?.role === 'toolResult') {
@@ -149,14 +153,23 @@ export class Ledger {
   // The result just read is a summary that names the saved original. Returns the
   // event to complete with shorten() once the savings are known.
   receipt(callId, text) {
-    const file = /\nFull output: local:\/\/([\w.-]+)/.exec(text.slice(text.lastIndexOf('\nFull output: local://')))?.[1];
+    const file = savedAs(text);
     if (!file || !this.#last) return;
     const { at, tool, key } = this.#last;
     return this.#make('shorten', at, callId, { tool, key, ref: hash(this.#tree, file) });
   }
-  shorten(event, { saved, tokens, avoided }) {
+  // What shortened results saved on the reply just read, and what originals read back
+  // cost it. Of `unpriced` results it isn't known.
+  spare({ avoided, returned, unpriced }) {
+    if (!this.#reply) return;
+    if (avoided > 0) this.#reply.avoided = avoided;
+    if (returned > 0) this.#reply.returned = returned;
+    if (unpriced) this.#reply.unpricedSavings = unpriced;
+  }
+  // `avoided` and `returned` are those of replies before the savings were known.
+  shorten(event, { saved, tokens, avoided, returned }) {
     if (!(saved > 0)) return;
-    this.#out.push({ ...event, saved, input: tokens, output: tokens && tokens - saved, avoided: avoided || undefined });
+    this.#out.push({ ...event, saved, input: tokens, output: tokens && tokens - saved, avoided: avoided || undefined, returned: returned || undefined });
   }
 
   // Messages and waits name other workers, so they are known only when all are.

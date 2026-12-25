@@ -147,13 +147,13 @@ export function mount(root, api) {
       rows.length ? make('p', { className: 'eco-quiet' }, 'This says when money was spent, not that the failure caused it.') : undefined);
   }
   function saved(sum, since) {
-    const { all, unmatched } = recovery(events, since), net = all.gross - all.returned;
+    const { all, unmatched } = recovery(events, since), net = all.gross - all.returned, value = sum.avoided - sum.returned;
     refill(savings, make('h3', {}, 'Oracle savings'), all.shortened
       ? figures([
           ['Removed from tool results', `${tokens(all.gross)} tokens`, `Across ${some(all.shortened, 'result')}`],
           ['Read back later', `${tokens(all.returned)} tokens`, all.unmeasured ? `${some(all.unmeasured, 'read')} without a count` : `${some(all.opened, 'original')} opened again`],
           ['Net', `${tokens(net)} tokens`, net < 0 ? 'Reading back cost more than was removed' : undefined],
-          ['Estimated value', sum.avoided ? `${sum.unpricedSavings ? '≥ ' : ''}${usd(sum.avoided)}` : 'No price known', 'Before read-backs, each token priced once as uncached input'],
+          ['Estimated value', sum.avoided ? `${sum.unpricedSavings ? '≥ ' : ''}${value < 0 ? '−' : ''}${usd(Math.abs(value))}` : 'No price known', `After ${usd(sum.returned)} of read-backs. Priced as new input once, then as cache reads on later replies`],
         ])
       : make('p', { className: 'eco-quiet' }, unmatched ? 'Originals were read, but what they had saved is older than this period.' : 'Oracle shortened no tool result in this period.'),
     all.shortened ? make('p', {}, make('button', { type: 'button', className: 'eco-more', data: { key: 'laboratory' }, onclick: () => api.open('laboratory') }, 'Open the laboratory')) : undefined);

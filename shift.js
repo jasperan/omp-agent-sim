@@ -105,16 +105,19 @@ export function briefing(view, data) {
 
 // Shares of the server's daily sums, never averages of percentages. A day without a
 // measure has none.
-const sums = ['saved', 'toolInput', 'charsSaved', 'chars', 'avoided', 'cost'];
+const sums = ['saved', 'toolInput', 'charsSaved', 'chars', 'avoided', 'cost', 'returned'];
 const part = (saved, whole) => whole > 0 ? 100 * saved / whole : undefined;
 export function savingsTrend(days, now, span = 14) {
   const list = Array.from({ length: span }, (_, i) => dayKey(now - (span - 1 - i) * 86400000));
   const total = Object.fromEntries(sums.map(key => [key, list.reduce((n, date) => n + (days[date]?.[key] ?? 0), 0)]));
-  const shares = d => ({
-    tokens: part(d.saved, d.toolInput),
-    chars: part(d.charsSaved, d.chars + d.charsSaved),
-    cost: part(d.avoided, d.cost + d.avoided),
-  });
+  const shares = d => {
+    const net = d.avoided - (d.returned ?? 0);
+    return {
+      tokens: part(d.saved, d.toolInput),
+      chars: part(d.charsSaved, d.chars + d.charsSaved),
+      cost: part(net, d.cost + net),
+    };
+  };
   return { total: shares(total), days: list.map(date => ({ date, ...(days[date] && shares(days[date])) })) };
 }
 
@@ -226,7 +229,7 @@ export function createShift({ select, storage }) {
     })));
     if (items.length > shown.length) add('small', `${items.length - shown.length} more, less pressing. They are on the card below or in Needs you.`);
   }
-  const percent = n => n === undefined ? '—' : `${n > 0 ? '−' : ''}${n > 0 && n < 0.1 ? '<0.1' : Number(n.toFixed(1))}%`;
+  const percent = n => n === undefined ? '—' : `${n > 0 ? '−' : n < 0 ? '+' : ''}${n > 0 && n < 0.1 ? '<0.1' : Number(Math.abs(n).toFixed(1))}%`;
   function trends(record) {
     const { total, days: list } = savingsTrend(record, view.now);
     add('h3', 'Oracle savings by day · UTC');
@@ -236,7 +239,7 @@ export function createShift({ select, storage }) {
       const bars = make('div', 'bars', ...list.map(day => {
         const bar = make('i'), n = day[key];
         if (n === undefined) bar.dataset.empty = '';
-        else bar.style.height = `${Math.min(100, n)}%`;
+        else bar.style.height = `${Math.max(0, Math.min(100, n))}%`;
         bar.title = `${day.date}: ${n === undefined ? 'not measured' : percent(n)}`;
         return bar;
       }));

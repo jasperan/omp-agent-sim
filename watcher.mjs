@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { Signals } from './signals.mjs';
 import { Postmarks, attachPostmarks } from './postmarks.mjs';
 import { Actions } from './result-tokens.mjs';
+import { originalOf, savedAs } from './journal.mjs';
 
 export const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const quietAfter = 120_000;
@@ -118,18 +119,32 @@ export function attachWaits(workers, note) {
   });
 }
 
+// What a token of new input cost in one reply, and one the conversation already held.
+function inputRates({ cost, ...usage }) {
+  const rate = (key) => (cost[key] > 0 && cost[key] <= cost.total && usage[key] > 0 ? cost[key] / usage[key] : 0);
+  const fresh = rate('cacheWrite') || rate('input');
+  return { fresh, held: usage.cacheRead > 0 ? rate('cacheRead') : fresh };
+}
+
 // Include unchanged tool results on both sides. Only a delivered local artifact
 // can earn savings; a failed rewrite leaves the original in the journal.
+// The model is sent the whole conversation for every reply, so a result keeps saving
+// until a compaction: at the price of new input first, then at that of reading the cache.
+// Whatever a read of the original brought back is held at the same prices.
 class TaskStats {
   chars = 0;
   charsSaved = 0;
   cost = 0;
   avoided = 0;
+  reread = 0; // The part of `avoided` that replies after the first one saved
+  returned = 0; // What originals that were read back cost, a part of `cost`
   unpriced = 0;
-  rate = 0;
   shortened = 0;
   originals = new Map();
-  receipts = new Map();
+  receipts = new Map(); // Call ID -> a receipt whose original size isn't known yet
+  held = []; // Receipts and reads of originals in the conversation
+  files = new Map(); // Saved original -> its receipt
+  reads = new Map(); // Outstanding call -> the receipt whose original it reads
   constructor(ledger) {
     this.ledger = ledger;
   }
@@ -148,21 +163,64 @@ class TaskStats {
     this.originals.delete(id);
     if (original.chars <= receipt.chars) return;
     this.charsSaved += original.chars - receipt.chars;
+    receipt.tokens = original.tokens;
     if (original.tokens > 0) this.shortened++;
-    const avoided = receipt.rate * original.tokens;
-    if (receipt.rate) this.avoided += avoided;
-    else this.unpriced++;
-    if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, avoided });
+    // A size that was looked up later makes up for the replies since.
+    const avoided = (receipt.first + receipt.later) * original.tokens;
+    this.avoided += avoided;
+    this.reread += receipt.later * original.tokens;
+    if (receipt.unpriced) this.unpriced++;
+    let returned = 0;
+    for (const read of receipt.reads) returned += (read.first + read.later) * read.tokens;
+    this.returned += returned;
+    if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, avoided, returned });
   }
 
-  message({ role, usage, content, toolCallId }) {
+  // One reply was asked for with every held receipt in place of its original.
+  sent(usage) {
+    const priced = usage.cost?.total > 0,
+      { fresh, held } = priced ? inputRates(usage) : { fresh: 0, held: 0 };
+    let first = 0,
+      later = 0,
+      returned = 0,
+      unpriced = 0;
+    for (const item of this.held) {
+      const { tokens = 0, of, sent } = item,
+        rate = sent ? held : fresh;
+      if (sent) item.later += rate;
+      else {
+        item.sent = true;
+        item.first = rate;
+        item.unpriced = !rate;
+      }
+      // A read counts only once Oracle is known to have shortened that original.
+      if (of) returned += of.tokens === undefined ? 0 : rate * tokens;
+      else if (sent) later += rate * tokens;
+      else {
+        first += rate * tokens;
+        if (!rate && tokens) unpriced++;
+      }
+    }
+    this.avoided += first + later;
+    this.reread += later;
+    this.returned += returned;
+    this.unpriced += unpriced;
+    this.ledger?.spare({ avoided: first + later, returned, unpriced });
+  }
+  compacted() {
+    this.held = [];
+  }
+
+  message({ role, usage, content, toolCallId, isError }) {
     if (role === 'assistant') {
-      const cost = usage?.cost;
-      this.rate = 0;
-      if (Number.isFinite(cost?.total) && cost.total > 0) {
-        this.cost += cost.total;
-        if (cost.input > 0 && cost.input <= cost.total && Number.isSafeInteger(usage.input) && usage.input > 0)
-          this.rate = cost.input / usage.input;
+      if (Number.isFinite(usage?.cost?.total) && usage.cost.total > 0) this.cost += usage.cost.total;
+      // A request that failed or was stopped early reports no input.
+      if (usage?.input > 0 || usage?.cacheRead > 0 || usage?.cacheWrite > 0) this.sent(usage);
+      this.reads.clear();
+      for (const part of Array.isArray(content) ? content : []) {
+        if (part?.type !== 'toolCall' || part.name !== 'read') continue;
+        const receipt = this.files.get(originalOf(part.arguments?.path));
+        if (receipt) this.reads.set(part.id, receipt);
       }
       return;
     }
@@ -178,8 +236,17 @@ class TaskStats {
     if (Array.isArray(content)) for (const part of content) count(typeof part === 'string' ? part : part?.text);
     else count(content);
     this.chars += chars;
-    if (artifact && toolCallId) {
-      this.receipts.set(toolCallId, { chars, rate: this.rate, event: this.ledger?.receipt(toolCallId, artifact) });
+    const of = !isError && this.reads.get(toolCallId);
+    if (of) {
+      // Counted as the plugin counts what it saves.
+      const read = { of, tokens: Math.ceil(chars / 4), first: 0, later: 0 };
+      of.reads.push(read);
+      this.held.push(read);
+    } else if (artifact && toolCallId) {
+      const receipt = { chars, first: 0, later: 0, reads: [], event: this.ledger?.receipt(toolCallId, artifact) };
+      this.files.set(savedAs(artifact), receipt);
+      this.receipts.set(toolCallId, receipt);
+      this.held.push(receipt);
       this.match(toolCallId);
     }
   }
@@ -187,7 +254,7 @@ class TaskStats {
 
 // A session can take one task after another, so each is measured from where the last
 // one ended. Shares alone leave the server; what a worker consumed does not.
-const measured = ['saved', 'toolInput', 'chars', 'charsSaved', 'cost', 'avoided'];
+const measured = ['saved', 'toolInput', 'chars', 'charsSaved', 'cost', 'avoided', 'returned'];
 const tally = (counted) => Object.fromEntries(measured.map((key) => [key, counted[key] ?? 0]));
 function taskSavings(counted, done, at) {
   if (!done) {
@@ -200,7 +267,8 @@ function taskSavings(counted, done, at) {
   const share = (saved, whole) => (whole > 0 ? Number(((100 * saved) / whole).toPrecision(4)) : undefined);
   const tokens = share(spent('saved'), spent('toolInput')),
     chars = share(spent('charsSaved'), spent('chars') + spent('charsSaved')),
-    cost = share(spent('avoided'), spent('cost') + spent('avoided'));
+    net = spent('avoided') - spent('returned'),
+    cost = net < 0 ? undefined : share(net, spent('cost') + net);
   if (tokens > 0 || chars > 0 || cost > 0) return { at, tokens, chars, cost };
 }
 
@@ -265,6 +333,7 @@ class Session {
       if (record) this.ledger?.push(record, action);
       const before = this.task?.shortened;
       if (record?.type === 'message' && record.message) this.task?.message(record.message);
+      if (record?.type === 'compaction') this.task?.compacted();
       if (record?.type === 'custom' && record.customType === 'after-hours:vector-reduction' &&
           this.sessionId && record.data?.session === this.sessionId) {
         const { reduction: value, saved, callId, originalChars, savedTokens, originalTokens } = record.data;
@@ -362,7 +431,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
   // A viewer can mark a starting point in this cumulative stream. Live totals
   // alone would lose tokens on departure and count a returning worker twice.
   const counter = { since: Date.now(), input: 0, output: 0, saved: 0, toolInput: 0,
-    chars: 0, charsSaved: 0, cost: 0, avoided: 0, unpriced: 0 };
+    chars: 0, charsSaved: 0, cost: 0, avoided: 0, reread: 0, returned: 0, unpriced: 0 };
   const sources = [ompLogs(root), ...others];
   let began = Infinity, // Once the office has opened, when it did
     previous,
@@ -466,7 +535,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       if (oracle) worker.oracle = oracle;
       const { vector, task } = session;
       if (task) {
-        for (const key of ['chars', 'charsSaved', 'cost', 'avoided', 'unpriced']) {
+        for (const key of ['chars', 'charsSaved', 'cost', 'avoided', 'reread', 'returned', 'unpriced']) {
           counter[key] += Math.max(0, task[key] - (counted[key] ?? 0));
           counted[key] = task[key];
         }
