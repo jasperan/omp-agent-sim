@@ -8,7 +8,6 @@
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { storeFor } from './memory.mjs';
-import { estimate, tokenScale } from './token-size.mjs';
 import { toolName } from './signals.mjs';
 
 const version = 1,
@@ -43,7 +42,7 @@ export class Ledger {
   #created; // Records from before this were copied from another session.
   #heard = [];
   #out = [];
-  #fetched = []; // Reads of saved originals
+  #fetched = []; // Reads of saved originals, with the size of what they returned
   #turn; // { id, at } of the task at hand
   #ended;
   #total; // The running total that some runtimes report
@@ -146,9 +145,7 @@ export class Ledger {
       if (!file || message.isError !== false || !action?.output) return;
       const { count, texts } = action.output;
       const event = this.#make('recover', at, message.toolCallId, { tool: 'read', outcome: 'ok', ref: hash(this.#tree, file) });
-      if (!event) return;
-      event.output = count ?? estimate(texts.reduce((sum, text) => sum + text.length, 0), event.model);
-      this.#fetched.push(event);
+      if (event) this.#fetched.push([event, { count, chars: texts?.reduce((sum, text) => sum + text.length, 0) }]);
     }
   }
 
@@ -169,12 +166,10 @@ export class Ledger {
     if (unpriced) this.#reply.unpricedSavings = unpriced;
   }
   // `avoided` and `returned` are those of replies before the savings were known.
-  shorten(event, { saved, tokens, avoided, returned }) {
+  // `size` is how many characters Oracle Vector Agent took for a token.
+  shorten(event, { saved, tokens, size, avoided, returned }) {
     if (!(saved > 0)) return;
-    const scale = tokenScale(event.model);
-    saved = Math.round(saved * scale);
-    tokens = tokens && Math.round(tokens * scale);
-    this.#out.push({ ...event, saved, input: tokens, output: tokens && tokens - saved, avoided: avoided || undefined, returned: returned || undefined });
+    this.#out.push({ ...event, saved, input: tokens, output: tokens && tokens - saved, size: Number(size.toFixed(2)), avoided: avoided || undefined, returned: returned || undefined });
   }
 
   // Messages and waits name other workers, so they are known only when all are.
@@ -233,7 +228,7 @@ export class Ledger {
     this.#tail = false;
     this.#journal.add(this.#out);
     this.#out = [];
-    for (const event of this.#fetched.splice(0)) this.#journal.recover(event);
+    for (const [event, read] of this.#fetched.splice(0)) this.#journal.recover(event, read);
   }
 }
 
@@ -253,7 +248,7 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
     warned = false,
     timer;
   const ids = new Set(),
-    refs = new Set(), // Results that Oracle shortened
+    refs = new Map(), // Results that Oracle shortened -> characters in one of their tokens
     held = []; // Reads of originals not known to be shortened
   const horizon = () => now() - keptFor;
 
@@ -263,7 +258,7 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
   }
   function keepRow(event, line) {
     ids.add(event.id);
-    if (event.kind === 'shorten') refs.add(event.ref);
+    if (event.kind === 'shorten') refs.set(event.ref, event.size ?? 4);
     rows.push({ seq: ++seq, at: event.at, id: event.id, line });
   }
   function load() {
@@ -311,7 +306,9 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
     refs.clear();
     for (const { id, line } of rows) {
       ids.add(id);
-      if (line.includes('"kind":"shorten"')) refs.add(JSON.parse(line).ref);
+      if (!line.includes('"kind":"shorten"')) continue;
+      const { ref, size = 4 } = JSON.parse(line);
+      refs.set(ref, size);
     }
     rewrite = true;
   }
@@ -367,7 +364,7 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
       }
       for (const ref of found)
         for (let i = held.length - 1; i >= 0; i--)
-          if (held[i].ref === ref) journal.recover(...held.splice(i, 1));
+          if (held[i][0].ref === ref) journal.recover(...held.splice(i, 1)[0]);
     },
     // Records from before `at` are known to be missing.
     gap(at) {
@@ -376,10 +373,11 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
       seq++;
       later(JSON.stringify({ v: version, gap: at }));
     },
-    recover(event) {
+    recover(event, read) {
       if (ids.has(event.id) || event.at < horizon()) return;
-      if (refs.has(event.ref)) return journal.add([event]);
-      held.push(event);
+      const size = refs.get(event.ref);
+      if (size) return journal.add([{ ...event, output: read.count ?? Math.ceil(read.chars / size) }]);
+      held.push([event, read]);
       if (held.length > maxHeld) held.shift();
     },
     get cursor() {

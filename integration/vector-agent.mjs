@@ -37,7 +37,7 @@ with OracleConfig.from_env().connect() as conn:
         cur.execute('delete from ' + table + ' where session_id = :1', [sys.argv[1]])
     conn.commit()`, session]);
   });
-  const ctx = { cwd: process.cwd(), sessionManager: {
+  const ctx = { cwd: process.cwd(), model: { id: 'claude-opus-5' }, sessionManager: {
     getSessionId: () => session,
     async saveArtifact(text) { original = text; return 'omp-42'; },
   }, ui: { notify: text => notices.push(text) } };
@@ -61,6 +61,7 @@ with OracleConfig.from_env().connect() as conn:
     cur.execute('select sum(in_tokens), sum(out_tokens) from vector_agent_events where session_id = :1', [sys.argv[1]])
     print(json.dumps(cur.fetchone()))`, session]));
   assert.ok(input > returned);
+  assert.equal(input, Math.ceil(output.length / 2.2), 'counted at the size of a Claude token');
   assert.deepEqual(savings.at(-1), { session, reduction: 100 * (input - returned) / input, saved: input - returned,
     callId: event.toolCallId, originalChars: output.length, originalTokens: input, savedTokens: input - returned });
   t.diagnostic(`Isolated Oracle fixture: ${input} tokens before, ${returned} after`);

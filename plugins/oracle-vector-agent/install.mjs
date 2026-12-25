@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { environment, python } from './runtime.mjs';
 
 // Private preview: install the engine and its own uv.lock at the same revision.
-const revision = 'dedd200af2b1a81d370ef828b8888d0fb357567e';
+const revision = '69a66275aa1494294c179034d86937759bdb5fbf';
 const { positionals, values } = parseArgs({ options: { source: { type: 'string' } }, allowPositionals: true });
 function run(file, ...args) {
   execFileSync(file, args, { stdio: 'inherit', env: { ...process.env, UV_PROJECT_ENVIRONMENT: environment } });

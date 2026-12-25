@@ -6,7 +6,6 @@ import { Signals } from './signals.mjs';
 import { Postmarks, attachPostmarks } from './postmarks.mjs';
 import { Actions } from './result-tokens.mjs';
 import { originalOf, savedAs } from './journal.mjs';
-import { estimate, tokenScale } from './token-size.mjs';
 
 export const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const quietAfter = 120_000;
@@ -165,6 +164,8 @@ class TaskStats {
     if (original.chars <= receipt.chars) return;
     this.charsSaved += original.chars - receipt.chars;
     receipt.tokens = original.tokens;
+    // The plugin knows how long a token is; older versions took four characters.
+    receipt.size = original.whole ? original.chars / original.whole : 4;
     if (original.tokens > 0) this.shortened++;
     // A size that was looked up later makes up for the replies since.
     const avoided = (receipt.first + receipt.later) * original.tokens;
@@ -172,18 +173,14 @@ class TaskStats {
     this.reread += receipt.later * original.tokens;
     if (receipt.unpriced) this.unpriced++;
     let returned = 0;
-    for (const read of receipt.reads) returned += (read.first + read.later) * read.tokens;
+    for (const read of receipt.reads) returned += (read.first + read.later) * read.chars / receipt.size;
     this.returned += returned;
-    if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, avoided, returned });
+    if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, size: receipt.size, avoided, returned });
   }
 
-  // One reply was asked for with every held receipt in place of its original. Sizes are
-  // the plugin's estimates, so the prices make up for how this model counts.
-  sent(usage, model) {
-    const scale = tokenScale(model),
-      rates = usage.cost?.total > 0 ? inputRates(usage) : { fresh: 0, held: 0 },
-      fresh = rates.fresh * scale,
-      held = rates.held * scale;
+  // One reply was asked for with every held receipt in place of its original.
+  sent(usage) {
+    const { fresh, held } = usage.cost?.total > 0 ? inputRates(usage) : { fresh: 0, held: 0 };
     let first = 0,
       later = 0,
       returned = 0,
@@ -198,7 +195,7 @@ class TaskStats {
         item.unpriced = !rate;
       }
       // A read counts only once Oracle is known to have shortened that original.
-      if (of) returned += of.tokens === undefined ? 0 : rate * tokens;
+      if (of) returned += of.size ? (rate * item.chars) / of.size : 0;
       else if (sent) later += rate * tokens;
       else {
         first += rate * tokens;
@@ -215,11 +212,11 @@ class TaskStats {
     this.held = [];
   }
 
-  message({ role, model, usage, content, toolCallId, isError }) {
+  message({ role, usage, content, toolCallId, isError }) {
     if (role === 'assistant') {
       if (Number.isFinite(usage?.cost?.total) && usage.cost.total > 0) this.cost += usage.cost.total;
       // A request that failed or was stopped early reports no input.
-      if (usage?.input > 0 || usage?.cacheRead > 0 || usage?.cacheWrite > 0) this.sent(usage, model);
+      if (usage?.input > 0 || usage?.cacheRead > 0 || usage?.cacheWrite > 0) this.sent(usage);
       this.reads.clear();
       for (const part of Array.isArray(content) ? content : []) {
         if (part?.type !== 'toolCall' || part.name !== 'read') continue;
@@ -242,7 +239,7 @@ class TaskStats {
     this.chars += chars;
     const of = !isError && this.reads.get(toolCallId);
     if (of) {
-      const read = { of, tokens: estimate(chars), first: 0, later: 0 };
+      const read = { of, chars, first: 0, later: 0 };
       of.reads.push(read);
       this.held.push(read);
     } else if (artifact && toolCallId) {
@@ -296,14 +293,6 @@ class Session {
     this.signals = new Signals(!who.parent);
   }
 
-  // What Oracle saved, in tokens of the first model the session used.
-  get reduced() {
-    const { saved, toolInput } = this.vector ?? {};
-    if (!saved) return {};
-    if (this.signals.model) this.scale ??= tokenScale(this.signals.model);
-    const { scale = 1 } = this;
-    return { saved: Math.round(saved * scale), toolInput: Math.round(toolInput * scale) };
-  }
   // Returns the records that ended an action, each with that `action`. A session
   // read anew has only those logged after `since`, so that its history isn't kept.
   read(since = Infinity) {
@@ -472,10 +461,10 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
   }
   // A session is credited whenever its log is read, whether or not it is on show. Sizes
   // still being looked up are credited once they are known.
-  function credit({ who, signals, vector, reduced, task, createdAt, mtimeMs }) {
+  function credit({ who, signals, vector, task, createdAt, mtimeMs }) {
     if (!daily || !(task || vector)) return;
     if (savings && (vector?.retryAt !== undefined || (vector?.legacy && task?.receipts.size))) return;
-    const seen = !scope || scope.ids.has(who.id) ? reduced : undefined;
+    const seen = !scope || scope.ids.has(who.id) ? vector : undefined;
     daily.observe(who.id, { created: createdAt, at: Math.min(Date.now(), signals.at || mtimeMs), partial: signals.partial,
       counted: { ...task, saved: seen?.saved, toolInput: seen?.toolInput } });
   }
@@ -554,7 +543,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       }
       if (vector && (!scope || scope.ids.has(who.id))) {
         if (vector.saved) {
-          const { saved, toolInput } = session.reduced;
+          const { saved, toolInput } = vector;
           totals.saved += saved;
           totals.toolInput += toolInput;
           counter.saved += Math.max(0, saved - counted.saved);

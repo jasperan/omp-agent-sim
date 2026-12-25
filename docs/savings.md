@@ -1,63 +1,18 @@
 # How Oracle savings are measured
 
-The stats bar, the savings popups, **Oracle savings by day** and the treasury all show what Oracle Vector Agent saved. This page explains how those figures are worked out, which data the constants come from and where they can be wrong. All of them are estimates: no task was run twice, with and without Oracle.
+The stats bar, the savings popups, **Oracle savings by day** and the treasury all show what Oracle Vector Agent saved. This page explains how those figures are worked out, which data was used to check them and where they can be wrong. All of them are estimates: no task was run twice, with and without Oracle.
 
-## The data
+## Where the token counts come from
 
-The measurements come from the OMP session logs on the maintainer's own computer, taken on 25 December 2026. No public benchmark or dataset was used, and the logs aren't published because they hold private work. Only the totals below are.
+Oracle Vector Agent counts the tokens of every result before and after shortening it, and After Hours uses those counts as they are. The plugin divides characters by a size that depends on the model: 2.2 for Claude, 3.4 for GPT, 3.3 for DeepSeek and 4 for anything else.
 
-| | Token size | Cost savings |
-|---|---|---|
-| **Logs read** | 817, every session changed in the last 7 days | The 19 of those in which the plugin ran |
-| **Records from** | 24 November to 25 December 2026 | Plugin results from 24 and 25 December 2026 |
-| **Used** | 13,427 replies that passed the filters | 134 shortened results with a recorded size, 25 reads of an original |
-| **Spend** | Not used | $114.77 reported |
+Those sizes were measured on 13,519 replies from 826 OMP session logs, against the input the providers reported. For the models that were measured, the typical error is 8–12%. Taking 4 characters for all of them was 44–47% off for Claude. The benchmark, its data and a script that repeats it are in the plugin’s repository, under [Counting tokens](https://github.com/jasperan/oracle-vector-agent/blob/main/docs/TOKENS.md) (a private preview for now).
 
-The logs are mostly coding sessions, so their tool results are mostly source code, command output and search results.
-
-## Characters per token
-
-The plugin counts one token for every four characters. Providers report what each request really held, which allows a check:
-
-```text
-tokens added = input of this reply − input of the reply before − output of the reply before
-```
-
-Input includes cache reads and writes. If only tool results came in between, the tokens added are the size of those results. A reply counts only if:
-
-- both replies used the same model
-- nothing else was recorded in between, such as a prompt, an injected message, an image or a compaction
-- the results held between 2,000 and 200,000 characters
-
-For each model, the 5% of samples at either end are left out. The rest are fitted by least squares, weighted by one over the characters:
-
-```text
-tokens added = overhead × number of results + characters ÷ characters per token
-```
-
-| Model | Samples | Sessions | Characters per token | Overhead per result | Error at 4 | Error in the office | Error held out |
-|---|---|---|---|---|---|---|---|
-| deepseek-v4.1-flash | 5,491 | 243 | 3.30 | 42 | 22% | 10% | 9% |
-| claude-opus-5-5 | 2,840 | 217 | 2.24 | 48 | 46% | 12% | 12% |
-| claude-opus-5-6 | 2,696 | 294 | 2.08 | −16 | 47% | 9% | 10% |
-| gpt-6.3-astra | 694 | 7 | 3.45 | 13 | 15% | 8% | 8% |
-| claude-fable-5-2 | 308 | 6 | 2.48 | 97 | 44% | 9% | 9% |
-| deepseek-v4-pro | 60 | 4 | 3.87 | 65 | 10% | 11% | — |
-
-Errors are the median difference from the tokens the provider reported, over the samples that were kept. **Held out** fits on every other session and tries the result on the rest.
-
-The office uses one rounded number for each family, in [`token-size.mjs`](../token-size.mjs), and ignores the overhead because a shortened result has it too:
-
-| Family | Characters per token |
-|---|---|
-| Claude | 2.2 |
-| GPT | 3.4 |
-| DeepSeek | 3.3 |
-| Any other model | 4, as the plugin counts |
+When an agent reads an original back, After Hours counts that text with the size the plugin used for the same result.
 
 ## The three figures
 
-**Tool tokens** takes the plugin's totals before and after shortening, times 4 ÷ characters per token. Both sides scale alike, so the percentage doesn't depend on the token size.
+**Tool tokens** are the plugin's totals before and after shortening.
 
 **Tool output** counts characters, not tokens. It covers every tool result, including those left alone.
 
@@ -78,9 +33,9 @@ The prices are those of each reply itself: the reported cost of that kind of inp
 
 ## What it came to
 
-The same 19 sessions, priced with each token size:
+This was worked out from 19 OMP sessions in which the plugin ran, on the maintainer's own computer, with results from 24 and 25 December 2026. They cost $114.77 as reported and hold 134 shortened results with a recorded size and 25 reads of an original. The logs aren't published because they hold private work.
 
-| | At 4 characters | Per model |
+| | At 4 characters a token | At the size of each model |
 |---|---|---|
 | Saved on the first reply | $2.12 | $3.80 |
 | Saved on later replies | $1.69 | $2.88 |
@@ -96,6 +51,7 @@ These make the savings look **smaller** than they are:
 
 - Results that are still in the conversation after a compaction no longer count.
 - Compactions that were delayed or avoided because the conversation stayed shorter aren't estimated.
+- Sessions recorded by a plugin from before 25 December 2026 keep its count of 4 characters a token.
 
 These make them look **larger**:
 
@@ -106,17 +62,6 @@ These make them look **larger**:
 These can go **either way**:
 
 - The token sizes come from one person's work. Other languages or kinds of output can differ by more than the errors above.
-- GPT and Claude Fable were measured in 7 and 6 sessions only.
-- If a session changes model, its tool tokens keep the size of the first one. Cost follows the model of each reply.
-- Days and journal entries recorded before 25 December 2026 keep an older estimate, with four characters a token and each token priced once.
+- Days and journal entries saved by an earlier version of After Hours keep the estimate of that version.
 
-## Check it yourself
-
-This repeats the token size table with your own logs. It prints totals only and sends nothing anywhere:
-
-```sh
-node integration/token-size.mjs        # sessions changed in the last 7 days
-node integration/token-size.mjs 30     # or in the last 30
-```
-
-The pricing is in `TaskStats` in [`watcher.mjs`](../watcher.mjs), with worked examples in [`test/watcher.test.mjs`](../test/watcher.test.mjs) and [`test/token-size.test.mjs`](../test/token-size.test.mjs).
+The pricing is in `TaskStats` in [`watcher.mjs`](../watcher.mjs), with worked examples in [`test/watcher.test.mjs`](../test/watcher.test.mjs) and [`test/read-backs.test.mjs`](../test/read-backs.test.mjs).

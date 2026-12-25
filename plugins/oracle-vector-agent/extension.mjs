@@ -145,6 +145,7 @@ export default function vectorAgent(pi) {
     if (!active) return;
     const outcome = await active.request('shape', {
       input: { tool: event.toolName, text, command, path, tool_call_id: event.toolCallId }, intent: i,
+      model: ctx.model?.id, // Decides how many characters count as a token
     });
     if (worker !== active) return;
     await sessionStats(active, ctx, event.toolCallId, outcome);

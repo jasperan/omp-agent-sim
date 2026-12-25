@@ -150,7 +150,7 @@ test('only a shortened result that arrived is told, and each exact recovery of i
   const cost = { input: 0.002, total: 0.01 };
   const full = (n) => `SECRET\nFull output: local://${n}.log`;
   const saved = (s, callId, data) => custom(s, 'after-hours:vector-reduction',
-    { session: 'one', reduction: 50, saved: 60, callId, originalChars: 4000, originalTokens: 100, savedTokens: 60, ...data });
+    { session: 'one', reduction: 50, saved: 60, callId, originalChars: 600, originalTokens: 100, savedTokens: 60, ...data });
   const lead = log('lead.jsonl', row(0, { type: 'session', id: 'one', cwd: '/grove' }), user(1),
     asks(2, [call('a', 'bash', { command: 'build' }), call('b', 'bash', { command: 'lost' }), call('c', 'bash', { command: 'other' })],
       { usage: { input: 10, output: 1, cost } }),
@@ -172,7 +172,7 @@ test('only a shortened result that arrived is told, and each exact recovery of i
   const [before, after] = events.filter((e) => e.kind === 'usage');
   assert.deepEqual([before.avoided, told.avoided, after.avoided.toFixed(6)], [undefined, undefined, '0.012000'], 'told with the reply that saved it');
   assert.deepEqual([key, task], [result.key, result.task]);
-  assert.deepEqual(recover.map((e) => [e.worker === idFor(lead), e.ref, e.output]), [[true, ref, 3], [false, ref, 1]]);
+  assert.deepEqual(recover.map((e) => [e.worker === idFor(lead), e.ref, e.output]), [[true, ref, 2], [false, ref, 1]]);
   assert.doesNotMatch(JSON.stringify(events), /SECRET|local:/);
 });
 
