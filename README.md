@@ -142,7 +142,7 @@ The engine uses `~/.oracle-vector-agent/config.json` or `ORACLE_VECTOR_AGENT_*` 
 
 Start a **new OMP session**. **From then on, OMP sessions in every directory send long tool results, with their command or path, your request and session metadata, to the engine, which stores the originals and statistics in your configured Oracle database.** Follow the returned `local://` link for the full original. If shaping or saving fails, OMP keeps the original response.
 
-Use `/oracle-vector-agent` for savings. `/oracle-vector-agent off` leaves results alone and stores nothing until OMP restarts or you turn it `on` again. The activity records in the session log hold operation IDs, the kind and state of each operation, and sizes, never SQL, commands or output. `oracle-vector-agent after-hours off` stops them. `node --test integration/vector-agent.mjs` exercises the linked plugin with a synthetic log and removes its test rows.
+Use `/oracle-vector-agent` for savings. `/oracle-vector-agent off` leaves results alone and stores nothing until OMP restarts or you turn it `on` again. The activity records in the session log hold operation IDs, the kind and state of each operation, and sizes, never SQL, commands or output. `oracle-vector-agent after-hours off` stops them. `oracle-vector-agent exclude <directory>` keeps a directory out for good, for example one where jobs record what agents see. `node --test integration/vector-agent.mjs` exercises the linked plugin with a synthetic log and removes its test rows.
 
 ### Private activity reports (off by default)
 

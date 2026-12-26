@@ -30,7 +30,7 @@ try {
   if (command === 'install') {
     run(python, '-I', '-m', 'oracle_vector_agent', 'after-hours', 'on');
     run('omp', 'plugin', 'link', source);
-    console.log('Start a new OMP session. Its long tool results are now ranked and stored in your Oracle database, in every directory. /oracle-vector-agent off stops that until OMP restarts.');
+    console.log('Start a new OMP session. Its long tool results are now ranked and stored in your Oracle database, in every directory you have not excluded. /oracle-vector-agent off stops that until OMP restarts.');
   }
 } catch (error) {
   console.error(error.message);
