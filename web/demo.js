@@ -229,7 +229,8 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
       events.push({ at, ...call, outcome: s.outcome, durationMs: (end - start) * 1000,
         input: 12 + s.intent.length, output: 4 + (s.end * 131 + s.intent.length) % 791 });
       // Illustrative, like every count here: Oracle shortened what these reads returned.
-      if (s.tool === 'read' && s.outcome === 'ok') events.at(-1).shortened = true;
+      // Only the long ones, so that the news of it stays an exception.
+      if (s.tool === 'read' && s.outcome === 'ok' && (s.end + who.name.length) % 3 === 0) events.at(-1).shortened = true;
       if (s.outcome === 'failed') state = 'error';
       else {
         state = 'thinking';

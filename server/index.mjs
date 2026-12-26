@@ -328,6 +328,10 @@ createServer((req, res) => {
     data = asset.zipped ??= gzipSync(data);
   }
   res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' }).end(data);
+}).on('error', (error) => {
+  if (error.code !== 'EADDRINUSE') throw error;
+  console.error(`Port ${port} is in use. If that is an office you already have, open http://127.0.0.1:${port}/.\nTo start a second one, choose another port: OMP_AGENT_SIM_PORT=${port + 3} npm start`);
+  process.exit(1);
 }).listen(port, '127.0.0.1', () => {
   if (managed) process.stdout.end('ready');
   else {

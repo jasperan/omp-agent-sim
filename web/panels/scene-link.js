@@ -9,11 +9,15 @@ const looks = {
 };
 const local = new Set(['localhost', '127.0.0.1']);
 const usual = 'http://127.0.0.1:4317/';
+// The demo on the public site, see site/build.mjs.
+export const site = 'https://jasperan.github.io/omp-agent-sim/demo/';
+// There the demo is all there is, as no watcher stands behind the page.
+export const hosted = !!globalThis.document?.documentElement?.hasAttribute?.('data-hosted');
 
 // A shared office is reached by a path that holds its access key. Anything but the plain
 // local address is therefore replaced by the usual one, which opens the reader's own office.
 const base = ({ hostname, pathname, origin }) =>
-  local.has(hostname) && /^\/(index\.html)?$/.test(pathname) ? `${origin}/` : usual;
+  origin + pathname === site ? site : local.has(hostname) && /^\/(index\.html)?$/.test(pathname) ? `${origin}/` : usual;
 
 export function sceneLink(look, place = location) {
   const query = [];

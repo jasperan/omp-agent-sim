@@ -1,12 +1,14 @@
 {
   "name": "omp-agent-sim",
   "version": "1.1.0",
-  "description": "After Hours — a shared pixel-art office for live OMP agents and subagents",
+  "description": "After Hours: a live pixel-art office for your Oh My Pi, Claude Code and Codex agents",
   "author": "jasperan",
+  "homepage": "https://jasperan.github.io/omp-agent-sim/",
   "repository": "github:jasperan/omp-agent-sim",
+  "bugs": "https://github.com/jasperan/omp-agent-sim/issues",
   "type": "module",
   "engines": { "node": ">=22" },
-  "keywords": ["omp-package", "omp-extension", "pixel-art", "agents"],
+  "keywords": ["omp-package", "omp-extension", "oh-my-pi", "claude-code", "codex", "ai-agents", "coding-agents", "agent-monitoring", "multi-agent", "dashboard", "pixel-art"],
   "omp": { "extensions": ["./server/extension.mjs"] },
   "files": ["/server.mjs", "/server", "/web", "/plugins/oracle-vector-agent", "/plugins/vault", "!/plugins/**/__pycache__", "!/plugins/**/.venv"],
   "scripts": {
@@ -20,6 +22,7 @@
     "test": "node --test test/*.test.mjs",
     "test:visual": "node test/integration/visual.mjs",
     "test:wing": "node --test test/integration/wing.mjs",
-    "record": "node test/integration/record.mjs"
+    "record": "node test/integration/record.mjs",
+    "site": "node site/build.mjs"
   }
 }

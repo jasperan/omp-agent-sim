@@ -32,6 +32,7 @@ import { createStage } from './scene/effects.js';
 import { createSound } from './panels/sound.js';
 import { createDock } from './panels/dock.js';
 import { travel } from './panels/travel.js';
+import { hosted } from './panels/scene-link.js';
 import { queue } from './panels/attention.js';
 import { strength } from './scene/atmosphere.js';
 
@@ -86,7 +87,7 @@ const meter = createMeter(), residence = createResidence();
 let returned = false;
 const online = () => feed.connected && feed.available;
 const query = new URLSearchParams(location.search);
-let demo = query.has('demo');
+let demo = hosted || query.has('demo');
 const scenario = query.get('scene');
 const clouds = createClouds();
 let cast, previousDemo, hadCloud = false;
@@ -1035,7 +1036,8 @@ el('startup').remove();
 settings();
 wake();
 arrive();
-connect();
+if (hosted) el('mode').hidden = true;
+else connect();
 
 setInterval(() => {
   updateLight();

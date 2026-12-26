@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dependencies } from '../web/scene/threads.js';
 import { handover } from '../web/panels/handover.js';
-import { readScene, sceneLink } from '../web/panels/scene-link.js';
+import { readScene, sceneLink, site } from '../web/panels/scene-link.js';
 import { clip, createMoments } from '../web/panels/moments.js';
 import { search } from '../web/panels/palette.js';
 import { vital } from '../web/crew/vitals.js';
@@ -30,6 +30,9 @@ test('a live scene link carries only the look, and never the address or key of a
   assert.equal(live, 'http://127.0.0.1:4317/?demo&light=dusk');
   const proxied = { hostname: '127.0.0.1', origin: 'http://127.0.0.1:14320', pathname: '/open/0123secret/' };
   assert.equal(sceneLink({}, proxied), 'http://127.0.0.1:4317/?demo');
+  const { hostname, origin, pathname } = new URL(site);
+  assert.equal(sceneLink({}, { hostname, origin, pathname }), `${site}?demo`);
+  assert.equal(sceneLink({}, { hostname, origin, pathname: '/open/0123secret/' }), 'http://127.0.0.1:4317/?demo');
 });
 
 test('a demo link returns to its place, and only the demo obeys one', () => {

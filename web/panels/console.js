@@ -1,5 +1,6 @@
 // Panels opened from the furniture: the elevator, whiteboard, shelves and trays.
 // Briefs live only in this page, and nothing leaves it without a click.
+import { hosted } from './scene-link.js';
 import { createDispatch } from './dispatch.js';
 import { bulletins } from './bulletins.js';
 
@@ -208,7 +209,7 @@ export function createConsole(root, { select, board, team, close }, options = {}
   const linkedWorkers = () => view.workers.filter((w) => briefs.linked(w.id));
   function refusal(verb) {
     if (view.replay) return `Replay is read-only. Go live to ${verb}.`;
-    if (view.demo) return `Demo only. Go live to ${verb}.`;
+    if (view.demo) return hosted ? `This is the public demo. Install After Hours to ${verb}.` : `Demo only. Go live to ${verb}.`;
     if (!local.has(host)) return `Shared view only. Use the local office to ${verb}.`;
     if (!view.online) return `Watcher offline. You can ${verb} once it reconnects.`;
     if (!linkedWorkers().length)

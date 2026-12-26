@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#15112a" />
+  <title>After Hours · A live pixel-art office for your coding agents</title>
+  <meta name="description" content="After Hours shows your Oh My Pi, Claude Code and Codex sessions as people in a pixel-art office. See who is working, who is stuck and who needs you. Runs on your computer." />
+  <link rel="canonical" href="https://jasperan.github.io/omp-agent-sim/" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="After Hours" />
+  <meta property="og:title" content="After Hours · A live pixel-art office for your coding agents" />
+  <meta property="og:description" content="See who is working, who is stuck and who needs you. Runs on your computer." />
+  <meta property="og:url" content="https://jasperan.github.io/omp-agent-sim/" />
+  <meta property="og:image" content="https://jasperan.github.io/omp-agent-sim/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="A rooftop office at night in pixel art, with animal characters at their desks." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "After Hours",
+      "alternateName": "omp-agent-sim",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "macOS, Linux",
+      "description": "A live pixel-art office that shows coding agent sessions as people at work.",
+      "url": "https://jasperan.github.io/omp-agent-sim/",
+      "image": "https://jasperan.github.io/omp-agent-sim/assets/social-preview.png",
+      "codeRepository": "https://github.com/jasperan/omp-agent-sim",
+      "author": { "@type": "Person", "name": "Nacho Martinez", "url": "https://github.com/jasperan" },
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    }
+  </script>
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="bar">
+    <a class="name" href="./">After Hours</a>
+    <nav aria-label="Site">
+      <a href="https://github.com/jasperan/omp-agent-sim/tree/main/docs">Docs</a>
+      <a href="https://github.com/jasperan/omp-agent-sim">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="title">
+      <div class="pitch">
+        <div class="lead">
+          <h1 id="title">Your coding agents, at the office</h1>
+          <a class="open" id="open" href="demo/?light=night&amp;at=40">Step inside</a>
+        </div>
+        <p>After Hours turns your Oh My Pi sessions into people at their desks. One look tells you who is working, who is stuck and who is waiting for you.</p>
+        <div class="install">
+          <code id="command">omp install github:jasperan/omp-agent-sim</code>
+          <button type="button" id="copy">Copy</button>
+        </div>
+        <p class="small">Needs Oh My Pi and Node.js 22 or newer. It also <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/getting-started.md#claude-code-and-codex">follows Claude Code and Codex</a>, with or without Oh My Pi.</p>
+      </div>
+      <figure class="stage">
+        <div class="glass" id="glass">
+          <img src="assets/hero.png" width="1920" height="1000" alt="The rooftop office at night. Seven animal characters work under their desk lamps, a server room glows blue, and two colleagues rest in the lounge." fetchpriority="high" />
+        </div>
+        <figcaption><span id="about">The demo runs here, in your browser. Its crew and their work are made up.</span> <a href="demo/">Open it full size</a></figcaption>
+      </figure>
+    </section>
+
+    <section class="row" aria-labelledby="needs">
+      <div>
+        <h2 id="needs">See who needs you</h2>
+        <p>A raised paw is a question. An amber lamp stays on until you answer it. Everyone who is simply getting on with it keeps a small dark tile, so trouble stands out from across the room.</p>
+        <p>Press <kbd>N</kbd> to go to the next request.</p>
+      </div>
+      <img src="assets/needs-you.png" width="960" height="480" loading="lazy" alt="Close-up of the office. One worker raises a paw under the label Has a question, another is marked Tool error." />
+    </section>
+
+    <section class="row flip" aria-labelledby="away">
+      <div>
+        <h2 id="away">Come back to a short list</h2>
+        <p>The shift report starts with what to look at first: open questions, failed tests, and work that was edited but not tested since. Then it shows what each worker finished.</p>
+      </div>
+      <img src="assets/shift.png" width="1520" height="1520" loading="lazy" alt="The shift report: a short list headed Start here, then a punched time card with one stamped line for each worker." />
+    </section>
+
+    <section class="row" aria-labelledby="lead">
+      <div>
+        <h2 id="lead">Follow the whole team</h2>
+        <p>The team map draws a line from each lead to their subagents, across every project you have open. Blue arrows show who is recorded as waiting for whom.</p>
+      </div>
+      <img src="assets/team.png" width="1706" height="960" loading="lazy" alt="The team map at sunset. Dotted lines join leads to their subagents, and a clipboard lists the crew by project." />
+    </section>
+
+    <section class="facts" aria-labelledby="yours">
+      <h2 id="yours">It stays on your computer</h2>
+      <dl>
+        <div><dt>Loopback only</dt><dd>The server listens on 127.0.0.1. There is no account and no analytics.</dd></div>
+        <div><dt>Read-only by default</dt><dd>It reads the session logs your agents already write. Sending messages to them is off until you turn it on.</dd></div>
+        <div><dt>Nothing to build</dt><dd>Plain JavaScript on Node.js, with no npm dependencies.</dd></div>
+        <div><dt>Honest about gaps</dt><dd>Missing figures are marked, not guessed. Walks, breaks and weather are decoration.</dd></div>
+      </dl>
+    </section>
+  </main>
+
+  <footer>
+    <p><a href="https://github.com/jasperan/omp-agent-sim">Source and issues</a> <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/getting-started.md">Getting started</a> <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/privacy.md">Privacy</a></p>
+    <p>A personal project by <a href="https://github.com/jasperan">Nacho Martinez</a>. Not an official product of Oracle, Oh My Pi, Anthropic or OpenAI.</p>
+  </footer>
+  <script type="module" src="site.js"></script>
+</body>
+</html>

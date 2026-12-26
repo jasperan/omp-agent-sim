@@ -720,9 +720,12 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   canvas.addEventListener('pointerleave', () => {
     if (!touches.size) point(null);
   });
+  // Inside another page the wheel goes on scrolling that page, and zooms only with a key held.
+  const framed = !!globalThis.parent && globalThis.parent !== globalThis;
   canvas.addEventListener(
     'wheel',
     (e) => {
+      if (framed && !e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       if (!e.deltaY || !room || touches.size) return;
       manual();
