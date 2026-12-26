@@ -1,29 +1,25 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { environment, python } from './runtime.mjs';
 
-// Private preview: install the engine and its own uv.lock at the same revision.
-const revision = '69a66275aa1494294c179034d86937759bdb5fbf';
+// The plugin is Oracle Vector Agent's own. After Hours only links it, turns on
+// the activity records it reads, and keeps an environment for its reports.
 const { positionals, values } = parseArgs({ options: { source: { type: 'string' } }, allowPositionals: true });
+const source = resolve(values.source ?? join(homedir(), '.oracle-vector-agent', 'src'));
 function run(file, ...args) {
   execFileSync(file, args, { stdio: 'inherit', env: { ...process.env, UV_PROJECT_ENVIRONMENT: environment } });
 }
 function install() {
-  let temporary;
-  try {
-    const source = values.source ? resolve(values.source) : (temporary = mkdtempSync(join(tmpdir(), 'after-hours-ova-')));
-    if (temporary) {
-      run('git', 'clone', '--quiet', '--no-checkout', 'https://github.com/jasperan/oracle-vector-agent.git', source);
-      run('git', '-C', source, 'checkout', '--quiet', '--detach', revision);
-    }
-    mkdirSync(environment, { recursive: true, mode: 0o700 });
-    run('uv', 'sync', '--project', join(source, 'python'), '--frozen', '--no-editable', '--no-default-groups');
-  } finally {
-    if (temporary) rmSync(temporary, { recursive: true, force: true });
+  if (!existsSync(join(source, 'plugin', 'omp', 'extension.ts'))) {
+    if (values.source) throw new Error(`${source} is not a checkout of Oracle Vector Agent`);
+    run('git', 'clone', '--quiet', 'https://github.com/jasperan/oracle-vector-agent.git', source);
   }
+  mkdirSync(environment, { recursive: true, mode: 0o700 });
+  run('uv', 'sync', '--project', join(source, 'python'), '--frozen', '--no-editable', '--no-default-groups',
+    '--reinstall-package', 'oracle-vector-agent');
 }
 try {
   const [command] = positionals;
@@ -32,8 +28,9 @@ try {
   run('uv', 'pip', 'check', '--python', python);
   run(python, '-I', join(import.meta.dirname, 'doctor.py'));
   if (command === 'install') {
-    run('omp', 'plugin', 'link', import.meta.dirname);
-    console.log('Start a new OMP session. /oracle-vector-agent on enables shaping and storage for that session.');
+    run(python, '-I', '-m', 'oracle_vector_agent', 'after-hours', 'on');
+    run('omp', 'plugin', 'link', source);
+    console.log('Start a new OMP session. Its long tool results are now ranked and stored in your Oracle database, in every directory. /oracle-vector-agent off stops that until OMP restarts.');
   }
 } catch (error) {
   console.error(error.message);

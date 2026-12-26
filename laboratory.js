@@ -114,7 +114,7 @@ export function mount(root, api) {
       refill(vessels, make('p', {}, 'The vessels are empty: no shortened result was recorded in this period.'));
       return refill(counter, make('p', { className: 'eco-quiet' }, unmatched
         ? `${some(unmatched, 'original')} read back, but the shortening is not in the journal, so no rate can be given.`
-        : 'Turn Oracle Vector Agent on in a session with /oracle-vector-agent on. Results it shortens, and originals that are opened again, are counted from then on.'));
+        : 'Install the Oracle Vector Agent plugin with npm run oracle:install. Results it shortens, and originals that are opened again, are counted from then on.'));
     }
     refill(vessels, key(mint, 'Removed', `${tokens(all.gross)} tokens`), key(coral, 'Read back', `${tokens(all.returned)} tokens`),
       key(net < 0 ? coral : '#ffe27a', 'Net', `${tokens(net)} tokens`));

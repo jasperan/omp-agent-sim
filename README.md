@@ -129,20 +129,20 @@ The demo shows container reads, driver calls and Oracle Vector Agent at work, al
 
 ### Optional Oracle Vector Agent plugin
 
-Install from this checkout with `uv`, Git, OMP and a configured [Oracle Vector Agent](https://github.com/jasperan/oracle-vector-agent) database. The installer uses a private Python environment under `~/.local/share/after-hours/oracle-vector-agent/`, checks the schema and both in-database ONNX models, then links the OMP extension.
+After Hours uses the plugin of [Oracle Vector Agent](https://github.com/jasperan/oracle-vector-agent) itself, with no copy of its own. The installer needs `uv`, Git, OMP and a configured database. It clones the project to `~/.oracle-vector-agent/src` if it is not there, checks the schema and both in-database ONNX models, links the plugin into OMP and turns on the activity records that this page draws. The reports below get a private Python environment under `~/.local/share/after-hours/oracle-vector-agent/`.
 
 ```sh
 npm run oracle:install
-# Or use an existing source checkout and its uv.lock:
+# Or use an existing checkout:
 npm run oracle:install -- --source ../oracle-vector-agent
 npm run oracle:doctor
 ```
 
 The engine uses `~/.oracle-vector-agent/config.json` or `ORACLE_VECTOR_AGENT_*` settings. With no database yet, run `~/.local/share/after-hours/oracle-vector-agent/venv/bin/oracle-vector-agent up` after the first install attempt, then repeat the install. This explicit setup step can start a container and download models.
 
-Start a **new OMP session**. `/oracle-vector-agent on` opts that session into ranking large tool results. **This sends tool text, command or path, intent and session metadata to the engine, which stores originals and statistics in your configured Oracle database.** Only enable it for work you may store there. Follow the returned `local://` link for the full original. If shaping or saving fails, OMP keeps the original response.
+Start a **new OMP session**. **From then on, OMP sessions in every directory send long tool results, with their command or path, your request and session metadata, to the engine, which stores the originals and statistics in your configured Oracle database.** Follow the returned `local://` link for the full original. If shaping or saving fails, OMP keeps the original response.
 
-Use `/oracle-vector-agent` for savings and `/oracle-vector-agent off` to disconnect. To auto-enable only one checkout, run `ln -s "$PWD" ~/.local/share/after-hours/oracle-vector-agent/project` there, then start a new OMP session. While that link exists, other working directories cannot opt in, even with `AFTER_HOURS_VECTOR=1`. Symlink aliases of the checkout qualify. Remove the link to restore session-by-session opt-in. The plugin reports driver operations and a session reduction percentage, not continuous traffic. `node --test integration/vector-agent.mjs` exercises the plugin with a synthetic log and removes its test rows.
+Use `/oracle-vector-agent` for savings. `/oracle-vector-agent off` leaves results alone and stores nothing until OMP restarts or you turn it `on` again. The activity records in the session log hold operation IDs, the kind and state of each operation, and sizes, never SQL, commands or output. `oracle-vector-agent after-hours off` stops them. `node --test integration/vector-agent.mjs` exercises the linked plugin with a synthetic log and removes its test rows.
 
 ### Private activity reports (off by default)
 
