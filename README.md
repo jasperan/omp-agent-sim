@@ -91,7 +91,7 @@ Nine more rooms work with the same records: who blocks whom, what the work cost,
 
 ## Works with Oracle AI Database
 
-Optional. When an agent queries Oracle, a trail of light runs to the server room. Add [Oracle Vector Agent](docs/oracle.md#oracle-vector-agent) to shorten long tool results and see the tokens it saved, or keep solutions worth reusing in a [knowledge library](docs/oracle.md#the-knowledge-library) you can search by meaning. This is a personal project, not an official Oracle product.
+Optional. When an agent queries Oracle, a trail of light runs to the server room. Add [Oracle Vector Agent](docs/oracle.md#oracle-vector-agent) to shorten long tool results and see the tokens it saved, or keep solutions worth reusing in a [knowledge library](docs/oracle.md#the-knowledge-library) you can search by meaning.
 
 ## Docs
 
@@ -109,3 +109,9 @@ Optional. When an agent queries Oracle, a trail of light runs to the server room
 ## Contributing
 
 Issues and pull requests are welcome. [Contributing](.github/CONTRIBUTING.md) has the short version: `npm start`, `npm test`, nothing to install. If you like the office, a star helps other people find it.
+
+## License
+
+[MIT](LICENSE). The bundled `o200k_base` vocabulary comes from OpenAI's tiktoken, under [its own MIT license](server/encoding/LICENSE).
+
+After Hours is a personal project by [Nacho Martinez](https://github.com/jasperan). It is not an official product of Oracle, Oh My Pi, Anthropic or OpenAI, and none of them endorse it.
