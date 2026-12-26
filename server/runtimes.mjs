@@ -1,6 +1,7 @@
 // Other agent runtimes whose session logs the office can follow, each turned
-// into the records that OMP writes. Nothing here is read unless asked for:
-//   AFTER_HOURS_RUNTIMES=claude,codex
+// into the records that OMP writes. Pi, which OMP grew out of, is followed by
+// default. A list replaces that default, and an empty one leaves OMP alone:
+//   AFTER_HOURS_RUNTIMES=pi,claude,codex
 // A source provides:
 //   runtime, root         its name and the directory that holds its logs
 //   holds(file)           whether a file is one of its session logs
@@ -15,18 +16,22 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { claudeLogs } from './claude-log.mjs';
 import { codexLogs } from './codex-log.mjs';
+import { piLogs } from './pi-log.mjs';
 
 const known = {
+  // Not PI_CODING_AGENT_DIR: OMP uses that name for its own folder and hands it to
+  // the office it starts, whose crew would then appear twice.
+  pi: (env) => piLogs(resolve(env.PI_SESSIONS_DIR || join(homedir(), '.pi/agent/sessions'))),
   claude: (env) => claudeLogs(resolve(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')),
   codex: (env) => codexLogs(resolve(env.CODEX_HOME || join(homedir(), '.codex'), 'sessions')),
 };
 
 export function runtimeSources(env = process.env) {
-  const names = new Set((env.AFTER_HOURS_RUNTIMES ?? '').toLowerCase().split(/[\s,]+/).filter(Boolean));
+  const names = new Set((env.AFTER_HOURS_RUNTIMES ?? 'pi').toLowerCase().split(/[\s,]+/).filter(Boolean));
   names.delete('omp'); // Always present.
   const sources = [];
   for (const name of names)
     if (Object.hasOwn(known, name)) sources.push(known[name](env));
-    else console.warn('AFTER_HOURS_RUNTIMES: only claude and codex are supported.');
+    else console.warn('AFTER_HOURS_RUNTIMES: only pi, claude and codex are supported.');
   return sources;
 }

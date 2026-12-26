@@ -38,15 +38,15 @@ omp install github:jasperan/omp-agent-sim
 Start a new OMP session, then open **[127.0.0.1:4317](http://127.0.0.1:4317/)**. If you forget the address, type `/office`. All your sessions share the one office.
 
 <details>
-<summary><strong>Without OMP, for Claude Code or Codex</strong></summary>
+<summary><strong>Without OMP, for Pi, Claude Code or Codex</strong></summary>
 
 ```sh
 git clone https://github.com/jasperan/omp-agent-sim.git
 cd omp-agent-sim
-AFTER_HOURS_RUNTIMES=claude,codex npm start
+AFTER_HOURS_RUNTIMES=pi,claude,codex npm start
 ```
 
-There is nothing to build. Questions show up, but permission prompts don't, as those logs don't record them. Live typing, messages and terminal links need OMP.
+There is nothing to build. [Pi](https://github.com/earendil-works/pi) sessions also appear without that setting. Questions show up, but permission prompts don't, as those logs don't record them. Live typing, messages and terminal links need OMP.
 
 </details>
 

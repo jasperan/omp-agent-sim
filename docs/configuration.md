@@ -29,7 +29,8 @@ OMP_AGENT_SIM_PORT=4320 AFTER_HOURS_JOURNAL=1 npm start
 | `OMP_AGENT_SIM_PORT` | The local port. Use another one for a second session store or a different control mode. | `4317` |
 | `OMP_AGENT_SIM_AUTOSTART=0` | Start on demand with `/office` instead of with every session. | On |
 | `OMP_SESSIONS_DIR` | The OMP session folder to watch. | `~/.omp/agent/sessions` |
-| `AFTER_HOURS_RUNTIMES=claude,codex` | Also watch Claude Code and Codex session logs, read-only. Uses `CLAUDE_CONFIG_DIR/projects` and `CODEX_HOME/sessions`, by default `~/.claude/projects` and `~/.codex/sessions`. | OMP alone |
+| `AFTER_HOURS_RUNTIMES=pi,claude,codex` | Which session logs to watch besides OMP's, read-only. Claude Code and Codex use `CLAUDE_CONFIG_DIR/projects` and `CODEX_HOME/sessions`, by default `~/.claude/projects` and `~/.codex/sessions`. Leave it empty for OMP alone. | `pi` |
+| `PI_SESSIONS_DIR` | The Pi session folder to watch. Set it if you moved Pi's sessions, as Pi's own variables aren't read. | `~/.pi/agent/sessions` |
 | `AFTER_HOURS_DATA` | Where to keep local activity totals and daily savings. | `after-hours` in `XDG_DATA_HOME`, or `~/.local/share/after-hours` |
 
 ## Optional features

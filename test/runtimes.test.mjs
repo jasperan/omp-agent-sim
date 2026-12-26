@@ -13,7 +13,7 @@ const cwd = join(homedir(), 'personal', 'grove');
 
 function place(t, runtime) {
   const home = mkdtempSync(join(tmpdir(), 'after-hours-runtimes-'));
-  const sources = runtimeSources({ AFTER_HOURS_RUNTIMES: runtime, CLAUDE_CONFIG_DIR: home, CODEX_HOME: home });
+  const sources = runtimeSources({ AFTER_HOURS_RUNTIMES: runtime, CLAUDE_CONFIG_DIR: home, CODEX_HOME: home, PI_SESSIONS_DIR: home });
   const base = Date.now() - 5000;
   let clock = 0,
     watcher;
@@ -48,8 +48,11 @@ function place(t, runtime) {
 }
 const told = (worker) => worker.events.map((e) => [e.tool, e.outcome, e.artifact].filter(Boolean).join(' '));
 
-test('no other runtime is read unless named', () => {
-  assert.deepEqual(runtimeSources({}), []);
+test('Pi is read by default, and a list says exactly which runtimes are', () => {
+  // OMP hands this variable to the office with its own folder in it.
+  const [pi, ...others] = runtimeSources({ PI_CODING_AGENT_DIR: '/omp/agent' });
+  assert.deepEqual([pi.runtime, pi.root, others], ['pi', join(homedir(), '.pi/agent/sessions'), []]);
+  assert.deepEqual(runtimeSources({ AFTER_HOURS_RUNTIMES: '' }), []);
   assert.deepEqual(
     runtimeSources({ AFTER_HOURS_RUNTIMES: 'Codex, claude omp' }).map(({ runtime }) => runtime),
     ['codex', 'claude'],
@@ -225,6 +228,94 @@ test('Codex: a parent waits for the threads it names, and a long command is a jo
   assert.deepEqual(names.sort(), ['Kid2', 'Kid3']);
   assert.equal((await p.replayed(rollout(1))).at(-1).workers.length, 3);
   assert.equal((await recordings(p.none, { sources: p.sources })).length, 1);
+});
+
+const session = '--grove--/2026-01-02T03-04-05-000Z_one.jsonl';
+const opens = { type: 'session', version: 3, id: 'one', cwd };
+const says = (message) => ({ type: 'message', message });
+const asks = (calls, more) => says({
+  role: 'assistant', provider: 'fireworks', model: 'auto', responseModel: 'deepseek-v4p1-flash', stopReason: calls.length ? 'toolUse' : 'stop',
+  usage: { input: 10, output: 2, cacheRead: 5, cacheWrite: 1 }, ...more,
+  content: calls.map(([id, name, args]) => ({ type: 'toolCall', id, name, arguments: args })),
+});
+const gives = (toolCallId, toolName, text, more) =>
+  says({ role: 'toolResult', toolCallId, toolName, content: [{ type: 'text', text }], isError: false, ...more });
+const asked = says({ role: 'user', content: 'PRIVATE prompt' });
+
+test('Pi: files, exit codes, models and usage are restated from its own records', async (t) => {
+  const p = place(t, 'pi');
+  p.write(session, [
+    opens,
+    { type: 'model_change', provider: 'fireworks', modelId: 'auto' },
+    says({ role: 'system', content: 'PRIVATE' }),
+    asked,
+    asks([['a', 'write', { path: '/srv/PRIVATE/a.js', content: 'PRIVATE' }], ['b', 'edit', { path: 'src/b.js', edits: [] }]]),
+    gives('a', 'write', 'Successfully wrote to /srv/PRIVATE/a.js'),
+    gives('b', 'edit', 'Successfully replaced 1 block(s) in src/b.js.', { details: { diff: 'PRIVATE', patch: 'PRIVATE', firstChangedLine: 1 } }),
+    asks([['c', 'bash', { command: 'npm test' }]]),
+    gives('c', 'bash', '# pass 1\n# fail 1\n\nCommand exited with code 1', { isError: true }),
+    asks([['d', 'bash', { command: 'npm test' }]]),
+    gives('d', 'bash', '# pass 2\n# fail 0'),
+    asks([['e', 'bash', { command: 'sleep 9' }]]),
+    gives('e', 'bash', 'Command timed out after 1 seconds', { isError: true, details: {} }),
+    asks([['f', 'bash', { command: 'sleep 9' }], ['g', 'ls', { path: '/srv' }], ['h', 'edit', { path: '/srv/no.js', edits: [] }]]),
+    gives('f', 'bash', 'Command aborted', { isError: true, details: {} }),
+    gives('g', 'ls', 'PRIVATE'),
+    gives('h', 'edit', 'Could not find the exact text', { isError: true, details: {} }),
+    { type: 'compaction', summary: 'PRIVATE', usage: { input: 100, output: 7 } },
+    { type: 'usage', kind: 'cache_warm', usage: { input: 0, output: 0, cacheRead: 50 } },
+    asks([]),
+  ]);
+  const [worker] = p.live();
+  assert.deepEqual([worker.project, worker.runtime, worker.role, worker.state], ['grove', 'pi', 'lead', 'finished']);
+  assert.deepEqual(told(worker), [
+    'write ok edit', 'edit ok edit', 'bash failed test', 'bash tests-passed test', 'bash failed', 'bash unknown',
+    'glob ok search', 'edit failed', 'ok compact', 'finished',
+  ]);
+  assert.deepEqual(worker.edits.map(({ name }) => name), ['a.js', 'b.js']);
+  assert.deepEqual([worker.model, worker.provider], ['deepseek-v4p1-flash', 'deepseek']);
+  // Six replies, the summary and the warmed cache.
+  assert.deepEqual(worker.usage, { input: 246, output: 19, cached: 80 });
+  const frames = await p.replayed(session);
+  assert.deepEqual(told(frames.findLast(({ workers }) => workers.length).workers[0]), told(worker));
+  assert.doesNotMatch(JSON.stringify([worker, sharedWorker(worker), frames]), /PRIVATE/);
+  const [found] = await recordings(p.none, { sources: p.sources });
+  assert.deepEqual([found.id, found.runtime], [p.id(session), 'pi']);
+});
+
+test('Pi: a call without a result is still at work, wherever the log is kept', (t) => {
+  const p = place(t, 'pi');
+  p.write('flat.jsonl', [opens, asked, asks([['a', 'read', { path: '/srv/a' }]])]);
+  p.write('--grove--/one/deeper.jsonl', [opens, asked]);
+  p.write('--grove--/other.jsonl', [{ type: 'note' }, asked]);
+  const workers = p.live();
+  assert.deepEqual(workers.map(({ id, state, tool }) => [id, state, tool]), [[p.id('flat.jsonl'), 'reading', 'read']]);
+});
+
+test('Pi: a long log is taken up near its end and keeps its project', (t) => {
+  const p = place(t, 'pi');
+  const image = { content: [{ type: 'image', data: 'x'.repeat(5 << 20) }] };
+  p.write(session, [
+    opens, asked, asks([['a', 'read', { path: 'a.png' }]]), gives('a', 'read', '', image),
+    asks([['b', 'edit', { path: 'b.js', edits: [] }]]), gives('b', 'edit', 'ok', { details: { diff: 'd' } }),
+    asks([['c', 'bash', { command: 'make' }]]),
+  ]);
+  const [worker] = p.live();
+  assert.deepEqual([worker.project, worker.state, worker.usage.partial], ['grove', 'running', true]);
+  assert.deepEqual(worker.edits.map(({ name }) => name), ['b.js']);
+});
+
+test('Pi: a result keeps its own size and duration, apart from models its tool asked', (t) => {
+  const p = place(t, 'pi');
+  p.write(session, [opens]);
+  const translate = p.sources[0].open(join(p.sources[0].root, session)).translator();
+  const usage = { input: 900, output: 800 };
+  const records = [opens, asks([['a', 'consult', { q: 1 }]]), gives('a', 'consult', 'short', { durationMs: 1200, usage })]
+    .flatMap((row, i) => translate({ ...row, timestamp: new Date(i * 1000).toISOString() }));
+  const actions = new Actions(),
+    [action] = records.map((record) => actions.push(record)).filter(Boolean);
+  assert.deepEqual(action, { input: { texts: [{ q: 1 }] }, output: { texts: ['short'] }, elapsedMs: 1200 });
+  assert.deepEqual(records.filter(({ type }) => type === 'usage').map((record) => record.usage), [usage]);
 });
 
 test('reported counts travel with individual tool results, not with the whole turn', t => {

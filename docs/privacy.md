@@ -2,7 +2,7 @@
 
 [All docs](README.md)
 
-After Hours reads the session logs your agents already write and draws them on a page on your own computer.
+After Hours reads the session logs your agents already write and draws them on a page on your own computer. It reads those of OMP and Pi, and of Claude Code and Codex [if you ask for them](configuration.md).
 
 - **It listens on 127.0.0.1 only.** Nobody else on your network can open it.
 - **It has no account, no analytics and no telemetry.** Nothing is sent to the maintainers.

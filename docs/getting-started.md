@@ -32,15 +32,17 @@ npm start
 
 There is no build step and there are no npm dependencies. Leave the terminal running, or use `omp plugin link "$PWD"` to load the checkout as a plugin in new sessions.
 
-## Claude Code and Codex
+## Pi, Claude Code and Codex
 
-After Hours can also follow the session logs of Claude Code and Codex, read-only. You don't need OMP for that. Start it from a checkout and say which:
+After Hours also follows the session logs of [Pi](https://github.com/earendil-works/pi), Claude Code and Codex, read-only. You don't need OMP for that.
+
+Pi sessions appear by themselves. For the others, start After Hours from a checkout and say which to follow. The list is complete, so keep `pi` in it if you want Pi:
 
 ```sh
-AFTER_HOURS_RUNTIMES=claude,codex npm start
+AFTER_HOURS_RUNTIMES=pi,claude,codex npm start
 ```
 
-Questions show up as they do for OMP. Permission prompts don't, because those logs don't record them.
+Questions in Claude Code and Codex show up as they do for OMP. Permission prompts don't, because those logs don't record them.
 
 If the OMP plugin starts the office for you, set the variable where you launch `omp`. Live typing, messages to a session and terminal links need OMP.
 
