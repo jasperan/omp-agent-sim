@@ -1,0 +1,31 @@
+name: Something is wrong
+description: The office doesn't start, shows the wrong thing or looks broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Your own office shows private work. Please take pictures in the [demo](https://jasperan.github.io/omp-agent-sim/demo/) where you can.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      description: Steps, or a demo link from Building, Utility room, Copy a link to this scene.
+  - type: dropdown
+    id: agents
+    attributes:
+      label: Which agents do you run?
+      multiple: true
+      options: [Oh My Pi, Claude Code, Codex, Only the demo]
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: After Hours 1.1.0, OMP 19.8, Node 22, Chrome 150, macOS 26
+    validations:
+      required: true

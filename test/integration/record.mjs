@@ -1,5 +1,5 @@
 // Records the README's pictures and films from the demo: npm run record [-- name …].
-// Stills and the GIF go to assets/. Films go to media/, which is not committed; publish
+// Pictures, moving or not, go to assets/. Films go to media/, which is not committed; publish
 // them with: gh release upload media media/*.mp4 --clobber
 // The page's clock is stepped one frame at a time, so a slow computer films smoothly.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -22,7 +22,13 @@ const bridge = `(() => {
 const tour = ['tower', 'workshop', 'library', 'laboratory', 'academy', 'museum', 'arcade', 'treasury', 'utilities']
   .flatMap((room, i) => [[4 + i * 5, press(`dialog.ah-tower button[data-room="${room}"]`)], [8 + i * 5, press('.wing-back')]]);
 const oracle = { scale: 2, clip: { x: 540, y: 90, width: 640, height: 360 } };
+// The stage of a wide window without the bars above and below it, at two canvas pixels to the room pixel.
+const wide = { width: 1920, height: 1110, clip: { x: 0, y: 54, width: 1920, height: 1000 } };
 const takes = {
+  'hero.webp': { ...wide, fps: 8, query: 'at=40&light=night&weather=clear&season=winter', seconds: 10 },
+  'hero.png': { ...wide, query: 'at=40&light=night&weather=clear&season=winter' },
+  'needs-you.png': { ...wide, clip: { x: 130, y: 300, width: 960, height: 480 }, query: 'at=10&light=dusk&weather=clear&season=autumn' },
+  'shift.png': { width: 1280, height: 760, scale: 2, clip: { x: 260, y: 0, width: 760, height: 760 }, query: 'at=46&light=dusk&weather=clear&season=autumn', run: click('shift') },
   'office.mp4': { ...film, query: 'at=40&light=night&weather=clear&season=winter', seconds: 26 },
   'desk.mp4': { ...film, query: 'at=20&light=dusk&weather=clear&season=autumn', keys: ['ArrowRight', '+', '+'], seconds: 14 },
   'shift.mp4': { ...film, query: 'at=0&light=dusk&weather=clear&season=autumn', seconds: 64, speed: 2.5 },
@@ -33,9 +39,7 @@ const takes = {
     acts: [[0, `document.querySelector('.machine-screen').scrollIntoView({ block: 'center' })`], [1, press('[data-action="play"]')],
       // The lesson has stopped at its first note, long enough to read it.
       [10, press('[data-action="play"]')]] },
-  'after-hours.gif': { width: 1036, height: 583, fps: 10, query: 'at=44&light=dusk&weather=clear&season=autumn', seconds: 8 },
   'evening.png': { width: 1280, height: 720, query: 'at=52&light=night&weather=clear&season=winter', run: click('overview') },
-  'rooftop.png': { width: 1440, height: 900, query: 'at=20&light=dusk&weather=clear&season=autumn', run: click('overview') },
   'board.png': { width: 1280, height: 720, query: 'at=20&light=dusk&weather=clear&season=autumn', run: click('board') },
   'team.png': { width: 1706, height: 960, query: 'at=60&light=dusk&weather=clear&season=autumn', run: click('team') },
   'oracle.png': { width: 1280, height: 720, ...oracle, query: 'at=0&scene=server&light=night&weather=clear&season=winter', wait: 3.8 },
@@ -92,7 +96,8 @@ try {
     if (wanted.length && !wanted.includes(name)) continue;
     await office.size(width, height, scale);
     await office.visit(query);
-    for (let n = 0; n < 100 && !(await office.evaluate(`!!window.step && document.readyState === 'complete' && !document.getElementById('startup')`)); n++) await pause(50);
+    // The first page on a busy computer can take a while.
+    for (let n = 0; n < 600 && !(await office.evaluate(`!!window.step && document.readyState === 'complete' && !document.getElementById('startup')`)); n++) await pause(50);
     await office.evaluate('document.fonts.ready.then(() => {})');
     const step = 1000 / fps;
     // The page's clock stands still while a room is being fetched.
@@ -113,9 +118,9 @@ try {
       { format, ...(format === 'jpeg' && { quality: 96 }), ...(clip && { clip: { ...clip, scale: 1 } }) })).data, 'base64');
     if (name.endsWith('.png')) writeFileSync(`assets/${name}`, await shoot('png'));
     else {
-      const gif = name.endsWith('.gif');
+      const webp = name.endsWith('.webp');
       const encode = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', fps, '-i', '-',
-        ...(gif ? ['-vf', 'split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none', 'assets/' + name]
+        ...(webp ? ['-c:v', 'libwebp_anim', '-loop', 0, '-quality', 50, '-compression_level', 6, 'assets/' + name]
           : ['-c:v', 'libx264', '-crf', '20', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'media/' + name])].map(String),
       { stdio: ['pipe', 'inherit', 'inherit'] });
       const done = once(encode, 'exit');

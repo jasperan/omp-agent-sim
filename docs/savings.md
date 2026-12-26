@@ -1,12 +1,14 @@
 # How Oracle savings are measured
 
-The stats bar, the savings popups, **Oracle savings by day** and the treasury all show what Oracle Vector Agent saved. This page explains how those figures are worked out, which data was used to check them and where they can be wrong. All of them are estimates: no task was run twice, with and without Oracle.
+[All docs](README.md)
+
+The stats bar, the savings popups, **Oracle savings by day** and the [Power station](east-wing.md) all show what Oracle Vector Agent saved. This page explains how those figures are worked out, which data was used to check them and where they can be wrong. All of them are estimates: no task was run twice, with and without Oracle.
 
 ## Where the token counts come from
 
 Oracle Vector Agent counts the tokens of every result before and after shortening it, and After Hours uses those counts as they are. The plugin divides characters by a size that depends on the model: 2.2 for Claude, 3.4 for GPT, 3.3 for DeepSeek and 4 for anything else.
 
-Those sizes were measured on 13,519 replies from 826 OMP session logs, against the input the providers reported. For the models that were measured, the typical error is 8–12%. Taking 4 characters for all of them was 44–47% off for Claude. The benchmark, its data and a script that repeats it are in the plugin’s repository, under [Counting tokens](https://github.com/jasperan/oracle-vector-agent/blob/main/docs/TOKENS.md) (a private preview for now).
+Those sizes were measured on 13,519 replies from 826 OMP session logs, against the input the providers reported. For the models that were measured, the typical error is 8–12%. Taking 4 characters for all of them was 44–47% off for Claude. The benchmark, its data and a script that repeats it are in the plugin’s repository, under [Counting tokens](https://github.com/jasperan/oracle-vector-agent/blob/main/docs/TOKENS.md).
 
 When an agent reads an original back, After Hours counts that text with the size the plugin used for the same result.
 
@@ -64,4 +66,4 @@ These can go **either way**:
 - The token sizes come from one person's work. Other languages or kinds of output can differ by more than the errors above.
 - Days and journal entries saved by an earlier version of After Hours keep the estimate of that version.
 
-The pricing is in `TaskStats` in [`watcher.mjs`](../watcher.mjs), with worked examples in [`test/watcher.test.mjs`](../test/watcher.test.mjs) and [`test/read-backs.test.mjs`](../test/read-backs.test.mjs).
+The pricing is in `TaskStats` in [`watcher.mjs`](../server/watcher.mjs), with worked examples in [`test/watcher.test.mjs`](../test/watcher.test.mjs) and [`test/read-backs.test.mjs`](../test/read-backs.test.mjs).

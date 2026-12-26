@@ -1,0 +1,84 @@
+# Reading the room
+
+[All docs](README.md)
+
+What the people, signs and lights in the office mean.
+
+- [At a glance](#at-a-glance)
+- [Popups](#popups)
+- [Comings and goings](#comings-and-goings)
+- [Moving around](#moving-around)
+- [Light, weather and sound](#light-weather-and-sound)
+- [What's real, what's drawn](#whats-real-whats-drawn)
+
+## At a glance
+
+<p align="center"><img src="../assets/needs-you.png" width="840" alt="Close-up of the office. One worker raises a paw under the label Has a question, another is marked Tool error."></p>
+
+- **The small tile over a head** says what someone is doing, even with the whole office in view. Work is a small dark tile with a mint diamond, and three dots mean the session is between two recorded events. Whatever may need a look is larger: a blue hourglass for a wait, amber or coral for a request or failure that needs you. A soft light on the floor repeats the color.
+- **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
+- An **amber desk beacon** stays on while a recorded question is open. It goes dark when the request ends or the feed disconnects.
+- **Typing means output is arriving.** The plugin listens for live assistant deltas. Faster measured or estimated output moves the paws faster. A running command, saved session log or demo alone never triggers typing.
+- **A flag on the desk** carries the project’s color and emblem. The same emblem heads its list in **Crew** and its lane on the whiteboard.
+- **Test results light up a desk:** a green check across the monitor for a pass, a red flicker for a failure. After a failure, a small coral lamp stays on until that worker’s tests pass. A paper plane goes to each new subagent. These play one at a time, and the ones that would come late are left out.
+- **A crown** marks a session lead. The icon beside a name shows the recorded model family: OpenAI, Anthropic or DeepSeek. Unknown models leave the name unmarked.
+
+Hover over a character to see their nameplate. On touchscreens, tap a character or open **Crew** for names.
+
+## Popups
+
+- **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
+- **Green `+1,234` is output, blue `+86` is input.** Each tool result, including errors and background completions, shows its own counts and elapsed seconds above the worker. After Hours prefers reported counts and otherwise counts the returned text and tool arguments locally with `o200k_base`. These are per-action counts, not the model’s full context or a bill. Missing measurements aren’t guessed. The live feed sends numbers and counting methods, not arguments or results. It doesn’t replay old popups.
+- **Rainbow lettering is what a finished task saved.** Up to three popups rise above the worker: **Tool tokens** on blue, **Tool output** on green and **Task cost** on plum. They compare the same things as the stats bar, for that one task. A measure nobody took is left out, and a task that saved nothing shows none.
+- **Oracle Vector Agent success** pops up the moment one tool output comes back shorter. It’s a red card with a gold rim, stars at its corners and rainbow letters that keep moving. It appears once per result, only when the plugin recorded the saving and the shorter text was delivered. Skipped, failed and zero-saving attempts show nothing, and neither does old history.
+
+**The stats bar** along the top totals model input (including cache) and output, also of workers who have left. **≥** and **~** mark incomplete coverage; **—** means pending or unavailable. With [Oracle Vector Agent](oracle.md#oracle-vector-agent) installed, it also shows **Oracle savings**. [How savings are measured](savings.md) explains those figures.
+
+## Comings and goings
+
+- **Arrivals.** Watch workers come through the brass doors and walk to their seats. When all six desks are taken, arrivals bring laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk.
+- **A handoff.** An observed delegation brings the lead to the lobby to greet new hires. Finished subagents can bring a folder back to their lead. The briefing, folder and social gestures are staging, not proof of a conversation.
+- **A quiet spell.** Idle residents cross the footbridge to the **Chill** annex. Some stick with one activity for the entire break. Choose **A nap** as a favorite to sleep undisturbed by social visits. Work, approval requests and messages from a lead can still wake them.
+- **Going home.** After more than five minutes without activity, idle residents walk to the elevator. They leave **Crew** and the **Team map** too, and return for new work. **Find anything** reaches them while their session is still in the feed. This never ends a session. Pending tools, teammate waits and requests for input keep workers on duty. Try `?demo&scene=sleep&at=70` to watch the end of a break.
+
+## Moving around
+
+Select a worker to see their latest tool, result, recent actions and teammates. Between calls, their speech bubble shows the latest tool’s scrubbed summary, or **Working hard** if there’s nothing readable.
+
+| Key | What it does |
+| --- | --- |
+| `←` `→` | Choose a worker, once you have clicked the picture; `Enter` opens their details |
+| `N` | Go to the next request that needs you |
+| `0` | Fit the crew; once more, the whole building |
+| `+` `-` | Zoom. Dragging, scrolling and pinching work too |
+| `F` | Follow the action with the camera |
+| `T` | Team map |
+| `B` | Whiteboard |
+| `S` | Shift report |
+| `C` | Crew; `/` searches it |
+| `E` | Building |
+| `K` | Scrapbook |
+| `Ctrl K` or `⌘ K` | Find any person, project, room or control |
+| `Esc` | Close what is open |
+
+On an upright phone the office opens close to the desks; **Fit** shows all of it. Five keys lie along the bottom, **More** holds the others, and you can pull a panel up or down by its grip.
+
+## Light, weather and sound
+
+<p align="center"><img src="../assets/evening.png" width="840" alt="The whole building at midnight, with lamps lit only at the desks where someone works."></p>
+
+The sky follows the clock on **your screen**, from sunrise to the last train home. The clock on the wall shows the same hour. After dark the light goes where the people are: a desk has its lamp and screen on while someone works there, and empty desks stay dark. Under **Office settings**, choose the season, try fog or a thunderstorm, or pause animation without stopping the feed. **Operations** keeps the controls visible. **Cinema** frames activity. **Ambient** keeps the office in view, with the time and unresolved requests still visible when the controls recede.
+
+**Office settings → Turn on sound** adds rain while it rains, the hum of the room, soft keys while an agent’s output is really arriving and a chime when somebody new needs you. It’s off until you ask for it.
+
+If your browser requests reduced motion, the office starts paused. Click **Resume** (the play triangle on small screens) to animate it. The browser remembers your choice. **Office settings → Pause motion** stops movement without stopping live updates.
+
+**Personalize** offers 18 animals, 18 fabric colors, six outfits, eight accessory choices, a desk keepsake, a favorite seat and a favorite break. **Settings → Arrange the office** exchanges workstation designs and changes rug colours without moving walkways.
+
+## What's real, what's drawn
+
+Everything a worker does at a desk comes from a record: the tool, the result, the times, the counts and who handed work to whom. Missing measurements are left out or marked, never guessed.
+
+Breaks, walks, weather, briefings, folders and what the screens show are illustrations. A package, stamp or packet in the [building](daily-use.md#the-building) illustrates observed activity, not the status of an entire deployment. Demo figures are invented.
+
+Workers from every project share the main studio. **Crew** and the team map group them by project and by lead, following recorded parent links and not names.

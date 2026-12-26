@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Docs
+    url: https://github.com/jasperan/omp-agent-sim/tree/main/docs
+    about: Setup, every sign in the office, settings and privacy.
+  - name: Security problem
+    url: https://github.com/jasperan/omp-agent-sim/security/advisories/new
+    about: Please report these privately.

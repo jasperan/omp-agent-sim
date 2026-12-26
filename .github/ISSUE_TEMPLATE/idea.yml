@@ -1,0 +1,17 @@
+name: An idea
+description: Something the office should show or do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: moment
+    attributes:
+      label: When would you have used it?
+      description: A moment from your own work says more than a feature name.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see?
+    validations:
+      required: true
