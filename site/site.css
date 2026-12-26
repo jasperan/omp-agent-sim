@@ -255,7 +255,7 @@ footer {
   padding: 32px 0 64px;
   border-top: 1px solid var(--edge);
 }
-footer a {
+footer p:first-child a {
   margin-right: 24px;
 }
 footer p + p {
