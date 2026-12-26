@@ -205,9 +205,7 @@ function bedding(g, winter) {
 }
 function curtain(g, x, dir, t, wind, color) {
   const top = windowTop(x) - 1, shade = blend(color, ink, 0.3), gust = 1 + 9 * wind;
-  // The server room's lintel stands in front of the last one.
-  const drop = x > 708 ? 264 - ((x - 708) >> 1) - top : 46;
-  for (let j = 0; j < drop; j++) {
+  for (let j = 0; j < 46; j++) {
     const k = j / 46, out = round(k * k * gust * (0.65 + 0.5 * sin(t * (1.2 + 2 * wind) - j * 0.09 + x)));
     const w = 8 + round(k * 2);
     const a = dir > 0 ? x : x - w - out;
@@ -290,7 +288,7 @@ function household(g, t, season, snow, { weather = 'auto', light, time = t }) {
     openSash(g, 642, 50, t, wind);
   }
   const breeze = wind + (open ? 0.14 : 0);
-  for (const [x, dir] of [[50, 1], [208, -1], [258, 1], [745, -1]]) curtain(g, x, dir, t, breeze, linen[season]);
+  for (const [x, dir] of [[50, 1], [208, -1], [258, 1]]) curtain(g, x, dir, t, breeze, linen[season]);
   if (season === 'spring') {
     for (const x of [72, 86, 653]) seedlings(g, x, t, breeze);
     bouquet(g, 635, 208, t);

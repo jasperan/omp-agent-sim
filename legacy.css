@@ -71,6 +71,8 @@
   outline-offset: 2px;
 }
 .sb-tabs {
+  display: flex;
+  gap: 4px;
   margin-left: auto;
 }
 .sb-tabs button {

@@ -85,6 +85,14 @@ const boxes = [
 export const screens = boxes.map((row) =>
   row.map(([x, y, u, v, h]) => [x - v + 4, y + ((v + 4) >> 1) + 3, u - 7, h - 7]),
 );
+// What lights each desk after dark: the Architect's jointed lamp, the Archivist's banker's
+// lamp, and a bar clipped to the top of everybody else's screen. Left end, width and slope.
+export const lampBars = boxes.map((row, i) => {
+  if (i === 0) return [44, -46, 13, 0];
+  if (i === 3) return [47, -54, 13, 0];
+  const [x, y, u, v] = row.at(-1);
+  return [x - v + 6, y + ((v + 6) >> 1) + 1, u - 10, 1];
+});
 
 function legs(g, [dark, light, kind]) {
   const spots = [[11, -33], [-6, -26], [56, -11], [40, -3]];
@@ -408,7 +416,7 @@ export function deskLife(g, i, t, busy) {
         if (k < 5 || k > 9 || k === 7) box(g, x, y + 5, 1, 5, k === 7 ? '#9cc7f3' : '#cfe9ff');
       }
     }
-    for (let k = 0; k < 4; k++) box(g, 43 - k, -45 + k * 5, 14 + 2 * k, 5, '#ffe9a024');
+    if (busy) for (let k = 0; k < 4; k++) box(g, 43 - k, -45 + k * 5, 14 + 2 * k, 5, '#ffe9a024');
   } else if (i === 1) {
     const pulse = sin(t * 2) > 0;
     stripe(g, -15, -28, 55, 1, pulse ? mint : '#4fc5ae');
@@ -435,7 +443,7 @@ export function deskLife(g, i, t, busy) {
     steam(g, 6, -34, t, 2);
   } else if (i === 3) {
     const warm = t && floor(t * 5) % 23 === 0 ? '18' : '26';
-    for (let k = 0; k < 4; k++) box(g, 45 - k, -53 + k * 4, 17 + 2 * k, 4, '#ffe99a' + warm);
+    if (busy) for (let k = 0; k < 4; k++) box(g, 45 - k, -53 + k * 4, 17 + 2 * k, 4, '#ffe99a' + warm);
   } else if (i === 4) {
     const shift = floor(t * 3);
     for (let k = 0; k < 11; k++) stripe(g, -15 + k * 5, -28 + floor(k * 2.5), 5, 1, spectrum[(k + shift) % 6]);

@@ -25,8 +25,8 @@ export function lamplight() {
   }
   glow(155, 181, 78, 57, '#ffad4c77');
 }
-let lantern;
-function paintLantern() {
+const lanternsPainted = [];
+function paintLantern(lit) {
   const c = document.createElement('canvas');
   c.width = 23;
   c.height = 32;
@@ -34,17 +34,17 @@ function paintLantern() {
   g.translate(11, 6);
   box(g, -3, -4, 7, 6, bark);
   disc(g, 0, 6, 10, 10, ink);
-  disc(g, 0, 6, 9, 9, '#e68739');
-  disc(g, 0, 6, 8, 8, honey);
-  disc(g, 0, 7, 6, 7, cream);
-  for (let i = -1; i <= 1; i++) box(g, -8, 6 + i * 4, 17, 1, '#ffac4f');
+  disc(g, 0, 6, 9, 9, lit ? '#e68739' : '#b9a383');
+  disc(g, 0, 6, 8, 8, lit ? honey : '#dccba6');
+  disc(g, 0, 7, 6, 7, lit ? cream : '#ebdfc0');
+  for (let i = -1; i <= 1; i++) box(g, -8, 6 + i * 4, 17, 1, lit ? '#ffac4f' : '#c4b08c');
   disc(g, 0, 15, 4, 1, bark);
   box(g, 0, 17, 1, 5, '#d9604f');
   return c;
 }
-// Paper lanterns swing on their cords, each in its own time.
-export function lanterns(g, t, wind = 1) {
-  lantern ??= paintLantern();
+// Paper lanterns swing on their cords, each in its own time. They are out in full daylight.
+export function lanterns(g, t, wind = 1, lit = true) {
+  const lantern = (lanternsPainted[+lit] ??= paintLantern(lit));
   for (const [x, y, h] of lamps) {
     const swing = round(sin(t * 0.9 + x) * 1.4 * wind);
     line(g, x, y, x + swing, y + h - 4, 2, ink);

@@ -41,10 +41,15 @@ body {
 main {
   position: relative;
   min-width: 0;
-  --bars: 112px;
   --figures: 0px;
-  width: min(100%, max(608px, calc((100dvh - var(--bars) - var(--figures)) * 16 / 9)), 1920px);
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: var(--ink);
+}
+#office > :is(header, footer, #transport) {
+  flex: none;
 }
 .unseen {
   position: absolute;
@@ -588,23 +593,17 @@ option {
   position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  width: 100%;
-  aspect-ratio: 16/9;
+  flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
 }
 #stage:has(#inspector:not([hidden])) {
   grid-template-columns: minmax(0, 1fr) clamp(300px, 26%, 380px);
 }
+/* The city fills whatever the office leaves of the window. */
 #frame {
-  place-self: center;
-  width: 100%;
-  aspect-ratio: 16/9;
-}
-/* Beside a panel the city fills whatever height the office leaves. */
-#stage:has(#inspector:not([hidden])) #frame {
-  height: 100%;
-  aspect-ratio: auto;
+  min-width: 0;
+  min-height: 0;
 }
 #room {
   width: 100%;
@@ -791,29 +790,10 @@ option {
 #speed {
   background: var(--well);
 }
-#office:where(:has(#transport:not([hidden]))) {
-  --bars: 188px;
-}
 
 /* Cinema, Ambient and full screen give the office the whole window; the bars float over it. */
 .idle #room {
   cursor: none !important;
-}
-#office[data-screen]:not(:fullscreen) {
-  width: min(100%, calc(100dvh * 16 / 9));
-}
-#office:fullscreen {
-  width: 100vw;
-  height: 100vh;
-  max-width: none;
-}
-#office:fullscreen #stage {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-}
-#office:fullscreen #frame {
-  width: min(100%, 177.7778vh);
 }
 #office:is(:fullscreen, [data-screen]) > :is(header, footer, #transport) {
   position: absolute;
@@ -853,31 +833,6 @@ option {
 
 /* On phones and upright screens the office takes all the room the bars leave. */
 @media (max-width: 860px), (orientation: portrait), (max-height: 600px) {
-  #office,
-  #office[data-screen]:not(:fullscreen) {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    max-width: none;
-    height: 100dvh;
-  }
-  #office > :is(header, footer, #transport) {
-    flex: none;
-  }
-  #stage,
-  #office:fullscreen #stage {
-    flex: 1 1 0;
-    height: auto;
-    aspect-ratio: auto;
-  }
-  /* 16:9 where it fits, otherwise the whole stage. */
-  #frame,
-  #office:fullscreen #frame {
-    width: auto;
-    min-width: 0;
-    max-width: 100%;
-    height: 100%;
-  }
   #office:is(:fullscreen, [data-screen]):has(:is(#inspector, #transport):not([hidden])) > :is(header, footer, #transport) {
     position: relative;
     inset: auto;

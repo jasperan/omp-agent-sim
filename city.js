@@ -71,22 +71,23 @@ function fall(ctx, W, H, s, t, sky) {
   if (wet) {
     ctx.globalAlpha = wet;
     const lean = 0.12 + 0.35 * sky.wind;
-    for (let i = 0; i < 90 + 70 * sky.storm; i++) {
-      const speed = 300 + 160 * hash(i),
+    // Near drops are long and fast, those behind them short and faint.
+    for (let i = 0; i < 190 + 130 * sky.storm; i++) {
+      const near = i % 5 === 0, speed = (near ? 470 : 300) + 160 * hash(i),
         y = (hash(i + 500) * H + t * speed * s) % (H + 20 * px) - 10 * px,
         x = (((hash(i + 900) * W - y * lean) % W) + W) % W,
-        n = 3 + (i % 3);
-      ctx.fillStyle = i % 4 ? '#a9bfe04d' : '#d5e2f480';
+        n = near ? 7 + (i % 4) : 3 + (i % 3);
+      ctx.fillStyle = near ? '#d5e2f48c' : '#a9bfe05c';
       for (let j = 0; j < n; j++) ctx.fillRect(round(x - j * 2 * px * lean), round(y + j * 2 * px), px, 2 * px);
     }
   }
   if (sky.snow) {
     ctx.globalAlpha = sky.snow;
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < 340; i++) {
       const h = hash(i + 40),
         y = (hash(i + 500) * H + t * (16 + 26 * h) * s) % H,
         x = (((hash(i + 900) * W + (sin(t * 0.6 + i) * 9 + t * 60 * (sky.wind - 0.12)) * s) % W) + W) % W,
-        n = h > 0.8 ? 2 * px : px;
+        n = h > 0.72 ? 2 * px : px;
       ctx.fillStyle = i % 3 ? '#cfdcf499' : '#f1f5ffcc';
       ctx.fillRect(round(x), round(y), n, n);
     }
@@ -127,7 +128,7 @@ export function drawCity(ctx, { W, H, s, ox, oy, bounds, time, now = Date.now(),
   sky.still = still;
   const depth = snowDepth(time, weather);
   const twelfth = (k) => round(clamp(k) * 12);
-  const key = `${twelfth(light.day)}/${twelfth(light.night)}/${season}/${depth}`;
+  const key = `${twelfth(light.day)}/${twelfth(light.night)}/${east(light)}/${season}/${depth}`;
   const scene = {
     pal: tones(light),
     key, light, season, sky, depth, now, bounds,
@@ -185,12 +186,15 @@ export function drawCity(ctx, { W, H, s, ox, oy, bounds, time, now = Date.now(),
 
 // Colors move with the same steps as the painted layers.
 let toned, tone;
+// Half of the day has the sun in the east. It makes no difference at noon or at night.
+const east = (light) => !!light.east && light.day < 1 && light.night < 1;
 function tones(light) {
   const day = round(clamp(light.day) * 12),
     night = round(clamp(light.night) * 12);
-  if (toned !== day * 13 + night) {
-    toned = day * 13 + night;
-    tone = palette({ day: day / 12, night: night / 12 });
+  const key = (day * 13 + night) * 2 + east(light);
+  if (toned !== key) {
+    toned = key;
+    tone = palette({ day: day / 12, night: night / 12, dawn: east(light) });
   }
   return tone;
 }

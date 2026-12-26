@@ -2,7 +2,7 @@
 // facade below the floor. Room coordinates, so both stay glued to the stage.
 import { box, disc, line, slab, stripe } from './workbench.js';
 import { floorWidth, project } from './campus.js';
-import { blend, clamp, dice, hash, ink, leaves, letter, painted, wall } from './city-art.js';
+import { blend, clamp, dice, hash, ink, leaves, letter, painted, sink, wall } from './city-art.js';
 import { story } from './stories.js';
 
 const { floor, round, sin, cos, PI } = Math;
@@ -112,6 +112,8 @@ function pipe(g, x, y, w, h, body, light, dark) {
     for (let i = x + 12; i < x + w; i += 44) box(g, i, y - 1, 3, h + 2, dark);
   }
 }
+// The wall under the office stays quieter than the people on top of it.
+const fade = (g, w, h, { pal, light }) => sink(g, w, h, pal.mist, 40, 260, 0.4 + 0.42 * light.night);
 const floors = (h) => Array.from({ length: Math.max(0, Math.ceil((h - 34) / 66)) }, (_, i) => 34 + i * 66);
 function front(g, w, h, scene) {
   const { pal, season, light, depth, open } = scene,
@@ -446,10 +448,10 @@ function paint(g, scene) {
   const westY = 74 + (floorDepth - terrace) / 2,
     frontX = 334 - south,
     frontY = 74 + (floorWidth + floorDepth) / 2;
-  wall(g, 334 - terrace - floorDepth, westY, w, height(westY), 1, (c, a, b) => front(c, a, b, scene));
-  wall(g, frontX, frontY, floorDepth - 72, height(frontY - floorDepth / 2), -1, (c, a, b) => flank(c, a, b, scene));
-  wall(g, 694, 326, 108, height(326), 1, (c, a, b) => machine(c, a, b, scene, true));
-  wall(g, 802, 380, 140, height(310), -1, (c, a, b) => machine(c, a, b, scene, false));
+  wall(g, 334 - terrace - floorDepth, westY, w, height(westY), 1, (c, a, b) => { front(c, a, b, scene); fade(c, a, b, scene); });
+  wall(g, frontX, frontY, floorDepth - 72, height(frontY - floorDepth / 2), -1, (c, a, b) => { flank(c, a, b, scene); fade(c, a, b, scene); });
+  wall(g, 694, 326, 108, height(326), 1, (c, a, b) => { machine(c, a, b, scene, true); fade(c, a, b, scene); });
+  wall(g, 802, 380, 140, height(310), -1, (c, a, b) => { machine(c, a, b, scene, false); fade(c, a, b, scene); });
   railing(g, 334 - terrace - floorDepth, westY, terrace, 1, pal, depth);
 }
 

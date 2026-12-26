@@ -49,7 +49,7 @@ Hover over a character to see their nameplate. It disappears when the pointer le
 
 <p align="center"><img src="assets/after-hours.gif" width="800" alt="An evening shift in the rooftop office, from the warm futons to the blue server room."></p>
 
-- **The small tile over a head** says what someone is doing, even with the whole office in view. A mint diamond is work, a blue hourglass a wait, amber or coral a request or failure that needs you. Three dots mean the session is between two recorded events. A soft light on the floor repeats the color.
+- **The small tile over a head** says what someone is doing, even with the whole office in view. Work is a small dark tile with a mint diamond, and three dots mean the session is between two recorded events. Whatever may need a look is larger: a blue hourglass for a wait, amber or coral for a request or failure that needs you. A soft light on the floor repeats the color.
 - **A flag on the desk** carries the project’s color and emblem. The same emblem heads its list in **Crew** and its lane on the whiteboard.
 - **Test results light up a desk:** a green check across the monitor for a pass, a red flicker for a failure. After a failure, a small coral lamp stays on until that worker’s tests pass. A paper plane goes to each new subagent. These play one at a time, and the ones that would come late are left out.
 - **A green check** floats up for half a second when a tool or command succeeds. It marks that result, not the whole job.
@@ -70,7 +70,7 @@ Hover over a character to see their nameplate. It disappears when the pointer le
 
 Select a worker to see their latest tool, result, recent actions and teammates. Between calls, their speech bubble shows the latest tool’s scrubbed summary, or **Working hard** if there’s nothing readable. Open **Crew** to find someone in a crowd. Drag to pan, scroll or pinch to zoom, and press `0` to fit the office. On an upright phone the office opens close to the desks; **Fit** shows all of it. The arrow keys and `Enter` work too.
 
-The sky follows the clock on **your screen**, from sunrise to the last train home. Under **Office settings**, choose the season, try fog or a thunderstorm, or pause animation without stopping the feed. **Operations** keeps the controls visible. **Cinema** frames activity. **Ambient** keeps the office in view, with the time and unresolved requests still visible when the controls recede.
+The sky follows the clock on **your screen**, from sunrise to the last train home. The clock on the wall shows the same hour. After dark the light goes where the people are: a desk has its lamp and screen on while someone works there, and empty desks stay dark. Under **Office settings**, choose the season, try fog or a thunderstorm, or pause animation without stopping the feed. **Operations** keeps the controls visible. **Cinema** frames activity. **Ambient** keeps the office in view, with the time and unresolved requests still visible when the controls recede.
 
 The browser remembers live residents across reloads using local storage, including session identifiers, names, project, role, last-seen time and parent. It doesn’t save their prompts or message bodies in that roster. Clearing site data clears your residents and wardrobe.
 

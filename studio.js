@@ -2,7 +2,7 @@ import { drawWalker } from './gait.js';
 import { drawInterior, animateInterior } from './interior.js';
 import { drawLights, drawShadows, drawSignals } from './lighting.js';
 import { drawSocial, drawSocialFloor } from './social.js';
-import { createStands, drawArtifacts } from './infrastructure.js';
+import { createStands, drawParcels, standing } from './infrastructure.js';
 import { fixtures, beacon, mailFlight } from './fixtures.js';
 import { flightTime } from './bulletins.js';
 import { drawWeather, drawLife, lighting, mood, snowDepth } from './atmosphere.js';
@@ -35,7 +35,7 @@ export function r(x, y, w, h, color) {
 }
 export function oval(x, y, w, h, color) {
   for (let i = -h; i <= h; i++) {
-    const dx = Math.round(w * Math.sqrt(1 - (i * i) / (h * h)));
+    const dx = Math.round(w * Math.sqrt(1 - (i * i) / (h + 0.5) ** 2));
     r(x - dx, y + i, 2 * dx + 1, 1, color);
   }
 }
@@ -432,7 +432,7 @@ export function studio(canvas) {
     indoor(c, p, opts.season ?? 'summer', snowDepth(t, opts.weather), { ...opts, light, time: t });
     charge(opts.database, t, opts.now, still);
     databaseLights(c, p, opts.database?.active, still, power);
-    if (opts.board) fixtures(c, opts.board, opts.book, opts.now, actors);
+    if (opts.board) fixtures(c, opts.board, opts.book, opts.now, actors, light.hour);
     // The brass gate slides shut behind the last person in the doorway.
     let gap = 0;
     for (const { walk } of actors) {
@@ -474,7 +474,7 @@ export function studio(canvas) {
     const crowded = !still && free.length > crowd;
     if (crowded) turn++;
     if (cushions.size > free.length + crowd) cushions.clear();
-    free.push(cat, ...rugLife(c, actors, t, still).filter(({ walk }) => visible(walk.x, walk.y)));
+    free.push(cat, ...[...rugLife(c, actors, t, still), ...standing(c, actors, p, { ...frame, stands })].filter(({ walk }) => visible(walk.x, walk.y)));
     const depth = (a) => a.walk?.y ?? seatAt(a.seat)[1];
     free.sort((a, b) => depth(a) - depth(b));
     let next = 0;
@@ -505,30 +505,18 @@ export function studio(canvas) {
     gatherHeads(null);
     frame.cat = cat.walk;
     if (light.night) {
-      c.globalAlpha = light.night;
-      c.beginPath();
-      c.moveTo(42, 152);
-      c.lineTo(334, 6);
-      c.lineTo(766, 222);
-      c.lineTo(766, 290);
-      const depth = floorDepth + canvas.width - W;
-      c.lineTo(766 - depth, 290 + depth / 2);
-      c.lineTo(334 - depth, 74 + depth / 2);
-      c.lineTo(42, 220);
-      c.fillStyle = '#22225d55';
-      c.fill();
       c.globalAlpha = light.night * mood(light.hour).lamps;
       c.drawImage(lamps, 0, 0);
       c.globalAlpha = 1;
     }
     drawLights(c, actors, p, frame);
-    if (heads) drawRim(c, heads, light.night * 0.5);
+    if (heads) drawRim(c, heads, light.night * 0.4);
     chillRoom(c, visitors, p, frame);
     crossing.sort((a, b) => a.walk.y - b.walk.y);
     for (const a of crossing) walker(a, p, still);
     chillFront(c, visitors, p, frame);
     drawSocial(c, actors, p, frame);
-    drawArtifacts(c, actors, p, { ...frame, stands });
+    drawParcels(c, actors, p, frame);
     for (const a of actors) {
       if (a.beacon) {
         const [x, y, dir] = seatAt(a.seat);

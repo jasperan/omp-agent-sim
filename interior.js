@@ -189,9 +189,9 @@ export function drawInterior(g, extra = 0) {
 
 const gusts = { storm: 2.4, wind: 2.4, rain: 1.4, snow: 1.3 };
 // Every frame, behind the people. `t` is 0 while motion is paused.
-export function animateInterior(g, actors, t, { weather } = {}) {
+export function animateInterior(g, actors, t, { weather, light } = {}) {
   const wind = gusts[weather] ?? 1;
-  lanterns(g, t, wind);
+  lanterns(g, t, wind, !(light?.day === 1));
   greenery(g, t, wind);
   barLife(g, t, actors.some((a) => a.action === 'coffee'));
   lately(g, actors, t);

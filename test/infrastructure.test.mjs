@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentWork, drawArtifacts } from '../infrastructure.js';
+import { currentWork, drawParcels, standing } from '../infrastructure.js';
 import { artifactOf, openWork, results } from '../work-log.js';
 
 const now = 1_800_000_000_000, approved = '#2f9c84';
@@ -9,10 +9,12 @@ const event = (outcome, extra) => ({ at: now - 3000, tool: 'bash', state: 'check
 function inks(actors, opts) {
   const used = new Set();
   let color, depth = 0;
-  drawArtifacts({
+  const g = {
     set fillStyle(c) { color = c; }, fillRect: () => used.add(color),
     save: () => depth++, restore: () => depth--, translate() {}, scale() {},
-  }, actors, 1, { now, ...opts });
+  };
+  for (const prop of standing(g, actors, 1, { now, ...opts })) prop.draw();
+  drawParcels(g, actors, 1, { now, ...opts });
   assert.equal(depth, 0);
   return used;
 }

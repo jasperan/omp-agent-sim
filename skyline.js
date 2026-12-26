@@ -1,7 +1,7 @@
 // The city behind the rooftop, from the sky down to the neighbours' windows.
 // Tiles are painted once per hour of light; only what moves is drawn live.
 import { box, disc, line, slab } from './workbench.js';
-import { blend, clamp, dice, hash, letter, painted, wall } from './city-art.js';
+import { blend, clamp, dice, hash, letter, painted, sink, wall } from './city-art.js';
 import { construction, moonPhase, story, workingLate } from './stories.js';
 
 const { floor, round, sin, cos, PI } = Math;
@@ -86,7 +86,7 @@ export function drawSky(g, scene) {
       }
     }
     g.globalAlpha = light.night * clear;
-    moon(g, 905, 16, moonPhase(now), pal);
+    moon(g, 893, 38, moonPhase(now), pal);
     g.globalAlpha = 1;
   }
   if (light.night < 1) {
@@ -205,7 +205,7 @@ function paintFar(g, pal) {
   }
 }
 function site(g, pal, t, now, night) {
-  const x = 684,
+  const x = 748,
     base = 122,
     done = construction(now),
     floors = Math.max(1, round(done * 13)),
@@ -231,7 +231,7 @@ function site(g, pal, t, now, night) {
     return;
   }
   const head = top - 16,
-    reach = round(30 * sin(t * 0.05));
+    reach = round(30 * sin(t * 0.05 + 1)); // Never end on in a still picture.
   line(g, x + 42, base, x + 42, head, 2, gold + '99');
   line(g, x + 42 - reach, head, x + 42 + round(reach * 0.4), head, 2, gold + '99');
   box(g, x + 42 - reach, head, 1, 9 + round(4 * sin(t * 0.21)), pal.farEdge);
@@ -266,8 +266,7 @@ const rail = 110,
   road = 150;
 const neon = [coral, mint, gold, '#8ba6f5'];
 function paintMid(g, pal) {
-  const roll = dice(523),
-    glow = 1 - pal.awake;
+  const roll = dice(523);
   function block(x, w, y, body, edge, pitch) {
     box(g, x, y, w, midHeight - y, body);
     box(g, x, y, 2, midHeight - y, edge);
@@ -289,15 +288,7 @@ function paintMid(g, pal) {
     block(x, w, 64 + roll(42), pal.mid, pal.midEdge, 10);
     x += w + roll(8);
   }
-  // Shop signs: a tea house blade, a theatre marquee and plain light boxes.
-  [...'TEA'].forEach((char, i) => {
-    if (!i) box(g, 128, 62, 11, 31, pal.low);
-    letter(g, char, 131, 65 + i * 9, 1, blend(mint, pal.mid, glow * 0.3));
-  });
-  box(g, 868, 74, 54, 13, pal.low);
-  box(g, 868, 74, 54, 1, coral);
-  box(g, 868, 86, 54, 1, coral);
-  [...'THEATRE'].forEach((char, i) => letter(g, char, 872 + i * 7, 77, 1, blend(gold, pal.mid, glow * 0.25)));
+  // Plain light boxes over the shops.
   for (let i = 0; i < 9; i++) {
     const x = 210 + i * 68,
       y = 84 + roll(14);
@@ -325,6 +316,17 @@ function paintMid(g, pal) {
     x += w;
   }
 }
+// The tea house blade and the theatre marquee. The street behind repeats; there is only one of each.
+function teahouse(g, pal) {
+  box(g, 0, 0, 11, 31, pal.low);
+  [...'TEA'].forEach((char, i) => letter(g, char, 3, 3 + i * 9, 1, blend(mint, pal.mid, (1 - pal.awake) * 0.3)));
+}
+function marquee(g, pal) {
+  box(g, 0, 0, 54, 13, pal.low);
+  box(g, 0, 0, 54, 1, coral);
+  box(g, 0, 12, 54, 1, coral);
+  [...'THEATRE'].forEach((char, i) => letter(g, char, 4 + i * 7, 3, 1, blend(gold, pal.mid, (1 - pal.awake) * 0.25)));
+}
 function train(g, x, pal) {
   for (let i = 0; i < 5; i++) {
     const a = x + i * 42;
@@ -341,6 +343,8 @@ export function drawMiddle(g, scene) {
   const first = floor((g.left - midX) / midWidth),
     last = floor((g.right - midX) / midWidth);
   for (let n = first; n <= last; n++) g.image(art, midX + n * midWidth, midTop);
+  g.image(painted('teahouse', key, 11, 31, (c) => teahouse(c, pal)), midX + midWidth + 128, 62);
+  g.image(painted('marquee', key, 54, 13, (c) => marquee(c, pal)), midX + 868, 74);
   box(g, g.left, midTop + midHeight, g.right - g.left, Math.max(0, g.bottom - midTop - midHeight), pal.low);
 
   // Across the street, one floor at a time, people go home.
@@ -444,8 +448,8 @@ function homes(g, w, h, color, pal, roll, season) {
 function paintHouse(g, kind, { pal, season, depth }) {
   const roll = dice(90 + kind * 37),
     [front, side] = kinds[kind];
-  wall(g, 0, pad + half / 2, half, tall, 1, (c, w, h) => homes(c, w, h, pal[front], pal, roll, season));
-  wall(g, half, pad + half, half, tall, -1, (c, w, h) => homes(c, w, h, pal[side], pal, roll, season));
+  wall(g, 0, pad + half / 2, half, tall, 1, (c, w, h) => { homes(c, w, h, pal[front], pal, roll, season); sink(c, w, h, pal.mist, 70, 290, 0.96); });
+  wall(g, half, pad + half, half, tall, -1, (c, w, h) => { homes(c, w, h, pal[side], pal, roll, season); sink(c, w, h, pal.mist, 60, 280, 1); });
   slab(g, half, pad, half, half, 0, pal.metalDark);
   slab(g, half, pad + 3, half - 6, half - 6, 0, depth ? blend(pal.deck, pal.snow, 0.25 * depth) : pal.deck);
   if (kind) {
@@ -487,8 +491,8 @@ function house(g, scene, index, cx, top) {
   g.image(art, cx - half, top - pad);
   const foot = top + half + tall;
   if (foot - 24 < g.bottom) {
-    box(g, cx - half, foot - 24, half, g.bottom - foot + 24, pal[kinds[kind][0]]);
-    box(g, cx, foot - 24, half, g.bottom - foot + 24, pal[kinds[kind][1]]);
+    // Nothing is left of it down there but the air above the street.
+    box(g, cx - half, foot - 24, 2 * half, g.bottom - foot + 24, pal.mist);
   }
   // Laundry on the roof line answers the wind.
   for (let i = 0; i < 4 && !sky.wet; i++) {

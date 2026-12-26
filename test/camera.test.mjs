@@ -16,12 +16,17 @@ test('only the cabinet by the library opens the archive, not the arcade or nearb
 });
 
 // Just enough of a browser to run the camera. Drawing goes nowhere, except that
-// each canvas remembers where a picture was last placed on it. State tiles are too small to count.
+// each canvas remembers where the room was last placed on it, also by way of another canvas
+// that is scaled down. State tiles are too small to count.
 function context(canvas) {
   const paint = { addColorStop() {} };
   const own = {
+    canvas,
     drawImage: (image, ...box) => {
-      if (image.width > 100) canvas.placed = box;
+      if (!(image.width > 100)) return;
+      if (box.length < 8 || !image.placed) return void (canvas.placed = box);
+      const [sx, sy, sw, sh, dx, dy, dw, dh] = box, [x, y, w, h] = image.placed;
+      canvas.placed = [dx + ((x - sx) * dw) / sw, dy + ((y - sy) * dh) / sh, (w * dw) / sw, (h * dh) / sh];
     },
     fillText: (text) => canvas.text.push(text),
     measureText: (text) => ({ width: text.length * 7 }),

@@ -38,13 +38,14 @@ export function fixtureAt(x, y, actors = [], styles) {
   if (x >= 580 && x <= 633 && y - (x - 580) / 2 >= 137 && y - (x - 580) / 2 <= 194) return 'tests';
 }
 
-export function fixtures(g, board, book, time, actors = []) {
+// The wall clock keeps the hour the windows show, `hour`, also while that is one chosen by hand.
+export function fixtures(g, board, book, time, actors = [], hour = new Date(time).getHours() + new Date(time).getMinutes() / 60) {
   // Wall clock, smoked-glass archive and a projector with twin reels.
   disc(g, 175, 116, 14, 15, ink);
   disc(g, 175, 116, 12, 13, brass);
   disc(g, 175, 116, 10, 11, ivory);
-  const min = Math.floor(time / 60000);
-  for (const [angle, size] of [[min * Math.PI / 30, 8], [(min - new Date(time).getTimezoneOffset()) * Math.PI / 360, 5]]) {
+  const min = Math.round(hour * 60);
+  for (const [angle, size] of [[min * Math.PI / 30, 8], [min * Math.PI / 360, 5]]) {
     line(g, 175, 116, 175 + Math.round(size * Math.sin(angle)), 116 - Math.round(size * Math.cos(angle)), 2, ink);
   }
   // Filing cabinet just beyond the library, facing the back row of desks.

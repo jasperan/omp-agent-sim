@@ -22,8 +22,10 @@ export function box(g, x, y, w, h, color) {
 }
 export function disc(g, x, y, w, h, color) {
   g.fillStyle = color;
+  // Measured half a row further out, or the first and last row would be a single pixel.
+  const reach = (h + 0.5) ** 2;
   for (let i = -h; i <= h; i++) {
-    const dx = round(w * Math.sqrt(1 - (i * i) / (h * h)));
+    const dx = round(w * Math.sqrt(1 - (i * i) / reach));
     g.fillRect(x - dx, y + i, 2 * dx + 1, 1);
   }
 }

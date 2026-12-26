@@ -1,10 +1,11 @@
 // Light and shadow inside the room. Sunbeams and cast shadows go under the people;
-// afterwards a half-resolution light map darkens the room and every lamp, screen and
+// afterwards a light map darkens the room and every lamp, screen and
 // server lifts its own surroundings back out of it. Masks are painted once and reused.
 import { strength, clarity, overcast, swell, lighting, mood } from './atmosphere.js';
 import { box, disc, line, slab, stripe } from './workbench.js';
 import { door, floorDepth, floorWidth, originX, originY, project } from './campus.js';
 import { neonPulse } from './server-room.js';
+import { lampBars } from './desks.js';
 import { signalLight } from './signage.js';
 import { lamps as lanterns } from './lounge.js';
 import { W, H, seats, seatAt } from './studio.js';
@@ -43,7 +44,9 @@ function layer(key, width, height, paint) {
   return canvas;
 }
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-// Writes stepped, ordered-dither alpha rather than a smooth gradient.
+// Writes alpha in flat bands. Only the last third of a band is dithered into the next, so
+// a pool of light keeps clean shapes instead of a checkerboard all over.
+const soft = 0.34;
 function dither(g, width, height, [red, green, blue], steps, shade) {
   const image = g.getImageData(0, 0, width, height),
     { data } = image;
@@ -51,11 +54,13 @@ function dither(g, width, height, [red, green, blue], steps, shade) {
     for (let x = 0; x < width; x++) {
       const v = shade(x, y);
       if (v <= 0) continue;
-      const i = (y * width + x) * 4;
+      const i = (y * width + x) * 4,
+        band = floor(v * steps),
+        next = (v * steps - band - 1 + soft) / soft > bayer[(y & 3) * 4 + (x & 3)];
       data[i] = red;
       data[i + 1] = green;
       data[i + 2] = blue;
-      data[i + 3] = (255 * min(steps, floor(v * steps + bayer[(y & 3) * 4 + (x & 3)]))) / steps;
+      data[i + 3] = (255 * min(steps, band + next)) / steps;
     }
   g.putImageData(image, 0, 0);
 }
@@ -70,16 +75,17 @@ function floorPlan(g, x, y, width, height, depth, color, shade) {
   });
 }
 const stamps = new Map();
-function stamp(w, h, color) {
+// An elliptical pool of light, `w` and `h` room pixels from its middle to its rim.
+export function stamp(w, h, color) {
   const key = `${w}:${h}:${color}`;
   let canvas = stamps.get(key);
   if (canvas) return canvas;
   canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = 2 * w;
+  canvas.height = 2 * h;
   const paint = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  dither(canvas.getContext('2d'), w, h, paint, 6, (x, y) => {
-    const d = ((2 * x + 1) / w - 1) ** 2 + ((2 * y + 1) / h - 1) ** 2;
+  dither(canvas.getContext('2d'), 2 * w, 2 * h, paint, 7, (x, y) => {
+    const d = ((x + 0.5) / w - 1) ** 2 + ((y + 0.5) / h - 1) ** 2;
     return d < 1 ? (1 - d) ** 1.4 : 0;
   });
   stamps.set(key, canvas);
@@ -216,12 +222,12 @@ export function drawShadows(ctx, actors, p, opts) {
 
 // A pool of light on the floor in the color of what someone is doing, under the people.
 export function drawSignals(ctx, actors) {
-  ctx.globalAlpha = 0.62;
+  ctx.globalAlpha = 0.45;
   for (const a of actors) {
     const color = a.action !== 'nap' && signalLight(a);
     if (!color || (a.walk && a.walk.u >= floorWidth)) continue;
     const [x, y] = a.walk ? [a.walk.x, a.walk.y] : seatAt(a.seat);
-    ctx.drawImage(stamp(58, 26, color), round(x) - 29, round(y) - 11);
+    ctx.drawImage(stamp(29, 13, color), round(x) - 29, round(y) - 11);
   }
   ctx.globalAlpha = 1;
 }
@@ -265,11 +271,11 @@ let shift = 0,
   strengthOf = 1;
 function pool(g, x, y, w, h, color, level) {
   g.globalAlpha = clamp(level);
-  g.drawImage(stamp(w, h, color), round((x + shift - w) / 2), round((y - h) / 2));
+  g.drawImage(stamp(w, h, color), round(x + shift - w), round(y - h));
 }
 function bloom(g, x, y, w, h, color, level) {
   g.globalAlpha = clamp(level * strengthOf);
-  g.drawImage(stamp(w, h, color), 2 * round((x - w) / 2), 2 * round((y - h) / 2), 2 * w, 2 * h);
+  g.drawImage(stamp(w, h, color), round(x - w), round(y - h));
 }
 function shine(g, paint, m, actors, screens, p, opts) {
   const { lamps } = m.scene;
@@ -278,7 +284,7 @@ function shine(g, paint, m, actors, screens, p, opts) {
       paint(g, x, y + cord + 6, 66, 58, amber, lamps * 0.6);
       paint(g, x, y + 92, 84, 44, amber, lamps * 0.5);
     }
-    paint(g, 155, 185, 88, 62, amber, lamps * 0.6);
+    paint(g, 155, 185, 88, 62, amber, lamps * 0.4);
     for (const [x, y] of [[13, 231], [107, 219]]) paint(g, x, y, 42, 40, amber, lamps * 0.6);
   }
   // Near people the map may reveal widely, since it never exceeds the painted color.
@@ -301,12 +307,19 @@ function shine(g, paint, m, actors, screens, p, opts) {
   seats.forEach(([x, y, dir], i) => {
     const level = screens.level[i];
     if (!level) return;
-    if (!wide) return paint(g, x + 24 * dir, y - 36, 17, 19, screens.color[i], level * 0.55);
+    if (!wide) {
+      const [a, b, w, slope] = lampBars[opts.layout?.desks?.[i] ?? i];
+      paint(g, x + (a + w / 2) * dir, y + b + (slope * w) / 4 + 4, 22, 13, amber, level * lamps * 1.6);
+      return paint(g, x + 24 * dir, y - 36, 17, 19, screens.color[i], level * 0.55);
+    }
     paint(g, x + 24 * dir, y - 36, 72, 54, screens.color[i], level * 0.55);
-    paint(g, x + 6 * dir, y - 14, 58, 42, '#ffcf94', level * (0.2 + 0.35 * lamps));
+    paint(g, x + 14 * dir, y - 16, 124, 88, '#ffd9a4', level * (0.2 + 0.62 * lamps));
   });
   for (const a of actors) {
-    if (a.walk) continue;
+    if (a.walk) {
+      if (wide && a.walk.u < floorWidth) paint(g, a.walk.x, a.walk.y - 22, 62, 52, '#ffd9a4', 0.5 * lamps);
+      continue;
+    }
     if (a.seat < seats.length) {
       const [x, y, dir] = seats[a.seat];
       if (a.decor === 5 && screens.level[a.seat]) paint(g, x + 44 * dir, y - 32, 40, 30, amber, 0.7 * screens.level[a.seat]);
@@ -316,15 +329,15 @@ function shine(g, paint, m, actors, screens, p, opts) {
       color = laptopShut.has(state) ? '' : emission(state);
     const [x, y, dir] = seatAt(a.seat);
     if (color) paint(g, x + 15 * dir, y - 4, wide ? 40 : 11, wide ? 30 : 11, color, 0.55);
-    if (wide) paint(g, x, y - 14, 44, 36, '#ffcf94', 0.35 * lamps);
+    if (wide) paint(g, x + 4 * dir, y - 14, 84, 64, '#ffd9a4', 0.62 * lamps);
   }
   const playing = !m.still && actors.some((a) => a.action === 'arcade');
   paint(g, 310, 78, 50, 46, '#7ef6ce', playing ? 0.65 : 0.28);
-  paint(g, 831, 290, 116, 84, '#5a9ad8', 0.34);
+  paint(g, 831, 290, 116, 84, '#5a9ad8', 0.2 + 0.14 * (opts.power ?? 0));
   const pulse = neonPulse(p, m.still);
   const { power = 0 } = opts;
-  paint(g, 831, 300, 176, 122, neon, (0.34 + 0.46 * power) * pulse);
-  paint(g, 726, 306, 74, 46, neon, (0.14 + 0.24 * power) * pulse);
+  paint(g, 831, 300, 176, 122, neon, (0.2 + 0.6 * power) * pulse);
+  paint(g, 726, 306, 74, 46, neon, (0.08 + 0.3 * power) * pulse);
   if (opts.gap) {
     const open = opts.gap / 16;
     paint(g, 234, 112, 54, 56, '#ffd79a', 0.8 * open);
@@ -361,18 +374,23 @@ function outline(ctx, extra) {
 }
 // City light still comes through the glass, except where something hangs in front.
 function glass() {
-  return layer('glass', W / 2, H / 2, (g) => {
+  return layer('glass', W, H, (g) => {
     for (const [start, count, dir] of [[48, 162, -1], [258, 26, -1], [322, 6, -1], [396, 2, 1], [482, 278, 1]])
       for (let i = 0; i < count; i += 2) {
         const x = start + i;
-        box(g, x / 2, round((14 + abs(x - originX) / 2) / 2), 1, 22, '#fff');
+        box(g, x, round(14 + abs(x - originX) / 2), 2, 44, '#fff');
       }
   });
 }
-let map;
+// The map is wide but changes slowly, so it is redrawn at half the pace of the room.
+const mapEvery = 0.07;
+let map,
+  mapAt;
 function lightMap(m, actors, screens, p, opts) {
-  const width = (W + m.extra) / 2,
-    height = (H + m.extra / 2) / 2;
+  const width = W + m.extra,
+    height = H + m.extra / 2;
+  if (map?.width === width && map.height === height && !m.still && p >= mapAt && p - mapAt < mapEvery) return map;
+  mapAt = p;
   map ??= document.createElement('canvas');
   if (map.width !== width || map.height !== height) {
     map.width = width;
@@ -384,10 +402,15 @@ function lightMap(m, actors, screens, p, opts) {
   g.fillStyle = `rgb(${m.tint.map(round)})`;
   g.fillRect(0, 0, width, height);
   g.globalAlpha = 0.8;
-  g.drawImage(glass(), m.extra / 2, 0);
+  g.drawImage(glass(), m.extra, 0);
   g.globalCompositeOperation = 'lighter';
   shift = m.extra;
   shine(g, pool, m, actors, screens, p, opts);
+  // The whiteboard has a strip light of its own. Pools would show as rings on anything so pale.
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 0.85;
+  stripe(g, m.extra + 399, 53, 84, 51, `rgb(${m.tint.map((v) => round(v + (255 - v) * 0.45))})`);
+  g.globalAlpha = 1;
   return map;
 }
 const casts = [
@@ -418,9 +441,8 @@ function shafts(ctx, m, p) {
     const [x, y] = project(side === 'left' ? [depth, along] : [along, depth]);
     return [x, y - z];
   };
-  const mask = layer(`shaft:${side}:${step}`, W / 2, H / 2, (g) => {
+  const mask = layer(`shaft:${side}:${step}`, W, H, (g) => {
     const color = mood(step / 12).beam.map(round);
-    g.scale(0.5, 0.5);
     for (const [a, b] of panes[side]) {
       const top = at(a, 0, 57),
         end = at(a + skew * length, length, 0);
@@ -438,7 +460,7 @@ function shafts(ctx, m, p) {
     }
   });
   ctx.globalAlpha = low * 0.2;
-  ctx.drawImage(mask, 0, 0, W, H);
+  ctx.drawImage(mask, 0, 0);
   // Dust turns over slowly, and only shows while it is in a beam.
   const list = panes[side];
   for (let i = 0; i < 34; i++) {
@@ -496,6 +518,22 @@ function details(ctx, m, actors, screens, p, opts) {
     stripe(ctx, 9, -23, 17, 1, '#241a3d');
     ctx.restore();
   }
+  // The lamp or light bar everyone at work has switched on, which is where their light comes from.
+  const { lamps } = m.scene;
+  if (lamps > 0.1)
+    seats.forEach(([x, y, dir], i) => {
+      const level = screens.level[i] * lamps;
+      if (!level) return;
+      const style = opts.layout?.desks?.[i] ?? i,
+        [a, b, w, slope] = lampBars[style];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(dir, 1);
+      ctx.globalAlpha = level;
+      stripe(ctx, a, b, w, 2, '#fff3cf', slope);
+      if (slope) stripe(ctx, a - 1, b - 1, w + 2, 1, '#2b2747', slope);
+      ctx.restore();
+    });
   ctx.globalCompositeOperation = 'lighter';
   // Honey along the desks' polished edges late in the day.
   const { hour, east } = m.light;
@@ -545,7 +583,7 @@ export function drawLights(ctx, actors, p, opts) {
   if (gloom > 0.02) {
     const lights = lightMap(m, actors, screens, p, opts);
     ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(lights, -m.extra, 0, W + m.extra, H + m.extra / 2);
+    ctx.drawImage(lights, -m.extra, 0);
   }
   ctx.globalCompositeOperation = 'lighter';
   strengthOf = 0.05 + 0.2 * gloom;

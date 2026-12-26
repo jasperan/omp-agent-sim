@@ -9,6 +9,8 @@ const levels = { high: 'Resolve first', medium: 'Keep an eye on', low: 'Worth kn
 const colors = { ink: '#0c2328', ring: '#1f5a57', line: '#7fe6c4', text: '#ffe0a6', stuck: '#ff8f7c', held: '#ffc071', clear: '#8cdcb8' };
 const width = 640, height = 300, most = 24;
 
+// How far out a ring lies. The first is a wide one, as most of the names stand on it.
+const reach = (ring, rings) => (ring ? (ring + 0.6) / (rings + 0.8) : 0);
 // Whoever holds up the others sits in the middle, or on the inner ring if there are
 // several. Everyone waiting stands one ring further out for each wait in between.
 export function plot(graph) {
@@ -31,7 +33,7 @@ export function plot(graph) {
   }
   const shown = queue.slice(0, most).map((id) => spots.get(id)), rings = Math.max(1, ...shown.map((s) => s.ring));
   for (const spot of shown) {
-    const far = spot.ring / (rings + 0.35);
+    const far = reach(spot.ring, rings);
     spot.x = Math.round(width / 2 + Math.cos(spot.angle) * far * (width / 2 - 30));
     spot.y = Math.round(height / 2 + Math.sin(spot.angle) * far * (height / 2 - 14));
   }
@@ -45,7 +47,7 @@ function draw(canvas, graph, { spots, rings }, selected) {
   g.lineWidth = 2;
   g.strokeStyle = colors.ring;
   for (let i = 1; i <= rings + 1; i++) {
-    const far = i / (rings + 1);
+    const far = Math.min(1, reach(i, rings));
     g.beginPath();
     g.ellipse(width / 2, height / 2, far * (width / 2 - 6), far * (height / 2 - 6), 0, 0, 2 * Math.PI);
     g.stroke();
@@ -67,7 +69,10 @@ function draw(canvas, graph, { spots, rings }, selected) {
   }
   g.font = `20px 'After Hours', monospace`;
   g.textBaseline = 'middle';
-  for (const { id, x, y } of spots) {
+  // Names go outward from the middle and make room for each other, and are lettered last.
+  const tags = [], hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const planes = spots.map(({ x, y }) => ({ x: x - 10, y: y - 10, w: 20, h: 20 }));
+  for (const { id, x, y } of [...spots].sort((a, b) => a.y - b.y)) {
     const { circular, all } = graph.behind(id), w = graph.people.get(id);
     if (id === selected) {
       g.strokeStyle = colors.text;
@@ -79,13 +84,22 @@ function draw(canvas, graph, { spots, rings }, selected) {
     g.fillRect(x - 8, y - 2, 16, 4);
     g.fillRect(x - 4, y + 6, 8, 2);
     const label = `${w.name.length > 13 ? `${w.name.slice(0, 12)}…` : w.name}${all.size ? ` ·${all.size}` : ''}`;
-    const wide = Math.ceil(g.measureText(label).width), left = x + 14 + wide > width;
-    g.textAlign = left ? 'right' : 'left';
-    g.fillStyle = colors.ink;
-    g.fillRect(left ? x - 16 - wide : x + 12, y - 11, wide + 4, 22);
-    g.fillStyle = colors.text;
-    g.fillText(label, left ? x - 14 : x + 14, y);
+    const w2 = Math.ceil(g.measureText(label).width) + 4, sides = x < width / 2 - 4 ? [-1, 1] : [1, -1];
+    let tag;
+    for (const drop of [0, 22, -22, 44, -44, 66, -66]) for (const side of sides) {
+      const next = { label, x: side > 0 ? x + 12 : x - 12 - w2, y: y - 11 + drop, w: w2, h: 22 };
+      if (tag || next.x < 0 || next.x + w2 > width || next.y < 0 || next.y + 22 > height) continue;
+      if (!tags.some((t) => hits(t, next)) && !planes.some((p) => hits(p, next))) tag = next;
+    }
+    tags.push(tag ?? { label, x: Math.max(0, Math.min(width - w2, x + 12)), y: y - 11, w: w2, h: 22 });
   }
+  g.textAlign = 'left';
+  for (const { x, y, w, h } of tags) {
+    g.fillStyle = colors.ink;
+    g.fillRect(x, y, w, h);
+  }
+  g.fillStyle = colors.text;
+  for (const { label, x, y, h } of tags) g.fillText(label, x + 2, y + h / 2);
 }
 
 export function mount(root, { select }) {

@@ -7,6 +7,7 @@ import { mood, snowDepth, strength } from './atmosphere.js';
 import { blend, clamp, dice, hash, leaves, painted, wall } from './city-art.js';
 import { chillBounds, chillDoor, chillEntry, chillSpot } from './chill.js';
 import { project } from './campus.js';
+import { stamp } from './lighting.js';
 
 const { floor, round, sin, min, max, PI } = Math;
 const ink = '#1f1a33', cream = '#fff0cc', honey = '#ffc566', brass = '#e79a5a',
@@ -704,15 +705,14 @@ export function chillRoom(g, count, p, frame) {
   });
 }
 
-// Rings of light, stepped like the office's.
 function pool(g, x, y, w, h, color, level) {
-  g.globalAlpha = clamp(level) / 5;
-  for (let i = 5; i; i--) disc(g, round(x), round(y), round((w * i) / 5), max(1, round((h * i) / 5)), color);
+  g.globalAlpha = clamp(level);
+  g.drawImage(stamp(w, h, color), round(x - w), round(y - h));
 }
-function lamps(g, spec, scale, level) {
+function lamps(g, spec, level) {
   const put = (u, v, z, w, h, color, k) => {
     const [x, y] = at(u, v, z);
-    pool(g, (x - spec.left) * scale, (y - spec.top) * scale, w * scale, h * scale, color, k * level);
+    pool(g, x - spec.left, y - spec.top, w, h, color, k * level);
   };
   put(552, north, 38, 62, 40, pink, 0.55);
   put(west + 12, chillDoor[1], 18, 46, 42, '#ffb765', 0.8);
@@ -745,8 +745,9 @@ export function chillFront(g, count, p, frame) {
     stripe(g, ...at(west, north, tall + snow), width, snow, '#effaff');
   }
 
-  // The hour colors the room and its people together; lamps lift it back out.
-  const { tint, lamps: need } = mood(light.hour), color = tint.map((k) => round(k / 5) * 5), level = round(need * 12) / 12;
+  // The hour colors the room and its people together; lamps lift it back out. They are
+  // turned down while nobody is in.
+  const { tint, lamps: need } = mood(light.hour), color = tint.map((k) => round(k / 5) * 5), level = round(need * (count ? 12 : 8)) / 12;
   const gloom = clamp(2.2 * (1 - (tint[0] + tint[1] + tint[2]) / 765));
   if (gloom < 0.02) return;
   // Lamplight over the bridge, on whatever is there but not on the gap below.
@@ -755,7 +756,7 @@ export function chillFront(g, count, p, frame) {
   const [bx, by] = at(west - 12, chillDoor[1] + 4, 20);
   pool(g, bx, by, 34, 34, '#ffc98a', 0.4 * level);
   g.restore();
-  const w = Math.ceil(spec.w / 2), h = Math.ceil((spec.h - storeys) / 2), key = `${depth}/${color}/${level}`;
+  const { w } = spec, h = spec.h - storeys, key = `${depth}/${color}/${level}`;
   g.save();
   // Only what is solid: neither the open gap nor the storeys, which keep their own light.
   g.beginPath();
@@ -767,13 +768,13 @@ export function chillFront(g, count, p, frame) {
   g.drawImage(painted('chill tint', key, w, h, (c) => {
     box(c, 0, 0, w, h, `rgb(${color})`);
     c.globalCompositeOperation = 'lighter';
-    lamps(c, spec, 0.5, max(0.3, level));
-  }), spec.left, spec.top, w * 2, h * 2);
+    lamps(c, spec, max(0.3, level));
+  }), spec.left, spec.top);
   g.globalCompositeOperation = 'lighter';
   g.globalAlpha = 0.3 * gloom;
   g.drawImage(painted('chill glow', `${depth}/${level}`, w, h, (c) => {
     c.globalCompositeOperation = 'lighter';
-    lamps(c, spec, 0.5, max(0.3, level));
-  }), spec.left, spec.top, w * 2, h * 2);
+    lamps(c, spec, max(0.3, level));
+  }), spec.left, spec.top);
   g.restore();
 }

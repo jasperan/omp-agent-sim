@@ -24,9 +24,13 @@ const spare = 96;
 // The enamel board on the back wall.
 const whiteboard = { x: 440, y: 99, w: 214 };
 const gold = '#ffc170';
-// The desks and the bridge to the annex, in room pixels. The camera rests on this instead of
-// the brickwork below it.
-const workplace = { x0: 190, x1: 886, y0: 96, y1: 470 };
+// From the sign on the roof to the near corner of the annex, in room pixels. The camera rests on this
+// instead of the brickwork below it. The desks and most of the annex have to be in the picture;
+// the rest may give way to a whole zoom.
+const workplace = { x0: 150, x1: 926, y0: 26, y1: 536 },
+  vital = { x0: 190, x1: 890, y0: 92, y1: 478 },
+  // How tall that gets once the annex is full, so that the zoom does not change with its guests.
+  vitalHeight = 421;
 // How much closer a held shot creeps, and the milliseconds that takes.
 const creep = 0.08,
   creeping = 9000;
@@ -82,7 +86,8 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     trackedW = 0,
     desktop = null;
   // The part of the room people use. It grows with them until the camera is sent home again.
-  let used = { ...workplace };
+  let used = { ...workplace },
+    must = { ...vital };
   // The picture before the light changed, while the new one takes its place.
   let old = null;
   // Things in the room that move by themselves, reported while it is painted: { cat: { x, y } }.
@@ -119,12 +124,25 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     for (const { seat, chill, walk } of room?.actors ?? []) {
       if (chill == null && (walk || !(seat >= seats.length))) continue;
       const [x, y] = chill == null ? seatAt(seat) : project(chillSpot(chill).at);
-      used.x0 = Math.min(used.x0, x - 40);
-      used.x1 = Math.max(used.x1, x + 40);
-      used.y1 = Math.max(used.y1, y + 18);
+      for (const area of [used, must]) {
+        area.x0 = Math.min(area.x0, x - 40);
+        area.x1 = Math.max(area.x1, x + 40);
+        area.y1 = Math.max(area.y1, y + (area === used ? 18 : 8));
+      }
     }
-    const { x0, x1, y0, y1 } = used;
-    return (rest = within({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: fitting(Math.max(x1 - x0, (y1 - y0) * aspect), 0) }));
+    const { x0, x1, y0, y1 } = used,
+      needed = Math.max(x1 - x0, (y1 - y0) * aspect),
+      least = Math.max(must.x1 - must.x0, Math.max(vitalHeight, must.y1 - must.y0) * aspect, needed * 0.8);
+    // The closest whole zoom that keeps everyone in the picture. Under two canvas pixels to
+    // the room pixel there is none worth having.
+    let w = needed;
+    const n = Math.floor(canvasWidth() / least);
+    if (n > 1) w = preset(n);
+    const h = w / aspect,
+      hold = (middle, size, a, b) => (b - a > size ? middle : clamp(middle, b - size / 2, a + size / 2));
+    // The sign stays in view as long as nobody at the other end has to leave for it.
+    const y = h < y1 - y0 ? y0 + h / 2 : (y0 + y1) / 2;
+    return (rest = within({ x: hold((x0 + x1) / 2, w, must.x0, must.x1), y: hold(y, h, must.y0, must.y1), w }));
   }
   // Opens up at once when someone sits down outside the resting picture.
   function makeRoom() {
@@ -138,6 +156,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     letGo();
     clearTimeout(settling);
     used = { ...workplace };
+    must = { ...vital };
     glide(home(), 600);
   }
   const canvasWidth = () => Math.min(3840, Math.round(cssW * (devicePixelRatio || 1)));
@@ -499,6 +518,26 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       }
   }
 
+  // The city, and the room in front of it, with room point (0, 0) at (ox, oy).
+  let fine;
+  function drawScene(g, W, H, s, ox, oy) {
+    const x = Math.round(ox + bounds.left * s),
+      y = Math.round(oy);
+    g.imageSmoothingEnabled = false;
+    drawCity(g, {
+      W, H, s, ox, oy, bounds, time, still,
+      now: options.now,
+      light: options.light ?? lighting(),
+      weather: options.weather,
+      season: options.season,
+    });
+    // Whole pixels up close, averaged pixels from a distance.
+    g.imageSmoothingEnabled = s < 1;
+    g.imageSmoothingQuality = 'medium';
+    g.drawImage(stage, x, y, Math.round(ox + (bounds.left + bounds.width) * s) - x, Math.round(oy + stage.height * s) - y);
+    g.imageSmoothingEnabled = false;
+  }
+
   function paint(fresh) {
     const width = canvasWidth(),
       height = Math.max(1, Math.round(width / aspect));
@@ -526,32 +565,27 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       painted = parts;
       paintRoom();
     }
-    const x = X(bounds.left),
-      y = Y(0),
-      w = X(bounds.left + bounds.width) - x,
-      h = Y(stage.height) - y;
-    // Whole pixels up close, averaged pixels from a distance.
-    ctx.imageSmoothingEnabled = false;
-    // The city lies behind the room and shows wherever the stage is clear.
-    drawCity(ctx, {
-      W,
-      H,
-      s,
-      ox,
-      oy,
-      bounds,
-      time,
-      now: options.now,
-      light: options.light ?? lighting(),
-      weather: options.weather,
-      season: options.season,
-      still,
-      drift: view.x - middle,
-    });
-    ctx.imageSmoothingEnabled = s < 1;
-    ctx.imageSmoothingQuality = 'medium';
-    ctx.drawImage(stage, x, y, w, h);
-    ctx.imageSmoothingEnabled = false;
+    // Between two whole zooms a room pixel would come out two canvas pixels wide here and
+    // one there. The scene is drawn at the next whole size instead and scaled down, which
+    // keeps every pixel the same size and lets the camera glide by less than one.
+    const n = Math.ceil(s - 0.001);
+    if (s > 1 && s < 4 && n - s > 0.001) {
+      const k = n / s,
+        fx = Math.ceil(ox * k),
+        fy = Math.ceil(oy * k);
+      fine ??= document.createElement('canvas').getContext('2d', { alpha: false });
+      const w = Math.ceil(W * k) + 1,
+        h = Math.ceil(H * k) + 1;
+      if (fine.canvas.width !== w || fine.canvas.height !== h) {
+        fine.canvas.width = w;
+        fine.canvas.height = h;
+      }
+      drawScene(fine, w, h, n, fx, fy);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'low';
+      ctx.drawImage(fine.canvas, fx - ox * k, fy - oy * k, W * k, H * k, 0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+    } else drawScene(ctx, W, H, s, ox, oy);
     const px = W / cssW,
       inspected = selected ?? (tracked?.length === 1 ? tracked[0] : undefined);
     if (fresh && !still) trails.note(room.actors, time);
@@ -830,7 +864,10 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       if (n > 0) {
         letGo();
         clearTimeout(settling);
-        resize(preset(Math.round(n)));
+        // The smallest can show more than there is of the room, and then the city around it.
+        const w = preset(Math.round(n));
+        if (w > base) glide({ ...whole(), w }, 350);
+        else resize(w);
       }
       return canvasWidth() / goal.w;
     },

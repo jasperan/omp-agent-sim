@@ -29,6 +29,7 @@
 .logbook button { background: var(--raised); border: 1px solid var(--edge); padding: 6px 12px; }
 .logbook button:hover { background: var(--hover); }
 .logbook section > button { margin-bottom: 6px; text-align: left; }
+.logbook .recap { margin-top: 14px; }
 .logbook button[aria-pressed=true], .layout-book section:last-child button:last-child { background: var(--gold); color: var(--ink); border-color: var(--cream); }
 
 /* The time card: buff stock with a punched edge, one line for each worker. */

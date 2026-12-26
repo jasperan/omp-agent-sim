@@ -364,50 +364,64 @@ export function createStands() {
     g.drawImage(own.sprite, -40, -96);
   };
 }
-// The studio's coordinates. Draw after the people and before their beacons.
-export function drawArtifacts(g, actors, p, opts = {}) {
-  const { still = false, now, stands = stand } = opts;
-  if (!Number.isFinite(now)) return;
+// Everything below is in the studio's coordinates.
+const shown = (a) => !a.absent && a.state !== 'offline' && a.seat !== undefined;
+function workOf(a, now) {
+  const work = shown(a) && !rests(a) ? currentWork(a, now) : undefined;
+  if (!work) return;
+  const [sx, sy, dir] = seat(a.seat), atDesk = a.seat < desks.length;
+  return { work, atDesk, x: sx + dir * (atDesk ? 73 : 21), y: sy + (atDesk ? 11 : 13) };
+}
+const ageOf = (work, now, still) => (still ? Infinity : max(0, (now - work.at) / 1000));
+// How long ago a finished pull request left for review, if that is what this is.
+const sentFor = (work, age) => (work.phase === 'done' && work.kind === 'pr' ? age : Infinity);
+// The trolleys and machines that stand on the floor, as { walk, draw } to be painted in turn
+// with the people: whoever is nearer covers them.
+export function standing(g, actors, p, { still = false, now, stands = stand } = {}) {
+  if (!Number.isFinite(now)) return [];
   if (still) p = 0;
-  const [gateX, gateY] = project(door);
-  for (const a of actors) {
-    if (a.absent || a.state === 'offline' || a.seat === undefined) continue;
-    const [sx, sy, dir] = seat(a.seat),
-      atDesk = a.seat < desks.length;
-    const x = sx + dir * (atDesk ? 73 : 21), y = sy + (atDesk ? 11 : 13);
-    // Someone passing in front hides the trolley instead of walking behind it.
-    const hidden = (x, y) => actors.some(({ walk }) => walk && Math.abs(walk.x - x) < 24 && walk.y > y - 4 && walk.y < y + 62);
-    if (openWork(a).some((c) => c.background) && atDesk && !hidden(sx + dir * 51, sy + 20)) {
-      g.save();
-      g.translate(sx + dir * 51, sy + 20);
-      machine(g, 'open', 0, p);
-      g.restore();
-    }
-    if (rests(a)) continue;
-    const work = currentWork(a, now);
-    if (!work) continue;
-    const age = still ? Infinity : max(0, (now - work.at) / 1000);
-    const sent = work.phase === 'done' && work.kind === 'pr' ? age : Infinity;
-    if (!hidden(x, y)) {
+  const props = [], put = (x, y, paint) => props.push({
+    walk: { x, y },
+    draw() {
       g.save();
       g.translate(x, y);
-      stands(g, atDesk, sent >= parcels ? work.kind : undefined, work.phase, age, p);
+      paint();
       g.restore();
+    },
+  });
+  for (const a of actors) {
+    if (shown(a) && a.seat < desks.length && openWork(a).some((c) => c.background)) {
+      const [sx, sy, dir] = seat(a.seat);
+      put(sx + dir * 51, sy + 20, () => machine(g, 'open', 0, p));
     }
-    if (sent < parcels) {
-      // A pull request leaves by elevator, for the review desk in the tower's Git archive.
-      const k = ease(part(sent, 0.4, parcels - 0.4)),
-        u = round(x + (gateX - x) * k),
-        v = round(y - 13 + (gateY - y + 13) * k - 150 * k * (1 - k));
-      for (let i = 1; i < 6 && k > i / 40; i++) {
-        const q = k - i / 40;
-        box(g, round(x + (gateX - x) * q), round(y - 18 + (gateY - y + 13) * q - 150 * q * (1 - q)), 3, 2, i < 3 ? mint : '#7ff7c877');
-      }
-      g.save();
-      g.translate(u, v);
-      workProp(g, 'pr', 'done', 0, p);
-      g.restore();
+    const at = workOf(a, now);
+    if (!at) continue;
+    const { work, atDesk, x, y } = at, age = ageOf(work, now, still);
+    put(x, y, () => stands(g, atDesk, sentFor(work, age) >= parcels ? work.kind : undefined, work.phase, age, p));
+  }
+  return props;
+}
+// A pull request leaves by elevator, for the review desk in the tower's Git archive. It flies
+// over everything else.
+export function drawParcels(g, actors, p, { still = false, now } = {}) {
+  if (!Number.isFinite(now) || still) return;
+  const [gateX, gateY] = project(door);
+  for (const a of actors) {
+    const at = workOf(a, now);
+    if (!at) continue;
+    const { work, x, y } = at, sent = sentFor(work, ageOf(work, now, still));
+    if (sent >= parcels) continue;
+    const k = ease(part(sent, 0.4, parcels - 0.4)),
+      u = round(x + (gateX - x) * k),
+      v = round(y - 13 + (gateY - y + 13) * k - 150 * k * (1 - k));
+    for (let i = 1; i < 6 && k > i / 40; i++) {
+      const q = k - i / 40;
+      box(g, round(x + (gateX - x) * q), round(y - 18 + (gateY - y + 13) * q - 150 * q * (1 - q)), 3, 2, i < 3 ? mint : '#7ff7c877');
     }
+    g.save();
+    g.translate(u, v);
+    workProp(g, 'pr', 'done', 0, p);
+    g.restore();
   }
 }
 export const palette = { ink, paper, shade, oak, honey, mint, jade, coral, steel, metal, glass };

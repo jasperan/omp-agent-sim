@@ -57,14 +57,21 @@ const hues = {
   mist: ['#392e50', '#456576', '#11152f'],
   snow: ['#c5bfd6', '#d9e5ea', '#8794bd'],
 };
+// Sunrise is not sunset run backwards: the air is still cool and clean, the light pink
+// before it is gold, and hardly anybody is up.
+const dawns = {
+  zenith: '#3a4d88', sky: '#8a7ab6', horizon: '#f7bd9c', cloud: '#dba0ac', cloudShade: '#8d759f',
+  haze: '#a48cae', hill: '#8576a2', far: '#74699c', farEdge: '#ab92b6', mid: '#4d4b76', midEdge: '#8274a0',
+  low: '#3a3a61', near: '#5c4a63', nearSide: '#45405f', glass: '#5a6796', gleam: '#b3abd0', mist: '#4a4672',
+};
 export function palette(light) {
   const pal = {};
   for (const key in hues) {
     const [dusk, day, night] = hues[key];
-    pal[key] = blend(blend(dusk, day, clamp(light.day)), night, clamp(light.night));
+    pal[key] = blend(blend(light.dawn ? (dawns[key] ?? dusk) : dusk, day, clamp(light.day)), night, clamp(light.night));
   }
   // The share of windows lit across town, and how strongly they glow.
-  pal.awake = 0.12 + 0.42 * (1 - clamp(light.day)) + 0.04 * clamp(light.night);
+  pal.awake = 0.12 + (light.dawn ? 0.2 : 0.42) * (1 - clamp(light.day)) + 0.04 * clamp(light.night);
   pal.lamp = blend(warm, pal.glass, 0.2 + 0.35 * clamp(light.day));
   return pal;
 }
@@ -105,6 +112,26 @@ export function painted(name, key, w, h, paint) {
   entry.canvas.height = h;
   paint(entry.canvas.getContext('2d'), w, h);
   return entry.canvas;
+}
+// A flat wall fades into `air` toward the street: from `start` pixels down, over `span` more,
+// until `most` of it is gone. In bands, each dithered only where it meets the next.
+const grain = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5],
+  bands = 9;
+export function sink(g, w, h, air, start, span, most) {
+  const image = g.getImageData(0, 0, w, h),
+    { data } = image,
+    to = [1, 3, 5].map((i) => parseInt(air.slice(i, i + 2), 16));
+  for (let y = start; y < h; y++) {
+    const depth = min(1, (y - start) / span) * bands,
+      band = floor(depth),
+      edge = (depth - band - 0.65) * 46;
+    for (let x = 0; x < w; x++) {
+      const k = (most * min(bands, band + (edge > grain[(y & 3) * 4 + (x & 3)]))) / bands,
+        i = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) data[i + c] += (to[c] - data[i + c]) * k;
+    }
+  }
+  g.putImageData(image, 0, 0);
 }
 // Walls are painted flat and then sheared onto the building's 2:1 slope.
 export function wall(g, x, y, w, h, dir, paint) {

@@ -105,7 +105,8 @@ export function createClouds(clock = () => performance.now()) {
   }
   function draw(g, actors, body, X, Y, px, time, placed = []) {
     if (!active()) return;
-    const now = clock(), boxes = placed.slice();
+    const now = clock(), boxes = placed.slice(),
+      heads = actors.map((a) => [a.id, body(a)]).map(([id, b]) => ({ id, x: X(b.x0), y: Y(b.y0), w: X(b.x1) - X(b.x0), h: Y(b.y0 + 26) - Y(b.y0) }));
     g.save();
     const size = popupSize(g), { k, h, pad } = size, gap = 2 * pad;
     g.font = size.font;
@@ -125,7 +126,12 @@ export function createClouds(clock = () => performance.now()) {
       const top = Math.min(Y(b.y0) - 25 * px, Y(b.feet - 95)) - pad - k;
       let y = Math.round(top - h - (still ? 0 : 28 * k * age));
       y = Math.max(pad, y);
-      const taken = () => boxes.some(r => x < r.x + r.w + pad && x + w + pad > r.x && y < r.y + r.h + pad && y + h + pad > r.y);
+      const over = r => x < r.x + r.w + pad && x + w + pad > r.x && y < r.y + r.h + pad && y + h + pad > r.y;
+      const taken = () => boxes.some(over);
+      // Off everybody else's face, if there is room a little higher up.
+      const start = y;
+      for (let i = 0; i < 4 && (taken() || heads.some(r => r.id !== id && over(r))); i++) y -= h + pad;
+      if (y < pad || heads.some(r => r.id !== id && over(r))) y = start;
       while (taken()) {
         y -= h + pad * 2;
         if (y < pad) {

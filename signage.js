@@ -179,8 +179,9 @@ export function createSignage(ctx) {
     fill(x, y + u, w, h - 2 * u, color);
   }
 
-  // The state tiles, painted once per kind and size. Work, waits and trouble are lit.
-  // Pauses and breaks stay dark.
+  // The state tiles, painted once per kind and size. Waits and trouble are large and lit. Whoever
+  // simply gets on with it, or rests, has a small dark one, so that the others stand out.
+  const loud = (kind) => kind === 'waiting' || urgent.has(kind);
   const tiles = new Map();
   function tile(kind, u) {
     const key = `${kind} ${u}`;
@@ -188,17 +189,21 @@ export function createSignage(ctx) {
     if (c) return c;
     if (tiles.size > 60) tiles.clear();
     c = document.createElement('canvas');
-    c.width = c.height = 13 * u;
     const g = c.getContext('2d'),
-      lit = kind === 'working' || kind === 'waiting' || urgent.has(kind);
+      lit = loud(kind),
+      rim = lit ? 3 : 2,
+      n = 7 + 2 * rim;
+    c.width = c.height = n * u;
     g.fillStyle = ink;
-    g.fillRect(u, 0, 11 * u, 13 * u);
-    g.fillRect(0, u, 13 * u, 11 * u);
-    g.fillStyle = lit ? tints[kind] : '#2f2a4a';
-    g.fillRect(u, u, 11 * u, 11 * u);
+    g.fillRect(u, 0, (n - 2) * u, n * u);
+    g.fillRect(0, u, n * u, (n - 2) * u);
+    if (lit) {
+      g.fillStyle = tints[kind];
+      g.fillRect(u, u, (n - 2) * u, (n - 2) * u);
+    }
     g.fillStyle = lit ? ink : tints[kind];
     glyphs[kind].forEach((row, y) => {
-      for (let x = 0; x < 7; x++) if (row & (64 >> x)) g.fillRect((x + 3) * u, (y + 3) * u, u, u);
+      for (let x = 0; x < 7; x++) if (row & (64 >> x)) g.fillRect((x + rim) * u, (y + rim) * u, u, u);
     });
     tiles.set(key, c);
     return c;
@@ -385,12 +390,16 @@ export function createSignage(ctx) {
     // Everyone else carries a small mark, told apart by shape as well as color. It takes no
     // place of its own, so whatever is lettered or pops up goes over it.
     if (options.screen !== 'cinema') {
-      const u = seen.length > 16 ? unit : Math.min(big, Math.max(unit, Math.ceil(1.4 * s))),
-        side = 13 * u;
+      // They keep the size of the room's own pixels, so they never outgrow a head.
+      const quiet = Math.max(1, Math.round(0.75 * s)),
+        strong = Math.max(quiet, Math.min(big, Math.round(s)));
       for (const { a, x0, x1, y0 } of seen) {
-        if (spoken.has(a.id)) continue;
-        const lift = Math.round((a.walk ? 3 : 10) * s) + (a.role === 'lead' ? Math.round(9 * s) : 0) - u;
-        ctx.drawImage(tile(signal(a), u), Math.round((x0 + x1 - side) / 2), Math.round(y0 - lift - side));
+        const kind = signal(a);
+        // A sleeper has a z of their own.
+        if (spoken.has(a.id) || (a.action === 'nap' && !loud(kind))) continue;
+        const lift = Math.round((a.walk ? 3 : 8) * s) + (a.role === 'lead' ? Math.round(9 * s) : 0),
+          mark = tile(kind, loud(kind) ? strong : quiet);
+        ctx.drawImage(mark, Math.round((x0 + x1 - mark.width) / 2), Math.round(y0 - lift - mark.height));
       }
     }
     // The first in order lies on top where any still touch.

@@ -27,14 +27,14 @@ export function lighting(mode = 'local', date = new Date()) {
 // by `wash`, and `lamps` is how much the practical lights matter.
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const scenes = [
-  [1, '#8484bc', '#8ea2e8', '#0b0f38', '#2a2560', 0.34, 0.4],
-  [3, '#7f9cdf', '#9cc8ff', '#0c1c50', '#31528f', 0.4, 0.25],
+  [1, '#5c5f9e', '#8ea2e8', '#0b0f38', '#2a2560', 0.34, 0.4],
+  [3, '#5a70b4', '#9cc8ff', '#0c1c50', '#31528f', 0.4, 0.25],
   [5.5, '#c6c0f0', '#e3c6ff', '#7f78cf', '#e3b7e4', 0.5, 0.75],
   [8, '#fff1d6', '#ffdf83', '#7db4e6', '#ffd27e', 0.36, 0.2],
   [12, '#ffffff', '#fff8de', '#8fd0f5', '#f3fbff', 0.06, 0],
   [16, '#ffe9c0', '#ffbd55', '#8fb2d8', '#ffc46b', 0.36, 0.15],
   [18.5, '#f0bfd2', '#ff9a72', '#6a3f95', '#ff7f6b', 0.42, 0.75],
-  [21, '#bdaee4', '#96a8f2', '#10164f', '#33408f', 0.32, 1],
+  [21, '#8983c0', '#96a8f2', '#10164f', '#33408f', 0.32, 1],
 ].map(([at, tint, beam, sky, haze, wash, lamps]) => ({
   at, tint: rgb(tint), beam: rgb(beam), sky: rgb(sky), haze: rgb(haze), wash, lamps,
 }));
