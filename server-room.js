@@ -188,7 +188,9 @@ export function databaseLights(g, t, count = 0, still = false) {
 // calls the watcher recognized, Oracle Vector Agent's work on a tool result and saves of
 // activity. A reply follows only what was confirmed. The count comes from this snapshot;
 // flights are edges, never timers that manufacture a result.
-const fresh = 5000; // Older news is history, however it arrives.
+// Older news is history, however it arrives. The page's clock can run behind the server's
+// by however long its last tick took, so news may also seem to come early by as much.
+const fresh = 5000;
 export function createTraffic() {
   let previous = new Map(), saves = new Map(), flights = [], looked;
   function launch(worker, key, start, returning) {
@@ -209,7 +211,7 @@ export function createTraffic() {
           active++;
           waiting.add(id);
         }
-        if (reset || previous.get(key) === op.phase || op.at > now || now - op.at > fresh) continue;
+        if (reset || previous.get(key) === op.phase || Math.abs(now - op.at) > fresh) continue;
         // A call can start and end between two looks, whatever came of it.
         if (op.phase === 'running' || (!known && op.startedAt)) launch(id, key, now, false);
         // A fast one can finish before its request reaches the cloud, so the reply waits.

@@ -105,6 +105,18 @@ test('an entire read in one watcher update replays both directions with an idle 
   assert.deepEqual(seen(coalesced, 1520), [['reply', 831, 248]]);
 });
 
+test('a page whose clock runs behind the server still shows each exchange, once', () => {
+  for (const late of [0, 100, 300, 2000]) {
+    const sync = createTraffic(), a = worker('A', 'vector', 'success', 10_000);
+    a.oracle[0].startedAt = 9990;
+    sync([{ id: 'A' }], 9000 - late, true);
+    const now = 10_050 - late, trip = sync([a], now);
+    assert.deepEqual([ways(trip, now), ways(trip, now + 1500)], [['request'], ['reply']], `${late} ms`);
+    // The next tick corrects the clock. That is no reason to send anything again.
+    assert.deepEqual(ways(sync([a], 13_000), 13_000), [], `${late} ms`);
+  }
+});
+
 test('requests and replies coast on distinct arcs with a fixed launch point and a moving recipient', () => {
   const a = worker('A', 'dsn', 'success', 115);
   a.oracle[0].startedAt = 101;
