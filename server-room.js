@@ -143,7 +143,7 @@ export function serverRoom(g) {
   disc(g, cx, base, 33, 14, steel);
   // Cache the illuminated room with the furniture, even when no calls run.
   const halo = g.createRadialGradient(cx, base - 23, 4, cx, base - 23, 66);
-  halo.addColorStop(0, '#4ef9ffbd');
+  halo.addColorStop(0, '#4ef9ff66');
   halo.addColorStop(1, '#18afff00');
   box(g, cx - 66, base - 89, 132, 132, halo);
   disc(g, cx, base, 30, 12, neon);
@@ -160,8 +160,9 @@ export function serverRoom(g) {
   }
 }
 
-export function databaseLights(g, t, count = 0, still = false) {
-  const lift = (neonPulse(t, still) - 1) / swell;
+// `power` runs from 0 while nobody calls Oracle to 1 while someone does.
+export function databaseLights(g, t, count = 0, still = false, power = 0) {
+  const lift = Math.min(1, 0.4 * Math.max(0, (neonPulse(t, still) - 1) / swell) + 0.85 * power);
   if (lift > 0) {
     // Above its resting glow, the light spills a little further.
     const halo = g.createRadialGradient(cx, base - 23, 8, cx, base - 23, 84);

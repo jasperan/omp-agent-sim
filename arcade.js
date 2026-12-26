@@ -9,6 +9,7 @@ import { lesson, shelf } from './cartridge-lessons.js';
 import { standalone } from './cartridge-page.js';
 import { oracleShelf } from './arcade-library.js';
 import { showcase } from './demo.js';
+import { makeRecap } from './recap.js';
 
 const largest = 12_000_000; // Bytes of an imported page, most of which is the office itself
 const kept = 8;
@@ -118,6 +119,21 @@ export function mount(root, api) {
       keep(tape);
       say(`Recorded ${tape.master.frames.length} snapshots over ${clock(lengthOf(tape.master))}. The machine plays the public copy.`);
     })),
+    recapKey = button('Make a 15-second recap', 'recap', run(() => {
+      const found = makeRecap(source());
+      if (!found) throw new Error('Nothing was finished, passed or handed over yet, so there is nothing to recap.');
+      const master = makeCartridge(found.frames, {
+        mode: 'private', keep: everything, title: 'End of shift', tags: ['recap'], notes: found.notes,
+        summary: view.demo && !view.replay ? 'The best moments of the scripted demo shift.' : 'The best moments this page saw. The time between them is left out.',
+      });
+      const tape = newTape(master, view.demo ? 'demo' : 'live');
+      tape.mode = 'educational';
+      tape.keep = {};
+      keep(tape);
+      if (!still()) player.toggle();
+      const n = found.notes.length;
+      say(`${n} ${n === 1 ? 'moment' : 'moments'} in 15 seconds, without names. Save it below or play it in the office.`);
+    })),
     file = h('input'),
     count = h('small');
   recordKey.type = 'submit';
@@ -132,7 +148,7 @@ export function mount(root, api) {
     keep(newTape(parseCartridge(await given.text()), 'file'));
     say('The file was checked and only its data was read. Nothing in it can run.');
   }
-  const intake = h('div', 'arcade-intake', recordKey, h('label', 'arcade-file', 'Open a cartridge file', file), count);
+  const intake = h('div', 'arcade-intake', recordKey, recapKey, h('label', 'arcade-file', 'Open a cartridge file', file), count);
 
   function source() {
     if (view.demo && !view.replay) return demoShift(Date.now());
@@ -428,7 +444,7 @@ export function mount(root, api) {
   function offer() {
     const frames = view.demo && !view.replay ? undefined : api.frames(),
       n = frames?.length ?? 160;
-    recordKey.disabled = n < 2;
+    recordKey.disabled = recapKey.disabled = n < 2;
     const what = view.replay ? 'Record this replay' : view.demo ? 'Record the demo shift' : 'Record this visit';
     if (recordKey.textContent !== what) recordKey.textContent = what;
     const hint = frames ? `${n} ${n === 1 ? 'snapshot' : 'snapshots'} so far` : 'A scripted shift, not real work';
@@ -447,6 +463,11 @@ export function mount(root, api) {
   offer();
   settle();
   opened();
+  if (api.wantsRecap) {
+    api.wantsRecap = false;
+    if (recapKey.disabled) say('This page has not seen enough for a recap yet.', true);
+    else recapKey.click();
+  }
 
   return {
     update(next) {

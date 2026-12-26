@@ -19,7 +19,8 @@ const glyphs = {
   question: [60, 102, 6, 12, 24, 0, 24],
   error: [24, 24, 24, 24, 0, 24, 24],
   waiting: [126, 36, 60, 24, 36, 60, 126],
-  working: [0, 8, 28, 62, 28, 8, 0],
+  working: [8, 28, 62, 127, 62, 28, 8],
+  thinking: [0, 0, 73, 73, 0, 0, 0],
   done: [0, 1, 3, 70, 108, 56, 16],
   resting: [0, 60, 8, 16, 60, 0, 0],
   offline: [0, 34, 20, 8, 20, 34, 0],
@@ -30,8 +31,9 @@ const tints = {
   approval: gold,
   question: steel,
   error: coral,
-  waiting: '#b5acd6',
+  waiting: '#7fb8ff',
   working: mint,
+  thinking: '#a9d8c6',
   done: '#97ffcf',
   resting: dusk,
   offline: dusk,
@@ -61,6 +63,36 @@ export function status({ approval, state }) {
   return state === 'quiet' || state === 'stopped' ? 'resting' : 'working';
 }
 export const isUrgent = (a) => urgent.has(status(a));
+// What a mark over someone's head says. It tells work under way from the pause between two
+// recorded events, which the words for both do not.
+export function signal(a) {
+  const kind = status(a);
+  return kind === 'working' && a.state === 'thinking' ? 'thinking' : kind;
+}
+export const signalNames = {
+  approval: 'Needs permission', question: 'Has a question', error: 'Tool error', waiting: 'Waiting', working: 'Working',
+  thinking: 'Between events', done: 'Finished', resting: 'On a break', offline: 'Offline',
+};
+// The light on the floor beside someone. Whoever needs you shares one color, whatever the reason.
+export const signalLight = (a) => {
+  const kind = signal(a);
+  return kind === 'resting' || kind === 'offline' ? '' : kind === 'question' ? gold : tints[kind];
+};
+// The same mark for a page, in an ink dark enough for paper.
+const inks = {
+  approval: '#8a4a10', question: '#1f5f93', error: '#a3293c', waiting: '#2b5fa8', working: '#1d6b57', thinking: '#4b6f66',
+  done: '#1d6b57', resting: '#75687c', offline: '#75687c',
+};
+export function paintSignal(canvas, kind) {
+  if (canvas.dataset.kind === kind) return;
+  canvas.dataset.kind = kind;
+  canvas.width = canvas.height = 7;
+  const g = canvas.getContext('2d');
+  g.fillStyle = inks[kind];
+  glyphs[kind].forEach((row, y) => {
+    for (let x = 0; x < 7; x++) if (row & (64 >> x)) g.fillRect(x, y, 1, 1);
+  });
+}
 
 // An intent is a short note by the agent. Addresses, paths and anything that looks like a
 // key are left out: this text is large, and often on a screen that others can see.
@@ -147,6 +179,31 @@ export function createSignage(ctx) {
     fill(x, y + u, w, h - 2 * u, color);
   }
 
+  // The state tiles, painted once per kind and size. Work, waits and trouble are lit.
+  // Pauses and breaks stay dark.
+  const tiles = new Map();
+  function tile(kind, u) {
+    const key = `${kind} ${u}`;
+    let c = tiles.get(key);
+    if (c) return c;
+    if (tiles.size > 60) tiles.clear();
+    c = document.createElement('canvas');
+    c.width = c.height = 13 * u;
+    const g = c.getContext('2d'),
+      lit = kind === 'working' || kind === 'waiting' || urgent.has(kind);
+    g.fillStyle = ink;
+    g.fillRect(u, 0, 11 * u, 13 * u);
+    g.fillRect(0, u, 13 * u, 11 * u);
+    g.fillStyle = lit ? tints[kind] : '#2f2a4a';
+    g.fillRect(u, u, 11 * u, 11 * u);
+    g.fillStyle = lit ? ink : tints[kind];
+    glyphs[kind].forEach((row, y) => {
+      for (let x = 0; x < 7; x++) if (row & (64 >> x)) g.fillRect((x + 3) * u, (y + 3) * u, u, u);
+    });
+    tiles.set(key, c);
+    return c;
+  }
+
   // `env`: W, H, s, px, X, Y, body and options from the camera; `focus` is a set of the
   // people the camera is on, `hover` the one pointed at, `reserved` a caption's place.
   // Returns the places taken, as { x, y, w, h } in canvas pixels.
@@ -165,7 +222,6 @@ export function createSignage(ctx) {
       seen = [],
       missing = [];
     const rank = (a) => a.id === selected ? 0 : a.id === hover ? 1 : isUrgent(a) ? 2 : 3;
-    if (!selected && !hover && !focus.size && !actors.some(isUrgent)) return placed;
     for (const a of actors) {
       const box = body(a),
         p = { a, rank: rank(a), kind: status(a), x0: X(box.x0), x1: X(box.x1), y0: Y(box.y0), y1: Y(box.y1), plate: Y(box.plate) };
@@ -185,7 +241,8 @@ export function createSignage(ctx) {
     const fits = (box) => box.x >= 0 && box.y >= 0 && box.x + box.w <= W && box.y + box.h <= H;
     const free = (box, own) =>
       fits(box) && !placed.some((q) => overlaps(box, q)) && !faces.some((q) => q !== own && overlaps(box, q));
-    const paints = [];
+    const paints = [],
+      spoken = new Set();
     const claim = (box, id, paint) => {
       placed.push(box);
       targets.push({ ...box, id });
@@ -232,6 +289,7 @@ export function createSignage(ctx) {
         box.y = clamp(box.y, 0, Math.max(0, H - box.h));
       }
       const { text } = box;
+      spoken.add(a.id);
       claim(box, a.id, ({ x, y, w, h }) => {
         const tip = clamp(middle, x + 3 * big, x + w - 3 * big),
           edge = urges ? tints[kind] : ink;
@@ -323,6 +381,17 @@ export function createSignage(ctx) {
         ctx.fillStyle = ink;
         ctx.fillText(text, x + indent, y + h / 2);
       });
+    }
+    // Everyone else carries a small mark, told apart by shape as well as color. It takes no
+    // place of its own, so whatever is lettered or pops up goes over it.
+    if (options.screen !== 'cinema') {
+      const u = seen.length > 16 ? unit : Math.min(big, Math.max(unit, Math.ceil(1.4 * s))),
+        side = 13 * u;
+      for (const { a, x0, x1, y0 } of seen) {
+        if (spoken.has(a.id)) continue;
+        const lift = Math.round((a.walk ? 3 : 10) * s) + (a.role === 'lead' ? Math.round(9 * s) : 0) - u;
+        ctx.drawImage(tile(signal(a), u), Math.round((x0 + x1 - side) / 2), Math.round(y0 - lift - side));
+      }
     }
     // The first in order lies on top where any still touch.
     for (let i = paints.length - 1; i >= 0; i--) paints[i]();

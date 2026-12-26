@@ -352,8 +352,26 @@ function paint(i) {
   return c;
 }
 const painted = [];
-export function drawDesk(g, i) {
+// After dark the desk and what lies on it step back behind whoever sits there: `dusk` is
+// how much, from 0 to 1.
+const shades = [];
+function shade(i) {
+  const c = document.createElement('canvas');
+  c.width = 134;
+  c.height = 124;
+  const g = c.getContext('2d');
+  g.drawImage(painted[i], 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  box(g, 0, 0, 134, 124, '#1b1a44');
+  return c;
+}
+export function drawDesk(g, i, dusk = 0) {
   g.drawImage((painted[i] ??= paint(i)), -51, -82);
+  if (!dusk) return;
+  g.save();
+  g.globalAlpha = 0.3 * dusk;
+  g.drawImage((shades[i] ??= shade(i)), -51, -82);
+  g.restore();
 }
 
 // Leaves on a trailing stem; the tip lags behind the root.

@@ -143,7 +143,7 @@ export function models(workers, rates) {
   return [...rows.values()];
 }
 
-export function createShift({ select, storage }) {
+export function createShift({ select, storage, recap }) {
   const key = `afterHours.shift.1.${hash(location.pathname.replace(/[^/]*$/, ''))}`;
   let saved;
   try { saved = JSON.parse(storage[key]); } catch { /* First visit or unavailable storage. */ }
@@ -219,7 +219,7 @@ export function createShift({ select, storage }) {
         : data.partial ? 'Nothing needs you in what was recorded. Some records are missing.' : 'Nothing needs you right now.');
     }
     content.append(make('ol', 'briefing', ...shown.map(({ key, kind, id, title, text }) => {
-      const row = make('button', '', make('b', '', tags[kind]), make('strong', '', title ?? 'An agent'), make('span', '', text));
+      const row = make('button', '', make('strong', '', text), make('span', '', title ?? 'An agent'), make('b', '', tags[kind]));
       row.dataset.brief = key;
       row.disabled = id === undefined;
       row.onclick = () => { dialog.close(); select(id); };
@@ -277,6 +277,10 @@ export function createShift({ select, storage }) {
     brief(data);
     timecard(data, synthetic() ? 'Recent events only · not saved in shift history'
       : `From ${new Date(data.since).toLocaleString()} · ${data.partial || !view.online ? 'Partial coverage: disconnected or missing records' : 'Observed activity only'}`);
+    const film = add('button', 'Make a 15-second recap');
+    film.className = 'recap';
+    film.title = 'The best moments this page has seen, as a cartridge in the arcade';
+    film.onclick = () => { dialog.close(); recap(); };
     add('h3', 'Open requests & long-running tools');
     let any = false;
     const names = new Map(workers.map(w => [w.id, w.name]));

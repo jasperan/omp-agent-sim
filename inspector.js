@@ -1,7 +1,10 @@
 import { wardrobe } from './wardrobe.js';
 import { providerIcon } from './badges.js';
 import { createDispatch } from './dispatch.js';
-import { duration, resultLabel } from './activity.js';
+import { duration, resultLabel, stamp } from './activity.js';
+import { emblem } from './emblems.js';
+import { paintSignal, signal, signalNames } from './signage.js';
+import { pose, snapshot } from './whiteboard.js';
 import { button, elapsed, h, isLong, kinds, mark, queue, reconcile, setText } from './attention.js';
 import { createPortrait, matches, recentFiles, timeline } from './crew-file.js';
 import { callName, isRead } from './server-room.js';
@@ -27,6 +30,7 @@ const states = {
 const inactive = new Set(['finished', 'stopped', 'quiet', 'offline']);
 const shortHistory = 5,
   shownFiles = 6,
+  shownStamps = 5,
   reportPage = 50, // Rows the server sends at a time.
   reportPatience = 30_000;
 const reportTime = new Intl.DateTimeFormat(undefined, {
@@ -142,6 +146,20 @@ export function createInspector(
     handoverButton,
     reportButton,
   );
+  // What this page cannot do for this worker is kept out of the way, together with why.
+  const linkable = [terminalButton, taskButton, changesButton, replayButton],
+    lockedTools = h('div', 'ah-tools'),
+    lockedReason = h('p', 'ah-muted'),
+    locked = h('details', 'ah-locked', h('summary', '', 'Needs a linked session'), lockedReason, lockedTools);
+  function sortTools() {
+    for (const node of linkable) {
+      const home = node.disabled ? lockedTools : actions;
+      if (node.parentElement === home) continue;
+      const after = linkable.slice(linkable.indexOf(node) + 1).find((other) => other.parentElement === home);
+      home.insertBefore(node, after ?? (node.disabled ? null : scrapbookButton));
+    }
+    locked.hidden = !linkable.some((node) => node.disabled && !node.hidden);
+  }
   actions.setAttribute('role', 'group');
   actions.setAttribute('aria-label', 'Agent actions');
 
@@ -167,8 +185,10 @@ export function createInspector(
   const parent = relation('Reports to'),
     team = relation('Team'),
     awaited = relation('Waiting for'),
-    friends = relation('Often works with');
-  awaited.line.title = 'Recorded by the session, not assumed from who reports to whom';
+    friends = relation('Often works with'),
+    teamLabel = team.line.firstChild;
+  // Waits are recorded by the session, not assumed from who reports to whom.
+  teamLabel.title = awaited.line.title = 'Waits are the ones the session recorded';
   const files = h('ol', 'ah-files'),
     filesHelp = h('p', 'ah-muted'),
     filesBox = h('div', '', h('h3', '', 'Recent files'), files, filesHelp);
@@ -274,6 +294,7 @@ export function createInspector(
     'ah-detail',
     card,
     actions,
+    locked,
     answered,
     need,
     h('h3', '', 'Current activity'),
@@ -335,11 +356,45 @@ export function createInspector(
   }
 
   function link(w) {
-    const node = button('', 'ah-link', () => go(w.id));
-    const boss = h('strong', 'ah-boss', 'Boss');
-    boss.hidden = true;
-    node.append(h('span', 'ah-name'), boss, h('span', 'ah-doing', h('canvas', 'ah-mark'), h('small')));
+    const node = button('', 'ah-link', () => go(w.id)),
+      name = h('span', 'ah-name'),
+      icon = h('canvas', 'ah-mark'),
+      state = h('small');
+    node.parts = { name, icon, state };
+    node.append(name, h('span', 'ah-doing', icon, state));
     return node;
+  }
+  // In the crew list everybody also has a face, their rank and their last few actions.
+  function crewRow(w) {
+    const node = link(w),
+      face = snapshot(),
+      boss = h('strong', 'ah-boss', 'Boss'),
+      signalMark = h('canvas', 'ah-signal'),
+      tape = h('span', 'ah-tape');
+    signalMark.setAttribute('aria-hidden', 'true');
+    tape.setAttribute('aria-hidden', 'true');
+    node.prepend(face);
+    node.parts.name.after(boss);
+    node.parts.icon.before(signalMark);
+    node.append(tape);
+    Object.assign(node.parts, { face, boss, signalMark, tape });
+    return node;
+  }
+  function paintRow(node, w) {
+    const { face, boss, signalMark, tape, icon } = node.parts,
+      stale = !view.demo && !view.online,
+      kind = stale ? 'offline' : signal(w),
+      events = w.events.slice(-shownStamps);
+    paintLink(node, w);
+    pose(face, view.actors?.find((a) => a.id === w.id), w.name);
+    paintSignal(signalMark, kind);
+    node.dataset.signal = kind;
+    signalMark.title = signalNames[kind];
+    // The sharper mark of an open request says it already.
+    signalMark.hidden = !icon.hidden;
+    boss.hidden = w.role !== 'lead';
+    while (tape.children.length > events.length) tape.firstChild.remove();
+    events.forEach((event, i) => stamp(tape.children[i] ?? tape.appendChild(h('canvas')), event));
   }
   function paintName(node, w) {
     const icon = providerIcon(w.provider);
@@ -357,8 +412,7 @@ export function createInspector(
   }
   const whereabouts = (w) => view.home.has(w.id) ? 'At home' : (states[w.state] ?? w.state);
   function paintLink(node, w) {
-    const [name, , doing] = node.children,
-      [icon, state] = doing.children,
+    const { name, icon, state } = node.parts,
       open = needs.get(w.id) ?? [];
     paintName(name, w);
     mark(icon, open[0]?.kind);
@@ -368,6 +422,7 @@ export function createInspector(
     setText(state, `${what}${dispatch.canSend(w.id) ? ' · linked' : ''}`);
     node.dataset.state = w.state;
     node.dataset.need = open[0]?.kind ?? '';
+    node.toggleAttribute('data-awaited', w.awaited === true);
     if (w.id === view.selected) node.setAttribute('aria-current', 'true');
     else node.removeAttribute('aria-current');
   }
@@ -403,7 +458,7 @@ export function createInspector(
         h(
           'div',
           'ah-department',
-          h('h4', '', id),
+          h('h4', '', emblem(id), id),
           h('div', 'ah-links'),
         ),
       (node, { workers }) => {
@@ -428,13 +483,12 @@ export function createInspector(
         reconcile(
           node.lastChild,
           ordered,
-          link,
+          crewRow,
           (row, w) => {
-            paintLink(row, w);
+            paintRow(row, w);
             row.style.setProperty('--level', Math.min(4, w.depth));
             row.classList.toggle('ah-child', w.depth > 0);
             row.classList.toggle('ah-session', w.divided);
-            row.children[1].hidden = w.role !== 'lead';
           },
           title,
         );
@@ -745,6 +799,11 @@ export function createInspector(
     taskDesk.hidden = taskButton.hidden = !!view.replay;
     taskButton.disabled = form.hidden && setup.hidden;
     taskButton.title = taskButton.disabled ? access.textContent : '';
+    const held = linkable.includes(document.activeElement) && document.activeElement;
+    sortTools();
+    if (held?.disabled) title.focus({ preventScroll: true });
+    setText(lockedReason, reason ?? '');
+    lockedReason.hidden = !reason;
   }
   function paintReceipts() {
     const log = dispatch.history(worker.id);
@@ -855,11 +914,14 @@ export function createInspector(
 
     const known = (ids = []) => ids.map((id) => view.workers.find((w) => w.id === id)).filter(Boolean);
     paintLinks(parent, known([worker.parent]));
-    paintLinks(
-      team,
-      present.filter((w) => w.parent === worker.id),
-    );
-    paintLinks(awaited, quiet ? [] : known(worker.waitingFor));
+    // Whoever this worker waits for leads their team, marked in blue. Only waits for
+    // others get a line of their own.
+    const waits = quiet ? [] : known(worker.waitingFor),
+      members = present.filter((w) => w.parent === worker.id),
+      due = members.filter((w) => waits.includes(w));
+    paintLinks(team, [...due.map((w) => ({ ...w, awaited: true })), ...members.filter((w) => !due.includes(w))]);
+    setText(teamLabel, due.length ? `Team · waiting for ${due.length}` : 'Team');
+    paintLinks(awaited, waits.filter((w) => !due.includes(w)));
     paintLinks(friends, known(actor?.legacy?.friends));
     paintFiles();
     paintHistory();
@@ -899,6 +961,7 @@ export function createInspector(
       if (worker) paintReceipts();
     }
     detail.hidden = !worker;
+    root.dataset.paper = worker ? 'folder' : 'clipboard';
     crewLabel.hidden = !worker && !view.team; // The panel is already titled Crew.
     if (worker) paintWorker();
     else {

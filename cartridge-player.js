@@ -124,7 +124,7 @@ export function createPlayer(root, { still = () => false, wheel = false, onChang
     answers = new Map(),
     // The keepsakes on the wall belong to an office's own history, which isn't recorded.
     book = Object.assign(almanac({}, { demo: true }), { active: new Set() });
-  let cartridge, frames, notes, start, end;
+  let cartridge, frames, notes, start, end, flowing = false;
   let world, room, view = [], board, flying, database, deliveries, traffic, light, season;
   let index = 0, time = 0, playing = false, passed = 0, selected = null;
   let held, heldUntil;
@@ -142,7 +142,12 @@ export function createPlayer(root, { still = () => false, wheel = false, onChang
     set(label, `${cartridge.title}${cartridge.scripted ? ' · Written lesson, not a recording' : ''}`);
     pause();
     list();
-    camera.fit();
+    camera.home();
+    // A recap runs through. Its notes are captions, not stops.
+    if (flowing !== !!cartridge.tags?.includes('recap')) {
+      flowing = !flowing;
+      stops.checked = !flowing;
+    }
     show(Math.min(at, end));
   }
   // The moments that the snapshots show by themselves, and what the author wrote down.

@@ -2,6 +2,7 @@
 // card for each worker, their open notes, and a tray for the finished ones.
 // Nodes are kept between updates, so focus survives and only observed changes move.
 import { projectTape } from './bulletins.js';
+import { emblem } from './emblems.js';
 import { accessory, faceware } from './clothes.js';
 import { sprite } from './workers.js';
 
@@ -74,6 +75,7 @@ export function createWhiteboard(select) {
   const lanes = new Map(),
     cards = new Map();
   let cords = [],
+    chosen, // The card under the pointer or with the focus. Only its cords hang on the wall.
     actors = [],
     names = new Map(),
     since = Infinity; // The latest report on the wall. A cleared wall fills up silently.
@@ -85,7 +87,7 @@ export function createWhiteboard(select) {
       count = node('summary', ''),
       filed = node('ol', 'pins'),
       tray = node('details', 'tray', count, filed);
-    const el = node('section', 'lane', node('h3', 'tape', project), crew, tray);
+    const el = node('section', 'lane', node('h3', 'tape', emblem(project), project), crew, tray);
     el.style.setProperty('--tape', projectTape(project));
     found = { el, crew, count, filed, tray, cards: [] };
     lanes.set(project, found);
@@ -170,6 +172,7 @@ export function createWhiteboard(select) {
     if (!root.offsetWidth) return;
     const lines = [];
     for (const { from, to, waiting } of cords) {
+      if (from !== chosen && to !== chosen) continue;
       const a = cards.get(from)?.el,
         b = cards.get(to)?.el;
       if (!a || !b) continue;
@@ -188,7 +191,21 @@ export function createWhiteboard(select) {
       lines.push(knot);
     }
     strings.replaceChildren(...lines);
+    const joined = new Set(cords.filter((c) => c.from === chosen || c.to === chosen).flatMap((c) => [c.from, c.to]));
+    for (const [id, { el }] of cards) el.classList.toggle('tied', joined.has(id));
   }
+  function choose(target) {
+    const el = target?.closest?.('.plan'),
+      next = el && [...cards].find(([, card]) => card.el === el)?.[0];
+    if (next === chosen) return;
+    chosen = next;
+    drape();
+  }
+  // Leaving with the pointer returns to whoever has the focus.
+  root.onpointerover = (e) => choose(e.target.closest('.plan') ?? document.activeElement);
+  root.onpointerleave = () => choose(root.contains(document.activeElement) && document.activeElement);
+  root.addEventListener('focusin', (e) => choose(e.target));
+  root.addEventListener('focusout', (e) => root.contains(e.relatedTarget) || choose());
   new ResizeObserver(drape).observe(root);
 
   function faces() {
@@ -248,8 +265,9 @@ export function createWhiteboard(select) {
     write(
       key,
       [
-        cords.some((c) => !c.waiting) && 'Gold cord: work handed out by that lead.',
-        cords.some((c) => c.waiting) && 'Blue cord: a recorded wait, knotted at the teammate waited for.',
+        cords.length && 'Point at a card to see its cords.',
+        cords.some((c) => !c.waiting) && 'Gold: work handed out by that lead.',
+        cords.some((c) => c.waiting) && 'Blue: a recorded wait, knotted at the teammate waited for.',
       ]
         .filter(Boolean)
         .join(' '),

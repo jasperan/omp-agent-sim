@@ -30,7 +30,7 @@ const quiet = ['finished', 'stopped', 'quiet', 'offline'];
 function shortcut(e, zoom) {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
   const { target } = e;
-  if (target !== document.body && !target.closest?.('#frame, #office > header')) return;
+  if (target !== document.body && !target.closest?.('#frame, #office > header, #controls')) return;
   if (target.closest('select, input, textarea')) return;
   const key = e.key === '=' ? '+' : e.key.toUpperCase();
   if (key === '+' || key === '-') {
@@ -56,6 +56,7 @@ export function initChrome(zoom) {
     canvas.setAttribute('aria-hidden', true);
     draw(canvas, holder.dataset.icon);
     holder.prepend(canvas);
+    holder.dataset.name = holder.querySelector('span').textContent;
   }
   addEventListener('keydown', e => shortcut(e, zoom));
 

@@ -8,7 +8,7 @@
   flex-direction: column;
   min-height: 0;
   font:
-    13px/1.5 ui-monospace,
+    14px/1.5 ui-monospace,
     'Cascadia Mono',
     monospace;
   overflow-wrap: anywhere;
@@ -40,7 +40,7 @@
   min-width: 0;
 }
 .ah-inspector h3 {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #ffe0a6;
   margin: 20px 0 6px;
@@ -146,7 +146,7 @@
   padding: 4px 0;
   background: none;
   color: #f8deb4;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
 }
 .ah-provider {
@@ -194,24 +194,78 @@
   flex-wrap: wrap;
   row-gap: 0;
 }
+/* A crew row: the face, the name over what they do, and their last few actions. */
 .ah-department .ah-link {
-  min-height: 34px;
-  padding-left: calc(12px * var(--level));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'face name tape' 'face doing doing';
+  align-items: center;
+  gap: 0 9px;
+  min-height: 44px;
+  padding: 4px 4px 4px calc(4px + 14px * var(--level));
 }
-.ah-department .ah-doing,
+.ah-department .ah-link:is(:hover, [aria-current]) {
+  background: var(--row, var(--raised));
+}
+.ah-link .mugshot {
+  grid-area: face;
+  width: 32px;
+  height: 32px;
+  background: var(--frame-of, #48416d);
+}
+.ah-department .ah-name {
+  grid-area: name;
+  justify-self: start;
+}
+.ah-department .ah-boss {
+  grid-area: face;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: -5px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 13px;
+}
+.ah-department .ah-doing {
+  grid-area: doing;
+  align-items: center;
+}
+.ah-signal {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.ah-tape {
+  grid-area: tape;
+  display: flex;
+  gap: 3px;
+}
+.ah-tape canvas {
+  width: 14px;
+  height: 14px;
+}
+.ah-inspector .ah-link[data-awaited] {
+  color: var(--ah-blue);
+}
+.ah-link[data-awaited] small::before {
+  content: 'Awaited · ';
+}
 .ah-relation .ah-link:not(:only-child) .ah-doing {
   margin-left: auto;
   text-align: right;
 }
+.ah-child {
+  position: relative;
+}
 .ah-child::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  position: absolute;
+  left: calc(14px * var(--level) - 8px);
+  top: 0;
+  width: 8px;
+  height: 21px;
   border: solid #7f73a8;
   border-width: 0 0 1px 1px;
-  flex: none;
-  align-self: center;
-  margin-top: -6px;
 }
 .ah-boss {
   flex: none;
@@ -410,7 +464,7 @@
   padding: 6px 12px;
   color: var(--ink);
   background: var(--gold);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: bold;
   flex: 1;
 }
@@ -747,7 +801,128 @@
   opacity: 1;
 }
 .ah-inspector .ah-department h4 {
-  margin: 12px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 4px;
+}
+.ah-inspector [data-paper] :first-child > h3,
+[data-paper='clipboard'] section:last-child > h3 {
+  margin-top: 4px;
+}
+.ah-locked {
+  margin-top: 10px;
+}
+.ah-locked summary {
+  min-height: 32px;
+  padding: 6px 0;
+  cursor: pointer;
+  color: var(--ah-muted);
+  font-size: 12px;
+}
+.ah-locked .ah-tools {
+  margin-top: 8px;
+}
+
+/* The crew list hangs on a clipboard: an oak board, a steel clip and a sheet of paper. */
+.ah-inspector[data-paper='clipboard'] {
+  --ah-muted: #6b5160;
+  --ah-amber: #8a4a10;
+  --ah-blue: #1f5f93;
+  --ah-red: #a3293c;
+  --ah-green: #1d6b57;
+  --row: #ead09a;
+  --frame-of: #dcc08c;
+  position: relative;
+  background: #b06d42;
+  box-shadow: inset 0 0 0 2px #7f4934, inset 0 4px 0 2px #d08a55, var(--framed);
+}
+[data-paper='clipboard'] > header {
+  padding-top: 14px;
+  color: #201c37;
+}
+[data-paper='clipboard'] > header::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: calc(50% - 47px);
+  top: 4px;
+  width: 94px;
+  height: 46px;
+  background:
+    linear-gradient(#201c37 0 0) 38px 7px / 18px 4px no-repeat,
+    linear-gradient(#dfe9f2 0 2px, #9cb0c4 2px 14px, #71869c 14px) 32px 0 / 30px 22px no-repeat,
+    linear-gradient(#dfe9f2 0 2px, #a9bccd 2px 16px, #71869c 16px) 2px 22px / 90px 22px no-repeat,
+    linear-gradient(#201c37 0 0) 0 20px / 94px 26px no-repeat;
+  pointer-events: none;
+}
+.ah-inspector[data-paper='clipboard'] h2,
+[data-paper='clipboard'] > header .ah-close {
+  color: #201c37;
+}
+[data-paper='clipboard'] > .ah-body {
+  margin: 0 8px 8px;
+  padding: 14px 12px 20px;
+  color: #3a2740;
+  background: linear-gradient(#fff4d6 0 0) 0 0 / 100% 2px no-repeat, var(--paper);
+  box-shadow: 0 0 0 1px #7f4934, 0 4px 0 1px #7f493499;
+  scrollbar-color: #a9824c transparent;
+}
+[data-paper='clipboard'] :is(h3, h4, .ah-link, .ah-legend, strong:not(.ah-boss)) {
+  color: #3a2740;
+}
+[data-paper='clipboard'] .ah-link:hover {
+  color: #201c37;
+}
+[data-paper='clipboard'] .ah-boss {
+  background: #8a4a10;
+  color: #fff4d6;
+}
+[data-paper='clipboard'] .ah-tape {
+  padding: 3px 4px;
+  background: #37304f;
+}
+[data-paper='clipboard'] .ah-tape:empty {
+  display: none;
+}
+[data-paper='clipboard'] .ah-link > .ah-doing > .ah-mark {
+  padding: 1px;
+  box-sizing: content-box;
+  background: #37304f;
+}
+[data-paper='clipboard'] .ah-search {
+  color: #3a2740;
+  background: #fffaf0;
+  border-color: #a9824c;
+}
+[data-paper='clipboard'] .ah-department .ah-session {
+  border-color: #c9a97a;
+}
+[data-paper='clipboard'] :focus-visible {
+  outline-color: #201c37;
+}
+
+/* Everybody else has a manila folder: their name on its tab, their sheet inside. */
+.ah-inspector[data-paper='folder'] {
+  background: #ecca8c;
+  box-shadow: inset 0 0 0 2px #a9824c, inset 0 4px 0 2px #ffe6b3, var(--framed);
+}
+[data-paper='folder'] > header {
+  padding-top: 12px;
+}
+.ah-inspector[data-paper='folder'] h2,
+[data-paper='folder'] > header .ah-close {
+  color: #3a2740;
+}
+[data-paper='folder'] > header .ah-close:hover {
+  color: #201c37;
+  background: #f7dba5;
+}
+[data-paper='folder'] > .ah-body {
+  margin: 0 7px 7px;
+  padding-top: 14px;
+  background: var(--ink);
+  box-shadow: 0 -4px 0 -1px #f6e3bb, 0 0 0 1px #a9824c;
 }
 .ah-link .ah-mark {
   align-self: center;
@@ -771,7 +946,7 @@
   padding: 0;
   overflow: hidden;
   font:
-    13px/1.5 ui-monospace,
+    14px/1.5 ui-monospace,
     'Cascadia Mono',
     monospace;
   overflow-wrap: anywhere;
@@ -806,7 +981,7 @@
   margin: 18px 0 4px;
   padding: 0;
   color: #ffe0a6;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 .ah-triage-body {

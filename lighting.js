@@ -5,6 +5,7 @@ import { strength, clarity, overcast, swell, lighting, mood } from './atmosphere
 import { box, disc, line, slab, stripe } from './workbench.js';
 import { door, floorDepth, floorWidth, originX, originY, project } from './campus.js';
 import { neonPulse } from './server-room.js';
+import { signalLight } from './signage.js';
 import { lamps as lanterns } from './lounge.js';
 import { W, H, seats, seatAt } from './studio.js';
 
@@ -213,6 +214,18 @@ export function drawShadows(ctx, actors, p, opts) {
   ctx.globalAlpha = 1;
 }
 
+// A pool of light on the floor in the color of what someone is doing, under the people.
+export function drawSignals(ctx, actors) {
+  ctx.globalAlpha = 0.62;
+  for (const a of actors) {
+    const color = a.action !== 'nap' && signalLight(a);
+    if (!color || (a.walk && a.walk.u >= floorWidth)) continue;
+    const [x, y] = a.walk ? [a.walk.x, a.walk.y] : seatAt(a.seat);
+    ctx.drawImage(stamp(58, 26, color), round(x) - 29, round(y) - 11);
+  }
+  ctx.globalAlpha = 1;
+}
+
 // Matches what workbench.js puts on the glass, so a dark monitor casts nothing.
 const asleep = new Set(['quiet', 'offline', 'finished', 'stopped']);
 const laptopShut = new Set(['blocked', 'delegating', 'waiting', 'reading', 'planning']);
@@ -271,6 +284,20 @@ function shine(g, paint, m, actors, screens, p, opts) {
   // Near people the map may reveal widely, since it never exceeds the painted color.
   // Bloom adds to it, so that stays on the glass and off their faces.
   const wide = paint === pool;
+  // Keeps the pools of drawSignals from sinking into the dark. They need no bloom.
+  if (wide && opts.light?.night)
+    for (const a of actors) {
+      const color = signalLight(a);
+      if (!color || a.action === 'nap' || (a.walk && a.walk.u >= floorWidth)) continue;
+      const [x, y] = a.walk ? [a.walk.x, a.walk.y] : seatAt(a.seat);
+      paint(g, x, y + 2, 46, 20, color, 0.5);
+    }
+  if (opts.result) {
+    const { seat, color, level } = opts.result,
+      [x, y, dir] = seats[seat];
+    paint(g, x + 18 * dir, y - 24, 150, 104, color, level);
+    paint(g, x + 24 * dir, y - 36, 52, 44, color, level);
+  }
   seats.forEach(([x, y, dir], i) => {
     const level = screens.level[i];
     if (!level) return;
@@ -295,8 +322,9 @@ function shine(g, paint, m, actors, screens, p, opts) {
   paint(g, 310, 78, 50, 46, '#7ef6ce', playing ? 0.65 : 0.28);
   paint(g, 831, 290, 116, 84, '#5a9ad8', 0.34);
   const pulse = neonPulse(p, m.still);
-  paint(g, 831, 300, 176, 122, neon, 0.75 * pulse);
-  paint(g, 726, 306, 74, 46, neon, 0.35 * pulse);
+  const { power = 0 } = opts;
+  paint(g, 831, 300, 176, 122, neon, (0.34 + 0.46 * power) * pulse);
+  paint(g, 726, 306, 74, 46, neon, (0.14 + 0.24 * power) * pulse);
   if (opts.gap) {
     const open = opts.gap / 16;
     paint(g, 234, 112, 54, 56, '#ffd79a', 0.8 * open);
@@ -497,6 +525,17 @@ export function drawLights(ctx, actors, p, opts) {
   let screens = rooms.get(ctx);
   if (!screens) rooms.set(ctx, (screens = createScreens()));
   updateScreens(screens, actors, p, m.still);
+  // A test result lights the desk it came from once: a green swell, or a stutter in red.
+  const { effect } = opts,
+    tested = !m.still && (effect?.kind === 'passed' || effect?.kind === 'failed') && actors.find((a) => a.id === effect.id);
+  if (tested && !tested.walk && tested.seat < seats.length)
+    opts = {
+      ...opts,
+      result:
+        effect.kind === 'passed'
+          ? { seat: tested.seat, color: '#6dff9b', level: 0.95 * sin(Math.PI * effect.k) ** 0.6 }
+          : { seat: tested.seat, color: coral, level: [0.8, 0.05, 0.7, 0.05, 0.45, 0.2][min(5, floor(effect.k * 6))] },
+    };
   m.tint = ambient(m);
   const gloom = clamp(2.2 * (1 - (m.tint[0] + m.tint[1] + m.tint[2]) / 765));
   ctx.save();

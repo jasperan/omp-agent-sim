@@ -1,6 +1,7 @@
 import { colors } from './workers.js';
 import { project, desks } from './campus.js';
 import { projectTape } from './bulletins.js';
+import { drawEmblem } from './emblems.js';
 const anchors = desks.map(project);
 import { habit, gesture, portrait, tail, paperwork } from './life.js';
 import { clothes, bag } from './clothes.js';
@@ -96,6 +97,14 @@ const themes = [
   ['#d8e6f0', '#9fb6d8', '#d8e6f0', mint],
 ];
 function glass(g, [X, Y, w, h], state, t, index, style, second) {
+  if (state === 'passed') {
+    stripe(g, X, Y, w, h, '#1d7a55');
+    stripe(g, X, Y, w, 1, '#a6ffdc');
+    const x = X + (w >> 1), y = Y + (w >> 2) + (h >> 1);
+    line(g, x - 5, y - 1, x - 1, y + 3, 3, paper);
+    line(g, x - 1, y + 3, x + 6, y - 2, 3, paper);
+    return mint;
+  }
   const error = state === 'error',
     wait = state === 'blocked' || state === 'waiting';
   const light = error ? coral : wait ? honey : mint;
@@ -650,20 +659,57 @@ function cabinet(g, a) {
   stripe(g, 34, 12, 3, 1, honey);
 }
 
-// `index` is the place on the floor, `style` the design of the desk put there.
-export function drawStation(g, index, a, owner, clock, still, style = index) {
+// Three sheets out of a folder that has just been handed over. They rock down to the desk
+// and lie still.
+function landing(g, age) {
+  for (let i = 0; i < 3; i++) {
+    const k = clamp((age - i * 0.16) / 0.85),
+      fade = clamp((1.5 - age) * 4);
+    if (!k) continue;
+    const swing = round(sin(k * 9 + i) * 7 * (1 - k)),
+      x = 16 + i * 7 + swing, y = round(-52 + 32 * k * k) + i * 3;
+    g.save();
+    g.globalAlpha = fade;
+    slab(g, x, y - 1, 12, 8, 0, ink);
+    slab(g, x, y, 10, 6, 0, k < 1 ? paper : '#e6dcef');
+    stripe(g, x - 3, y + 3, 6, 1, '#9394ba');
+    g.restore();
+  }
+}
+// `index` is the place on the floor; the layout decides which desk stands there.
+export function drawStation(g, index, a, owner, clock, { still = false, layout, light, effect } = {}) {
+  const style = layout?.desks[index] ?? index;
   const t = still ? 0 : clock + ((owner?.seed ?? index) % 401) * 0.13;
   let state = a?.beat || a?.state;
   if (a?.state !== 'blocked' && a?.action)
     state = { smoke: 'error', stretch: 'stretch' }[a.action] ?? state;
   if (a?.keyframe !== undefined) state = 'generating';
-  drawDesk(g, style);
+  drawDesk(g, style, light?.night);
+  const [[left, top, across]] = screens[style];
   if (owner?.project) {
+    // The project's flag, on a pole at the monitor's far corner, clear of whoever sits there.
+    const x = left + across - 2, y = top + (across >> 1) - 5;
+    line(g, x, y, x, y - 20, 3, ink);
+    line(g, x, y, x, y - 19, 1, honey);
+    box(g, x + 1, y - 21, 11, 11, ink);
+    box(g, x + 2, y - 20, 9, 9, projectTape(owner.project));
+    drawEmblem(g, owner.project, x + 3, y - 19, ink);
     const tape = projectTape(owner.project);
     stripe(g, 5, -27, 28, 2, tape);
     stripe(g, 6, -26, 5, 1, paper);
   }
-  screen(g, state, t, index, style);
+  const told = !still && a && effect?.id === a.id ? effect : null;
+  // The result itself: a green screen, or one that cuts out twice.
+  if (told?.kind === 'passed') screen(g, 'passed', t, index, style);
+  else if (told?.kind !== 'failed' || floor(told.k * 6) % 2 === 0) screen(g, told?.kind === 'failed' ? 'error' : state, t, index, style);
+  if (owner?.report?.outcome === 'failed') {
+    // It stays on until this worker's tests pass.
+    const x = left + 4, y = top - 5;
+    disc(g, x, y, 5, 4, '#ff829955');
+    box(g, x - 2, y - 2, 5, 6, ink);
+    box(g, x - 1, y - 1, 3, 3, coral);
+    box(g, x - 1, y - 1, 1, 1, paper);
+  }
   deskLife(g, style, t, state && !resting.has(state));
   if (owner) belongings(g, owner, t);
   if (owner && !(owner.decor === 1 && state === 'waiting')) {
@@ -681,18 +727,23 @@ export function drawStation(g, index, a, owner, clock, still, style = index) {
   if (owner?.visits >= 10) cabinet(g, a);
   houseplant(g, owner?.lookExtras?.plant, t, owner?.visits);
   const chair = chairOf(owner?.lookExtras, style);
-  if (a) operator(g, a, state, t, index, chair);
-  else {
+  if (a) {
+    operator(g, a, state, t, index, chair);
+    if (!still && a.reaction === 'return' && a.reactionAge < 1.5) landing(g, a.reactionAge);
+  } else {
     const [x, y] = anchors[index];
     // Pushed under the desk while its owner is out, left rolled back beside them.
     const near = owner?.walk ? 1 - min(1, hypot(owner.walk.x - x, owner.walk.y - y) / 32) : 0;
     const out = round(-5 + 14 * near);
+    // It goes on turning for a moment, less with every step they take.
+    const away = owner?.walk && !still ? hypot(owner.walk.x - x, owner.walk.y - y) : Infinity,
+      spin = away < 90 ? round(6 * sin(away * 0.16) * Math.exp(-away / 34)) : 0;
     if (owner) mug(g, ...cupAt, 76, (mugs[owner.lookExtras?.mug] ?? mugs[0])[0], owner.lookExtras?.mug || 0);
     g.save();
     g.translate(-out, out >> 1);
-    chairSeat(g, chair, 0, 0, out);
-    chairBack(g, chair);
-    bag(g, owner?.lookExtras?.bag, -11, -17);
+    chairSeat(g, chair, spin, 0, out);
+    chairBack(g, chair, -spin);
+    bag(g, owner?.lookExtras?.bag, -11 - spin, -17);
     g.restore();
   }
 }

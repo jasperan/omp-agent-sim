@@ -255,6 +255,11 @@ function turning(a, t, turned) {
   const since = t - last.at;
   return since >= 0 && since < 0.14;
 }
+// While a list is given, every head painted in the room is noted there with its place.
+let gathered = null;
+export function gatherHeads(list) {
+  gathered = list;
+}
 // The snout, glasses and headphones all turn together. Mirror locally inside
 // the desk transform so that a glance still points in screen coordinates.
 export function portrait(g, a, t, x, y, pose, lit) {
@@ -279,7 +284,9 @@ export function portrait(g, a, t, x, y, pose, lit) {
   if (turn) g.scale(-1, 1);
   // The cell is centred where the cropped faces of the sprite sheet used to be.
   g.translate(0, 1);
-  drawHead(g, a, face, 0, 0, feeling === 'upset' || feeling === 'worn' || trick === 'doze', lx, ly, rx, ry);
+  const droop = feeling === 'upset' || feeling === 'worn' || trick === 'doze';
+  drawHead(g, a, face, 0, 0, droop, lx, ly, rx, ry);
+  gathered?.push({ a, matrix: g.getTransform(), mood: face, droop, lx, ly, rx, ry });
   g.translate(0, -1);
   wear(g, a, face, t);
   if (lit && face < moods.away) {

@@ -28,6 +28,12 @@ import { incidents } from './incidents.js';
 import { checkBudgets, hasBudgets } from './budgets.js';
 import { createUtilities } from './utilities.js';
 import { loadPins, pinOf } from './academy-pins.js';
+import { createStage } from './effects.js';
+import { createSound } from './sound.js';
+import { createDock } from './dock.js';
+import { travel } from './travel.js';
+import { queue } from './attention.js';
+import { strength } from './atmosphere.js';
 
 const el = (id) => document.getElementById(id);
 const logo = el('wordmark').getContext('2d');
@@ -114,7 +120,7 @@ for (const [id, fallback] of [['screen', 'off'], ['season', 'auto']]) {
 }
 el('weather').value = saved.weather ?? 'auto';
 if (!el('weather').value) el('weather').value = 'auto';
-const buffer = reel(), rehearsal = reel(), deliveries = postOffice(), traffic = createTraffic();
+const buffer = reel(), rehearsal = reel(), deliveries = postOffice(), traffic = createTraffic(), stage = createStage(), sound = createSound(saved);
 let recorded, board, flying, database, backdropAt = 0;
 const player = projector((frame, reset) => {
   recorded = { workers: frame.workers, memory: {}, connectedIds: [] };
@@ -136,7 +142,7 @@ const panel = noticeboard({
   close: closePanel, select, redraw: mapTeam, buffer, folded: walkToBoard,
   project(data) {
     closePanel();
-    camera.fit();
+    camera.home();
     player.open(data);
   },
 });
@@ -170,7 +176,7 @@ function updateLight() {
 updateLight();
 const camera = createCamera(el('room'), {
   onAgent: select, onManual: manual, onFixture: useFixture,
-  onShot: shot => { if (shot?.text && el('screen').value === 'cinema') announce(shot.text); },
+  onShot: shot => { if (shot?.text && (cinematic || el('screen').value === 'cinema')) announce([shot.title, shot.text].filter(Boolean).join(': ')); },
   onTrack: ids => utilities.followed(ids),
 });
 const desk = createConsole(el('console'), { select, board: openBoard, team: showTeam, close: closePanel });
@@ -202,6 +208,7 @@ const chromeUI = initChrome(delta => {
   camera.zoom(delta);
   dirty = true;
 });
+createDock({ close: () => closePanel() });
 const legacy = createLegacy();
 const attention = createAttention({ select });
 
@@ -230,7 +237,7 @@ const api = {
     const reel = isolate(frames);
     leaveWing();
     closePanel();
-    camera.fit();
+    camera.home();
     player.open({ frames: reel });
   },
   // The recording on show, or this visit so far. The demo never gets the live one.
@@ -264,12 +271,16 @@ el('lookout').onclick = () => api.open(watch.room);
 const utilities = createUtilities({ ...api, camera, manual, redraw: mapTeam, tick: step, scene: () => ({ at: demoTime, scene: scenario }) });
 // Another window may be showing the office while this tab is behind.
 const hidden = () => document.hidden && !utilities.watching;
-const shift = createShift({ select, storage: saved });
+const shift = createShift({ select, storage: saved, recap() {
+  api.wantsRecap = true;
+  api.open('arcade');
+} });
 const layout = createLayout({ storage: saved, redraw: () => { dirty = true; } });
 
 function clearScene() {
   previousDemo = undefined;
   clouds.clear();
+  stage.clear();
 }
 function showStudio() {
   manual();
@@ -290,7 +301,7 @@ el('pixel-zoom').onchange = () => {
   manual();
   const pixels = Number(el('pixel-zoom').value);
   if (pixels) camera.pixels(pixels);
-  else camera.fit();
+  else camera.home();
   el('more').open = false;
   dirty = true;
 };
@@ -344,6 +355,7 @@ function sync(initial = false) {
   for (const a of room.actors) decorate(a);
   board = bulletins(view.workers);
   flying = deliveries(board.letters, now(), initial || still || (!demo && !recorded && !online()));
+  stage.note(view.workers, now(), initial || returning || still || hidden() || !(current || recorded || demo));
   database = traffic(current || recorded || demo ? view.workers : [], now(), initial || still || !(current || recorded || demo));
   updateDesk();
   if (selected && !view.workers.some((w) => w.id === selected)) selected = null;
@@ -387,7 +399,9 @@ function paint(synced = false) {
     backdropAt = at;
   }
   const at = now();
+  sound.typing(room.actors);
   moving = camera.draw(room, scene, {
+    effect: stage.at(at, camera.sweeping || flying.length > 0),
     layout: layout.value,
     legacy: legacy.draw,
     desk: legacy.desk,
@@ -427,6 +441,8 @@ function ago(at) {
         : `${Math.floor(s / 3600)}h ago`;
 }
 
+// Requests of the demo are no news to someone who comes back from it.
+let heardMode;
 // Everything around the canvas, drawn from the same snapshot as the canvas.
 const digits = new Intl.NumberFormat('en-US');
 let baseline;
@@ -493,6 +509,10 @@ function refresh() {
   const shared = { ...view, light, actors: room.actors, still, selected, online: online(), demo,
     replay: player.active, scene, now: now(), rates: !demo && !recorded && online() ? meter.samples(now()) : undefined };
   attention.update(shared);
+  sound.requests(queue(shared).filter(r => !r.settling).map(r => r.key), heardMode !== showing());
+  heardMode = showing();
+  const weather = el('weather').value;
+  sound.weather(Math.max(strength('rain', scene, weather), strength('storm', scene, weather)), still || hidden());
   // Whoever went home keeps their history, but only people still here are on show.
   const workers = room.home.size ? view.workers.filter(w => !room.home.has(w.id)) : view.workers;
   tower.update({ ...shared, workers });
@@ -751,17 +771,19 @@ function visit(id) {
   refresh();
 }
 function select(id) {
+  const from = !still && id !== selected && !hidden() && !wing.isOpen && !tower.isOpen && camera.spot(id);
   visit(id);
   openPanel();
+  const panel = el('people').firstElementChild;
+  if (from) travel(room.actors.find(a => a.id === id), from, panel.querySelector('.ah-portrait'), panel);
 }
 
 el('palette').onclick = openFromMenu(() => utilities.palette());
 el('overview').onclick = () => {
   manual();
   el('pixel-zoom').value = '0';
-  camera.fit();
   dirty = true;
-  announce('Whole office');
+  announce(camera.fit() ? 'The whole building' : 'The crew');
 };
 el('crew').onclick = () => (el('inspector').hidden || el('people').hidden ? openPanel() : closePanel());
 el('board').onclick = () => (el('bulletin').hidden ? openBoard() : closePanel());
@@ -770,7 +792,7 @@ el('team').onclick = () => {
   if (team) {
     manual();
     selected = null;
-    camera.fit();
+    camera.home();
     openPanel();
   }
   el('team').setAttribute('aria-pressed', team);
@@ -801,16 +823,19 @@ el('screen').onchange = () => {
 };
 el('season').onchange = () => {
   saved.season = el('season').value;
+  camera.sweep();
   updateLight();
   sync();
 };
 el('light').onchange = () => {
   saved.light = el('light').value;
+  camera.sweep();
   updateLight();
   dirty = true;
 };
 el('weather').onchange = () => {
   saved.weather = el('weather').value;
+  camera.sweep();
   dirty = true;
 };
 el('resume').onclick = el('motion').onclick = () => {
@@ -823,6 +848,16 @@ el('resume').onclick = el('motion').onclick = () => {
     // A read-only storage area still permits a per-tab choice.
   }
 };
+el('sound').onclick = () => {
+  const on = sound.toggle();
+  el('sound').setAttribute('aria-pressed', on);
+  text('sound', on ? 'Turn off sound' : 'Turn on sound');
+  refresh();
+};
+if (sound.on) {
+  el('sound').setAttribute('aria-pressed', true);
+  text('sound', 'Turn off sound');
+}
 reducedMotion.onchange = (e) => {
   if (motion) return;
   still = e.matches;

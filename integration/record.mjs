@@ -34,8 +34,8 @@ const takes = {
       // The lesson has stopped at its first note, long enough to read it.
       [10, press('[data-action="play"]')]] },
   'after-hours.gif': { width: 1036, height: 583, fps: 10, query: 'at=44&light=dusk&weather=clear&season=autumn', seconds: 8 },
-  'evening.png': { width: 1280, height: 720, query: 'at=52&light=night&weather=clear&season=winter' },
-  'rooftop.png': { width: 1440, height: 900, query: 'at=20&light=dusk&weather=clear&season=autumn' },
+  'evening.png': { width: 1280, height: 720, query: 'at=52&light=night&weather=clear&season=winter', run: click('overview') },
+  'rooftop.png': { width: 1440, height: 900, query: 'at=20&light=dusk&weather=clear&season=autumn', run: click('overview') },
   'board.png': { width: 1280, height: 720, query: 'at=20&light=dusk&weather=clear&season=autumn', run: click('board') },
   'team.png': { width: 1706, height: 960, query: 'at=60&light=dusk&weather=clear&season=autumn', run: click('team') },
   'oracle.png': { width: 1280, height: 720, ...oracle, query: 'at=0&scene=server&light=night&weather=clear&season=winter', wait: 3.8 },

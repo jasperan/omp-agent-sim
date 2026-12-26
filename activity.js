@@ -20,7 +20,7 @@ export function resultLabel(event) {
   const ms = event.elapsedMs ?? event.durationMs;
   return Number.isFinite(ms) ? `${name} · ${duration(ms)}` : name;
 }
-function stamp(canvas, event) {
+export function stamp(canvas, event) {
   const [, color, rows] = stamps[event.outcome] ?? stamps.unknown;
   if (canvas.dataset.outcome !== event.outcome) {
     canvas.dataset.outcome = event.outcome;

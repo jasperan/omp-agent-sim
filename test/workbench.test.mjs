@@ -48,20 +48,20 @@ test('every desk paints on whole pixels in every state, seated or in transition'
       for (const motion of moves)
         for (const time of [0.37, 5.1]) {
           const a = actor({ state, motion, personality: n % 6, lookExtras: { mug: n % 6, chair: n % 5, plant: n % 6, bag: n % 4 } });
-          paint((g) => drawStation(g, i, a, a, time, false));
-          paint((g) => drawCircleSeat(g, { ...a, seat: 7 + i }, time, false));
+          paint((g) => drawStation(g, i, a, a, time));
+          paint((g) => drawCircleSeat(g, { ...a, seat: 7 + i }, time));
         }
 });
 
 test('a vacant desk paints for an owner who is out, on the way back, or nobody', () => {
   for (const walk of [undefined, { x: 400.3, y: 190.7 }, { x: 40.1, y: 200 }])
-    for (let i = 0; i < 6; i++) paint((g) => drawStation(g, i, undefined, walk && actor({ walk }), 3.3, false, 5 - i));
+    for (let i = 0; i < 6; i++) paint((g) => drawStation(g, i, undefined, walk && actor({ walk }), 3.3, { layout: { desks: [5, 4, 3, 2, 1, 0] } }));
 });
 
 test('real key presses cut a sitting pose short', () => {
   const trace = (a) => {
     const log = [], g = { ...context(), fillRect: (...n) => log.push(n.join()) };
-    drawStation(g, 1, a, a, 4.2, false);
+    drawStation(g, 1, a, a, 4.2);
     return log.join(';');
   };
   assert.equal(trace(actor({ keyframe: 3, motion: { sit: 0.4 } })), trace(actor({ keyframe: 3 })));

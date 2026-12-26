@@ -6,7 +6,9 @@ import { drawCity } from './city.js';
 import { lighting } from './atmosphere.js';
 import { createSignage, createTrails } from './signage.js';
 import { drawTrails, trails as oracleTrails } from './server-room.js';
-import { desks } from './campus.js';
+import { desks, project } from './campus.js';
+import { chillSpot } from './chill.js';
+import { hash } from './city-art.js';
 
 const closest = 205;
 // The nearest a directed shot comes, and the room it leaves around people. The
@@ -22,6 +24,15 @@ const spare = 96;
 // The enamel board on the back wall.
 const whiteboard = { x: 440, y: 99, w: 214 };
 const gold = '#ffc170';
+// The desks and the bridge to the annex, in room pixels. The camera rests on this instead of
+// the brickwork below it.
+const workplace = { x0: 190, x1: 886, y0: 96, y1: 470 };
+// How much closer a held shot creeps, and the milliseconds that takes.
+const creep = 0.08,
+  creeping = 9000;
+// Milliseconds in which a new light crosses the picture, and the size of its blocks.
+const sweeping = 1400,
+  tile = 22;
 // The middle of the desks, where an upright screen starts out.
 const heart = desks.reduce((x, _, i) => x + seatAt(i)[0] / desks.length, 0);
 
@@ -70,6 +81,10 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   let tracked = null,
     trackedW = 0,
     desktop = null;
+  // The part of the room people use. It grows with them until the camera is sent home again.
+  let used = { ...workplace };
+  // The picture before the light changed, while the new one takes its place.
+  let old = null;
   // Things in the room that move by themselves, reported while it is painted: { cat: { x, y } }.
   const landmarks = {};
   let pointer = null,
@@ -96,10 +111,35 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   }
   const mount = () => createDolly(view, screen === 'cinema' ? cinema.lag : undefined);
   const whole = () => ({ x: bounds.left + bounds.width / 2, y: bounds.height / 2, w: base });
-  // Where the camera rests by itself: the whole room, or on an upright screen as much of
-  // the studio as fills its height.
+  // Where the camera rests by itself: on the crew, or on an upright screen as much of the
+  // studio as fills its height.
   let rest;
-  const home = () => (rest = aspect < 1 ? within({ x: heart, y: bounds.height / 2, w: crisp(bounds.height * aspect) }) : whole());
+  function home() {
+    if (aspect < 1) return (rest = within({ x: heart, y: bounds.height / 2, w: crisp(bounds.height * aspect) }));
+    for (const { seat, chill, walk } of room?.actors ?? []) {
+      if (chill == null && (walk || !(seat >= seats.length))) continue;
+      const [x, y] = chill == null ? seatAt(seat) : project(chillSpot(chill).at);
+      used.x0 = Math.min(used.x0, x - 40);
+      used.x1 = Math.max(used.x1, x + 40);
+      used.y1 = Math.max(used.y1, y + 18);
+    }
+    const { x0, x1, y0, y1 } = used;
+    return (rest = within({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: fitting(Math.max(x1 - x0, (y1 - y0) * aspect), 0) }));
+  }
+  // Opens up at once when someone sits down outside the resting picture.
+  function makeRoom() {
+    if (goal !== rest) return;
+    const before = rest,
+      next = home();
+    if (['x', 'y', 'w'].every((key) => Math.abs(next[key] - before[key]) < 0.5)) rest = before;
+    else glide(next, lastDraw ? 600 : 0);
+  }
+  function goHome() {
+    letGo();
+    clearTimeout(settling);
+    used = { ...workplace };
+    glide(home(), 600);
+  }
   const canvasWidth = () => Math.min(3840, Math.round(cssW * (devicePixelRatio || 1)));
   // Room pixels look their best at a whole number of canvas pixels. The most that fit:
   const finest = () => Math.max(1, Math.floor(canvasWidth() / closest));
@@ -265,7 +305,9 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     // Without motion a shot is a single cut, and holds still until the next one.
     else if (marks.length && (!still || !framing || before?.id !== shown.id || before.type !== shown.type))
       framing = compose(marks);
-    const to = framing ? within(framing, shown?.far ? base * roomy : base) : home();
+    // A shot that is held still moves in a little, slowly enough to be felt rather than seen.
+    const closer = framing && !shown?.far && !still ? 1 - creep * swing(clamp((now - shown.at) / creeping, 0, 1)) : 1;
+    const to = framing ? within({ ...framing, w: framing.w * closer }, shown?.far ? base * roomy : base) : home();
     if (still) {
       view = goal = to;
       flight = dolly = null;
@@ -386,7 +428,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   }
   // Captions come and go with a shot. Without motion they stay as long as it does.
   function caption(now, px) {
-    if (screen !== 'cinema' || !shown?.text || options.captions === false) return null;
+    if (!(screen === 'cinema' || options.cinematic) || !shown?.text || options.captions === false) return null;
     const age = now - shown.at,
       alpha = still ? 1 : clamp(Math.min((age - 500) / 600, (9000 - age) / 900), 0, 1);
     return alpha ? signs.caption(shown, alpha, { W, H, px }) : null;
@@ -434,6 +476,27 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       drift: still ? 0 : view.x - middle,
     });
     stageAt = time;
+  }
+
+  // What is left of the picture before the light changed. The new one comes in from the
+  // left, a cluster of windows at a time.
+  function drawOld(now) {
+    const k = (now - old.at) / sweeping,
+      { canvas: before } = old;
+    if (k >= 1 || still || before.width !== W || before.height !== H || ['x', 'y', 'w'].some((key) => old.view[key] !== view[key])) {
+      old = null;
+      return;
+    }
+    const side = Math.max(8, Math.round((tile * W) / cssW));
+    for (let j = 0; j * side < H; j++)
+      for (let i = 0; i * side < W; i++) {
+        if ((0.72 * i * side) / W + 0.28 * hash((i >> 1) * 57 + (j >> 1)) <= k) continue;
+        const x = i * side,
+          y = j * side,
+          w = Math.min(side, W - x),
+          h = Math.min(side, H - y);
+        ctx.drawImage(before, x, y, w, h, x, y, w, h);
+      }
   }
 
   function paint(fresh) {
@@ -505,8 +568,9 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     const placed = signs.draw(room.actors, { W, H, s, px, X, Y, body, options, hover, focus, reserved: words?.box });
     options.clouds?.(ctx, room.actors, body, X, Y, px, time, placed);
     words?.paint();
+    if (old) drawOld(now);
     dirty = false;
-    return (busy = !!flight || directed || !!drag?.moved);
+    return (busy = !!flight || directed || !!old || !!drag?.moved);
   }
 
   // Input repaints itself between calls to draw(), and steps aside while they come at full rate.
@@ -664,21 +728,47 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       if (handed) letGo();
       still = !!opts.still;
       furnish();
+      makeRoom();
       const mode = opts.screen ?? 'off';
       if (mode !== screen) change(mode);
       const moving = paint(true);
       lastDraw = performance.now();
       return moving;
     },
+    home: goHome,
+    // The crew, or from there the whole building. Tells whether it is the building.
     fit() {
+      if (goal !== rest || nearlyWhole(goal.w)) {
+        goHome();
+        return false;
+      }
       letGo();
       clearTimeout(settling);
       glide(whole(), 600);
+      return true;
     },
-    home() {
-      letGo();
-      clearTimeout(settling);
-      glide(home(), 600);
+    // Lets what is drawn next replace the present picture gradually.
+    sweep() {
+      if (still || !lastDraw || !W) return;
+      const before = document.createElement('canvas');
+      before.width = W;
+      before.height = H;
+      before.getContext('2d').drawImage(canvas, 0, 0);
+      old = { canvas: before, view, at: performance.now() };
+    },
+    get sweeping() {
+      return !!old;
+    },
+    // Where someone's face is in the window, or nothing while they are out of the picture.
+    spot(id) {
+      const a = person(id);
+      if (!a || !W) return;
+      const { x0, x1, y0 } = body(a),
+        frame = canvas.getBoundingClientRect(),
+        x = X((x0 + x1) / 2) / W,
+        y = Y(y0 + 14) / H;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      return { x: frame.left + x * frame.width, y: frame.top + y * frame.height };
     },
     zoom(delta) {
       letGo();

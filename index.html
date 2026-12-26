@@ -34,102 +34,112 @@
         <span>Needs you</span>
         <b id="attention-count">–</b>
       </button>
-      <nav aria-label="Office controls">
+      <nav id="controls" aria-label="Office controls">
         <button id="resume" data-icon="resume" hidden aria-label="Resume motion" title="Motion paused · Resume motion">
           <span>Resume</span>
         </button>
-        <button id="cinema" data-icon="follow" data-key="F" aria-keyshortcuts="F" aria-label="Follow handoffs" title="Follow handoffs" aria-pressed="false">
-          <span>Follow</span>
-        </button>
-        <button id="overview" data-icon="fit" data-key="0" aria-keyshortcuts="0" aria-label="Fit the office" title="Fit the office">
-          <span>Fit</span>
-        </button>
-        <button id="team" data-icon="team" data-key="T" aria-keyshortcuts="T" aria-label="Team map" title="Team map" aria-pressed="false">
-          <span>Team map</span>
-        </button>
-        <button id="board" data-icon="board" data-key="B" aria-keyshortcuts="B" aria-label="Office board and replay" title="Office board and replay" aria-expanded="false" aria-controls="bulletin">
-          <span>Board</span>
-        </button>
-        <button id="building" data-icon="building" data-key="E" aria-keyshortcuts="E" aria-label="Building floors" title="Building floors">
-          <span>Building</span>
-        </button>
-        <button id="shift" data-icon="shift" data-key="S" aria-keyshortcuts="S" aria-label="Shift report" title="Shift report">
-          <span>Shift</span>
-        </button>
-        <button id="scrapbook" data-icon="scrapbook" data-key="K" aria-keyshortcuts="K" aria-label="Scrapbook" title="Scrapbook">
-          <span>Scrapbook</span>
-        </button>
-        <button id="crew" data-icon="crew" data-key="C" aria-keyshortcuts="C" aria-label="Crew" title="Crew" aria-expanded="false" aria-controls="inspector">
-          <span>Crew</span>
-        </button>
-        <details id="more">
-          <summary data-icon="settings" aria-label="Office settings" title="Office settings">
-            <span>Settings</span>
-          </summary>
-          <div id="menu">
-            <label
-              >Light
-              <select id="light">
-                <option value="local">Local time</option>
-                <option value="dawn">Sunrise</option>
-                <option value="day">Midday</option>
-                <option value="dusk">Sunset</option>
-                <option value="night">Midnight</option>
-              </select>
-            </label>
-            <label
-              >Weather
-              <select id="weather">
-                <option value="auto">Changes on its own</option>
-                <option value="clear">Clear</option>
-                <option value="rain">Rain</option>
-                <option value="storm">Storm</option>
-                <option value="snow">Snow</option>
-                <option value="fog">Fog</option>
-                <option value="wind">Wind</option>
-                <option value="heat">Heat</option>
-              </select>
-            </label>
-            <label>Season
-              <select id="season">
-                <option value="auto">Calendar</option>
-                <option value="spring">Spring</option>
-                <option value="summer">Summer</option>
-                <option value="autumn">Autumn</option>
-                <option value="winter">Winter</option>
-              </select>
-            </label>
-            <hr />
-            <label>View
-              <select id="screen">
-                <option value="off">Operations</option>
-                <option value="cinema">Cinema</option>
-                <option value="aquarium">Ambient</option>
-              </select>
-            </label>
-            <label>Zoom
-              <select id="pixel-zoom">
-                <option value="0">Fit the window</option>
-                <option value="1">1× pixels</option>
-                <option value="2">2× pixels</option>
-                <option value="3">3× pixels</option>
-              </select>
-            </label>
-            <hr />
-            <button id="palette" aria-keyshortcuts="Control+K Meta+K">Find anything</button>
-            <button id="reset-tokens" hidden title="Start counting input, output and Oracle savings from now in this tab">Reset token stats</button>
-            <button id="restore-tokens" hidden>Show full token totals</button>
-            <button id="guide">Office guide</button>
-            <button id="memory">Guestbook &amp; milestones</button>
-            <button id="layout">Arrange the office</button>
-            <button id="notify">Alerts</button>
-            <button id="motion">Pause motion</button>
-            <button id="mode">Play demo</button>
-          </div>
-        </details>
-        <button id="full" data-icon="full" aria-label="Full screen" title="Full screen">
-          <span>Full</span>
-        </button>
+        <div class="set" role="group" aria-label="View">
+          <button id="cinema" data-icon="follow" data-key="F" aria-keyshortcuts="F" aria-label="Follow handoffs" title="Follow handoffs" aria-pressed="false">
+            <span>Follow</span>
+          </button>
+          <button id="overview" data-icon="fit" data-key="0" aria-keyshortcuts="0" aria-label="Fit the crew, then the whole building" title="Fit the crew, then the whole building">
+            <span>Fit</span>
+          </button>
+          <button id="team" data-icon="team" data-key="T" aria-keyshortcuts="T" aria-label="Team map" title="Team map" aria-pressed="false">
+            <span>Team</span>
+          </button>
+        </div>
+        <div class="set" role="group" aria-label="Work">
+          <button id="board" data-icon="board" data-key="B" aria-keyshortcuts="B" aria-label="Office board and replay" title="Office board and replay" aria-expanded="false" aria-controls="bulletin">
+            <span>Board</span>
+          </button>
+          <button id="shift" data-icon="shift" data-key="S" aria-keyshortcuts="S" aria-label="Shift report" title="Shift report">
+            <span>Shift</span>
+          </button>
+          <button id="crew" data-icon="crew" data-key="C" aria-keyshortcuts="C" aria-label="Crew" title="Crew" aria-expanded="false" aria-controls="inspector">
+            <span>Crew</span>
+          </button>
+        </div>
+        <div class="set" role="group" aria-label="Places">
+          <button id="building" data-icon="building" data-key="E" aria-keyshortcuts="E" aria-label="Building floors" title="Building floors">
+            <span>Building</span>
+          </button>
+          <button id="scrapbook" data-icon="scrapbook" data-key="K" aria-keyshortcuts="K" aria-label="Scrapbook" title="Scrapbook">
+            <span>Scrapbook</span>
+          </button>
+        </div>
+        <div class="set" role="group" aria-label="Window">
+          <details id="more">
+            <summary data-icon="settings" aria-label="Office settings" title="Office settings">
+              <span>Settings</span>
+            </summary>
+            <div id="menu">
+              <div id="more-tools"></div>
+              <label
+                >Light
+                <select id="light">
+                  <option value="local">Local time</option>
+                  <option value="dawn">Sunrise</option>
+                  <option value="day">Midday</option>
+                  <option value="dusk">Sunset</option>
+                  <option value="night">Midnight</option>
+                </select>
+              </label>
+              <label
+                >Weather
+                <select id="weather">
+                  <option value="auto">Changes on its own</option>
+                  <option value="clear">Clear</option>
+                  <option value="rain">Rain</option>
+                  <option value="storm">Storm</option>
+                  <option value="snow">Snow</option>
+                  <option value="fog">Fog</option>
+                  <option value="wind">Wind</option>
+                  <option value="heat">Heat</option>
+                </select>
+              </label>
+              <label>Season
+                <select id="season">
+                  <option value="auto">Calendar</option>
+                  <option value="spring">Spring</option>
+                  <option value="summer">Summer</option>
+                  <option value="autumn">Autumn</option>
+                  <option value="winter">Winter</option>
+                </select>
+              </label>
+              <hr />
+              <label>View
+                <select id="screen">
+                  <option value="off">Operations</option>
+                  <option value="cinema">Cinema</option>
+                  <option value="aquarium">Ambient</option>
+                </select>
+              </label>
+              <label>Zoom
+                <select id="pixel-zoom">
+                  <option value="0">Fit the crew</option>
+                  <option value="1">1× pixels</option>
+                  <option value="2">2× pixels</option>
+                  <option value="3">3× pixels</option>
+                </select>
+              </label>
+              <hr />
+              <button id="palette" aria-keyshortcuts="Control+K Meta+K">Find anything</button>
+              <button id="reset-tokens" hidden title="Start counting input, output and Oracle savings from now in this tab">Reset token stats</button>
+              <button id="restore-tokens" hidden>Show full token totals</button>
+              <button id="guide">Office guide</button>
+              <button id="memory">Guestbook &amp; milestones</button>
+              <button id="layout">Arrange the office</button>
+              <button id="notify">Alerts</button>
+              <button id="motion">Pause motion</button>
+              <button id="sound" aria-pressed="false">Turn on sound</button>
+              <button id="mode">Play demo</button>
+            </div>
+          </details>
+          <button id="full" data-icon="full" aria-label="Full screen" title="Full screen">
+            <span>Full</span>
+          </button>
+        </div>
       </nav>
       <section id="tokens" hidden aria-label="Cumulative usage and Oracle savings">
         <span title="Model input including cached tokens">Input tokens<b id="token-in"></b></span>
@@ -166,6 +176,7 @@
         ></canvas>
       </div>
       <div id="inspector" hidden>
+        <div id="grip" role="separator" aria-orientation="horizontal" aria-label="Panel height" aria-valuemin="20" aria-valuemax="88" tabindex="0"></div>
         <div id="people"></div>
         <div id="console" hidden></div>
         <aside class="ah-inspector" id="station" hidden aria-labelledby="station-title">
@@ -212,7 +223,7 @@
       <span id="stats"></span>
     </footer>
     <p id="keys" class="unseen">
-      Left and right arrows choose an agent, Enter opens their details. Plus and minus zoom, zero fits the office.
+      Left and right arrows choose an agent, Enter opens their details. Plus and minus zoom, zero shows the crew, and once more the whole building.
       N visits the next agent who needs you. F follows handoffs, T draws the team map, B opens the board, E the building,
       S the shift report, K the scrapbook and C the crew. Control or Command with K finds rooms, people and commands.
     </p>

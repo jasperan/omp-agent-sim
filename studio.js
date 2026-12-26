@@ -1,6 +1,6 @@
 import { drawWalker } from './gait.js';
 import { drawInterior, animateInterior } from './interior.js';
-import { drawLights, drawShadows } from './lighting.js';
+import { drawLights, drawShadows, drawSignals } from './lighting.js';
 import { drawSocial, drawSocialFloor } from './social.js';
 import { createStands, drawArtifacts } from './infrastructure.js';
 import { fixtures, beacon, mailFlight } from './fixtures.js';
@@ -15,6 +15,10 @@ import { furnishings as furnish, rooms, sleeper, plays, espresso, lamplight } fr
 import { serverRoom, databaseLights } from './server-room.js';
 import { chillBounds } from './chill.js';
 import { chillRoom, chillFront } from './chill-room.js';
+import { createRugLife } from './rug-life.js';
+import { paperPlane } from './effects.js';
+import { gatherHeads } from './life.js';
+import { drawRim } from './workers.js';
 
 // Logical pixels, back to front. The landscape and furniture are painted once.
 export const W = 976,
@@ -314,7 +318,7 @@ export function studio(canvas) {
     c.translate(x, y);
     c.scale(dir, 1);
     frame.desk?.(c, i, owner, p, frame);
-    drawStation(c, i, a, owner, p, frame.still, frame.layout?.desks[i]);
+    drawStation(c, i, a, owner, p, frame);
     if (a?.action === 'smoke') smoke(a.actionAge);
     c.restore();
   }
@@ -349,8 +353,16 @@ export function studio(canvas) {
   }
   // In a crowd, everyone on a cushion keeps a picture of themselves. A third are redrawn
   // each time, or whoever has just changed what they are doing.
-  const cushions = new Map(), crowd = 12, stands = createStands();
+  const cushions = new Map(), crowd = 12, stands = createStands(), rugLife = createRugLife();
   let turn = 0;
+  // How far the server room has woken up, from 0 while nobody calls Oracle to 1.
+  let power = 0, powered;
+  function charge(database, t, now, still) {
+    const goal = database && (database.active || database.flights.some((f) => now >= f.start)) ? 1 : 0;
+    const elapsed = powered === undefined || still || t < powered ? Infinity : t - powered;
+    powered = t;
+    power += Math.max(-elapsed / 1.8, Math.min(elapsed / 0.5, goal - power));
+  }
   function cushion(a, p, x, y, dir, i) {
     let own = cushions.get(a.id);
     if (!own) {
@@ -418,7 +430,8 @@ export function studio(canvas) {
     windows(city, drift);
     c.drawImage(furnishings, 0, 0);
     indoor(c, p, opts.season ?? 'summer', snowDepth(t, opts.weather), { ...opts, light, time: t });
-    databaseLights(c, p, opts.database?.active, still);
+    charge(opts.database, t, opts.now, still);
+    databaseLights(c, p, opts.database?.active, still, power);
     if (opts.board) fixtures(c, opts.board, opts.book, opts.now, actors);
     // The brass gate slides shut behind the last person in the doorway.
     let gap = 0;
@@ -433,11 +446,12 @@ export function studio(canvas) {
       slab(c, 234 + gap, 124 - Math.round(gap / 2), 25, gap * 2, 0, '#ffec9e64');
       glow(234, 117, 18 + gap, 25, '#ffc07990');
     }
-    const frame = { ...opts, light, gap, t };
+    const frame = { ...opts, light, gap, t, power, still };
     animateInterior(c, actors, p, frame);
     opts.legacy?.(c, actors, p, frame);
     drawSocialFloor(c, actors, p, frame);
     drawShadows(c, actors, p, frame);
+    drawSignals(c, actors);
     const cat = drawLife(c, t, frame, actors);
     const visitors = opts.visitors ?? 0;
     if (opts.landmarks) opts.landmarks.cat = cat.walk;
@@ -460,13 +474,13 @@ export function studio(canvas) {
     const crowded = !still && free.length > crowd;
     if (crowded) turn++;
     if (cushions.size > free.length + crowd) cushions.clear();
-    free.push(cat);
+    free.push(cat, ...rugLife(c, actors, t, still).filter(({ walk }) => visible(walk.x, walk.y)));
     const depth = (a) => a.walk?.y ?? seatAt(a.seat)[1];
     free.sort((a, b) => depth(a) - depth(b));
     let next = 0;
     function drawNext() {
       const a = free[next++];
-      if (a === cat) a.draw();
+      if (a.draw) a.draw();
       else if (a.walk) walker(a, p, still);
       else {
         const [x, y, dir] = seatAt(a.seat);
@@ -479,11 +493,16 @@ export function studio(canvas) {
         c.restore();
       }
     }
+    // After dark every head painted from here on gets a thin edge of light, once the room
+    // around it has been darkened.
+    const heads = light.night > 0.15 ? [] : null;
+    gatherHeads(heads);
     for (const i of depthOrder) {
       while (next < free.length && depth(free[next]) < seats[i][1] - 8) drawNext();
       if (visible(seats[i][0], seats[i][1])) station(i, actors, p, frame);
     }
     while (next < free.length) drawNext();
+    gatherHeads(null);
     frame.cat = cat.walk;
     if (light.night) {
       c.globalAlpha = light.night;
@@ -503,6 +522,7 @@ export function studio(canvas) {
       c.globalAlpha = 1;
     }
     drawLights(c, actors, p, frame);
+    if (heads) drawRim(c, heads, light.night * 0.5);
     chillRoom(c, visitors, p, frame);
     crossing.sort((a, b) => a.walk.y - b.walk.y);
     for (const a of crossing) walker(a, p, still);
@@ -528,6 +548,7 @@ export function studio(canvas) {
       line(c, x - 1, y + 3, x + 5, y - 4, 3, '#164453');
       c.globalAlpha = 1;
     }
+    if (!still && opts.effect?.kind === 'handoff') paperPlane(c, opts.effect, actors, seatAt);
     if (!still && opts.flying) {
       let lane = 0;
       for (const letter of opts.flying) {

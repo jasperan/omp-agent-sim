@@ -129,7 +129,7 @@ option {
   z-index: 2;
   padding-top: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
 }
 #office > :is(header, footer)::before {
@@ -325,18 +325,24 @@ option {
   color: var(--gold);
 }
 
-/* Keys: raised at rest, pressed and lit while their view is open. Three sets: what the
-   office shows, the building's records, and the window itself. */
-nav {
+/* Keys: raised at rest, pressed and lit while their view is open. Four sets: how the
+   office is shown, the work in it, other places, and the window itself. */
+#controls,
+#controls .set {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
 }
-#building,
-#crew {
-  margin-left: 10px;
+#controls {
+  gap: 8px;
+}
+#controls .set + .set {
+  padding-left: 8px;
+  box-shadow: inset 1px 0 var(--edge);
 }
 #office > header [data-icon],
+#controls [data-icon],
 #transport > button {
   position: relative;
   flex: none;
@@ -350,45 +356,47 @@ nav {
     inset 0 -3px #1a1630;
   font-size: 12px;
 }
-#office > header .icon {
+#office .icon {
   width: 24px;
   height: 24px;
   flex: none;
 }
 #office > header [data-icon]:hover,
+#controls [data-icon]:hover,
 #transport > button:hover:enabled {
   background: var(--hover);
   color: var(--cream);
 }
 #office > header [data-icon]:active,
+#controls [data-icon]:active,
 #transport > button:active:enabled {
   box-shadow: inset 0 3px #1a1630;
 }
-#office > header nav > button:is([aria-pressed='true'], [aria-expanded='true']),
-#office > header #more[open] > summary {
+#office #controls button[data-icon]:is([aria-pressed='true'], [aria-expanded='true']),
+#office #controls #more[open] > summary {
   background: #245259;
   color: var(--mint);
   box-shadow:
     inset 0 2px #17383f,
     inset 0 -3px var(--jade);
 }
-#office > header #resume {
+#office #controls #resume {
   color: var(--ink);
   background: var(--jade);
   font-weight: bold;
 }
-#office > header nav span {
+#controls [data-icon] > span {
   display: none;
 }
 @media (hover: hover) {
-  #office > header :is([data-key], [data-hint]):hover::after {
-    content: attr(data-key);
+  #office > header :is([data-icon], [data-hint]):is(:hover, :focus-visible)::after {
+    content: attr(data-name);
     position: absolute;
     top: calc(100% + 6px);
     left: 50%;
     translate: -50%;
     min-width: 22px;
-    padding: 2px 5px 5px;
+    padding: 2px 7px 5px;
     background: var(--paper);
     color: var(--ink);
     box-shadow:
@@ -396,10 +404,24 @@ nav {
       0 2px var(--well);
     font: 20px/1 var(--display);
     text-align: center;
+    white-space: nowrap;
     pointer-events: none;
   }
-  #office > header [data-hint]:hover::after {
+  /* Its name, then the key that does the same. */
+  #office > header [data-key]:is(:hover, :focus-visible)::after {
+    content: attr(data-name) ' · ' attr(data-key);
+  }
+  #office > header [data-hint]:is(:hover, :focus-visible)::after {
     content: attr(data-hint);
+  }
+  #office > header #more[open] > summary::after {
+    display: none;
+  }
+  /* The last keys sit at the edge of the window. */
+  #office > header .set:last-child [data-icon]::after {
+    left: auto;
+    right: 0;
+    translate: 0;
   }
 }
 
@@ -446,14 +468,15 @@ nav {
   }
 }
 
-/* The bar sheds words first, then ornaments, and never a control. */
-@container bar (width >= 1330px) {
-  #office > header nav > :is(#resume, #cinema, #overview, #team, #board) span {
+/* The bar sheds words first, then ornaments, and never a control. The keys of one set
+   keep or lose theirs together. */
+@container bar (width >= 1150px) {
+  #controls :is(#resume, .set:nth-of-type(2) button) > span {
     display: inline;
   }
 }
-@container bar (width >= 1508px) {
-  #office > header nav > :is(#building, #shift, #scrapbook) span {
+@container bar (width >= 1340px) {
+  #controls .set:not(:last-child) button > span {
     display: inline;
   }
 }
@@ -486,13 +509,15 @@ nav {
 @media (max-width: 823px), (max-height: 650px) {
   #office:has(#tokens:not([hidden])) { --figures: 96px; }
 }
-@container bar (width < 665px) {
-  nav {
+@container bar (width < 700px) {
+  #controls {
+    gap: 3px;
+  }
+  #controls .set {
     gap: 1px;
   }
-  #building,
-  #crew {
-    margin-left: 3px;
+  #controls .set + .set {
+    padding-left: 3px;
   }
 }
 
@@ -591,6 +616,46 @@ nav {
 #inspector {
   min-width: 0;
   min-height: 0;
+}
+/* Panels come in from their own side in a few steps, like everything that moves here. */
+@keyframes panel-in {
+  from { transform: translateX(30px); opacity: 0; }
+}
+@keyframes sheet-in {
+  from { transform: translateY(40px); opacity: 0; }
+}
+@keyframes raise {
+  from { transform: translateY(14px); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #office:not([data-still]) :is(#people > *, #console, #station, #bulletin:not([data-wide])) {
+    animation: panel-in 0.16s steps(6);
+  }
+  #office:not([data-still]) dialog[open] {
+    animation: raise 0.16s steps(5);
+  }
+}
+.traveller {
+  position: fixed;
+  z-index: 4;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.emblem {
+  display: inline-block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+#grip {
+  display: none;
+}
+#more-tools {
+  display: none;
 }
 #console {
   height: 100%;
@@ -696,7 +761,7 @@ nav {
   padding: 2px 12px;
   background: #3b2740;
   color: var(--cream);
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 #transport .track {
@@ -824,7 +889,39 @@ nav {
 }
 @media (orientation: portrait) {
   #stage:has(#inspector:not([hidden])) {
-    grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) var(--sheet, 58%) / minmax(0, 1fr);
+  }
+  #stage:has(#inspector:not([hidden])) #frame#frame {
+    width: 100%;
+  }
+  /* A sheet from below, as high as its grip is pulled. */
+  #inspector:not(:has(> #bulletin[data-wide]:not([hidden]))) {
+    display: flex;
+    flex-direction: column;
+  }
+  #inspector:not(:has(> #bulletin[data-wide]:not([hidden]))) > :not(#grip) {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+  #inspector:not(:has(> #bulletin[data-wide]:not([hidden]))) > #grip {
+    flex: none;
+    display: block;
+    height: 24px;
+    background: linear-gradient(var(--oak-light) 0 1px, var(--oak) 1px 4px, var(--oak-dark) 4px 6px, #2b2547 6px);
+    cursor: ns-resize;
+    touch-action: none;
+  }
+  #grip::before {
+    content: '';
+    display: block;
+    width: 56px;
+    height: 4px;
+    margin: 13px auto 0;
+    background: var(--muted);
+  }
+  #office:not([data-still]) :is(#people > *, #console, #station, #bulletin:not([data-wide])) {
+    animation-name: sheet-in;
   }
 }
 @media (max-width: 860px) {
@@ -888,6 +985,7 @@ nav {
 }
 @media (pointer: coarse) {
   #office > header [data-icon],
+  #controls [data-icon],
   #transport > :is(button, select) {
     min-width: 40px;
     min-height: 40px;
@@ -914,69 +1012,98 @@ nav {
   #office > header {
     column-gap: 5px;
   }
-  #office > header nav [data-icon] {
+  #controls [data-icon] {
     min-width: 36px;
   }
 }
 
-/* Upright phones have no hover to explain a picture, so every key is captioned, two rows deep. */
+/* Upright phones have no hover to explain a picture, so the keys are captioned. Five of them
+   lie along the bottom where a thumb is, and dock.js puts the others in the "More" sheet. */
 @media (max-width: 720px) and (orientation: portrait) {
   #office > header {
-    --keys: 176px;
-    flex-wrap: wrap;
-    row-gap: 8px;
-    padding-block: 8px 12px;
+    padding-block: 6px 10px;
   }
   #conditions {
     display: flex;
     padding: 0 6px;
   }
-  #office > header nav {
+  #receiver {
+    display: block;
+  }
+  #controls {
+    position: relative;
+    z-index: 3;
+    flex: none;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
-    width: 100%;
+    padding: 5px 8px calc(6px + env(safe-area-inset-bottom));
+    background: #2b2547;
+    box-shadow: 0 -1px var(--edge);
+  }
+  #controls .set {
+    display: contents;
+  }
+  #controls :is(#cinema, #team, #building, #scrapbook, #full) {
+    display: none;
   }
   #more {
     display: grid;
     position: static;
   }
-  #building,
-  #crew {
-    margin-left: 0;
-  }
-  #office > header nav [data-icon] {
+  #controls [data-icon][data-icon] {
     flex-direction: column;
     gap: 2px;
     min-width: 0;
     min-height: 50px;
     padding: 5px 0 7px;
-    font-size: clamp(10px, 3.1cqi, 12px);
+    font-size: 12px;
   }
-  #office > header nav [data-icon][data-icon] > span {
+  #controls [data-icon][data-icon] > span {
     display: inline;
   }
-  #team[hidden] ~ #full {
-    grid-column: span 2;
-  }
-  #office > header nav #menu#menu {
+  #controls #menu {
     left: 8px;
     right: 8px;
-    top: calc(var(--keys) - 4px);
+    top: auto;
+    bottom: calc(100% + 8px);
     width: auto;
-    max-height: calc(100dvh - var(--keys));
+    max-height: calc(100dvh - 150px);
+  }
+  #more-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 4px;
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #48416d;
+  }
+  #menu #more-tools button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 60px;
+    background: #3a3459;
+    box-shadow: inset 0 2px var(--edge), inset 0 -3px #1a1630;
+    font-size: 12px;
+  }
+  #menu #more-tools button[aria-pressed='true'] {
+    background: #245259;
+    color: var(--mint);
   }
   #menu select {
     flex: none;
     width: calc(100% - 76px);
     max-width: none;
   }
-  /* With a panel open the office needs the height more than the captions do. */
-  #office:has(#inspector:not([hidden])) > header nav [data-icon] {
-    min-height: 40px;
+  /* In Cinema and Ambient the other bars float. These keys stay below them. */
+  #office:is(:fullscreen, [data-screen]):not(:has(:is(#inspector, #transport):not([hidden]))) > footer {
+    bottom: calc(63px + env(safe-area-inset-bottom));
   }
-  #office:has(#inspector:not([hidden])) > header nav [data-icon][data-icon] > span {
-    display: none;
+  .idle #office:is(:fullscreen, [data-screen]) > #controls:not(:has(:focus-visible)) {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 @media (max-width: 600px) {

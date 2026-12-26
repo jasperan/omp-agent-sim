@@ -20,7 +20,7 @@
 #board-body .test-failed { color: #ff9986; }
 
 /* The whiteboard: enamel in an oak frame. Unfolded, it hangs across the stage. */
-#fold { margin-left: auto; padding: 4px 10px; font-size: 13px; color: var(--cream); }
+#fold { margin-left: auto; padding: 4px 10px; font-size: 14px; color: var(--cream); }
 #stage:has(#bulletin[data-wide]:not([hidden])) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 #stage:has(#bulletin[data-wide]:not([hidden])) #inspector { position: absolute; inset: 0; z-index: 1; background: #0b1020b8; }
 #bulletin[data-wide] {
@@ -48,29 +48,32 @@
 .strings .team { stroke: #a8701c; stroke-dasharray: 7 4; }
 .strings .waiting { stroke: #1f6fa8; }
 .strings .knot { fill: #1f6fa8; }
-.lane { margin-bottom: 26px; }
+.lane { margin-bottom: 22px; }
+.plan:is(:hover, :focus-within) { background: #fbfdf4; }
+.plan.tied { box-shadow: 0 0 0 2px #201c37, 3px 5px #201c3740; }
 .ah-inspector .wall .tape {
+  display: flex; align-items: center; gap: 8px;
   width: fit-content; max-width: 100%; margin: 14px 0 0 -6px; padding: 6px 18px 4px;
   font: 400 20px/1.1 var(--display); color: #201c37;
   background: repeating-linear-gradient(105deg, #ffffff38 0 6px, #0000 6px 14px), var(--tape);
   box-shadow: 0 2px #201c3733;
   transform: rotate(-1deg) skewX(-9deg);
 }
-.crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); align-items: start; gap: 34px 26px; margin-top: 34px; }
-.plan { position: relative; padding: 12px 12px 10px; background: #eef4e8; box-shadow: 0 0 0 2px #7f9d94, 3px 5px #201c3726; }
+.crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); align-items: start; gap: 28px 14px; margin-top: 26px; }
+.plan { position: relative; padding: 9px 10px 8px; background: #eef4e8; box-shadow: 0 0 0 2px #7f9d94, 3px 5px #201c3726; }
 .plan::before { content: ''; position: absolute; left: calc(50% - 4px); top: -4px; width: 8px; height: 8px; background: #c04a4e; box-shadow: 0 0 0 2px #201c37, inset 2px 2px #ff9d8d; }
 .plan > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.plan > header .mugshot { width: 48px; height: 48px; background: var(--tape); box-shadow: 0 0 0 2px #201c37; }
+.plan > header .mugshot { width: 32px; height: 32px; background: var(--tape); box-shadow: 0 0 0 2px #201c37; }
 .wall .board-link { color: #1b5650; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .wall .board-link:hover { color: #201c37; background: #c4dccd; }
 .wall :focus-visible { outline: 2px solid #201c37; outline-offset: 1px; }
 .wall .flag { padding: 2px 8px; font-size: 12px; font-weight: bold; color: #fff3cd; background: #a83246; }
 #board-body .plan p { margin: 6px 0; }
 .relation { font-size: 12px; }
-.ah-inspector .wall .pins { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 14px 10px; margin: 14px 0 6px; }
+.ah-inspector .wall .pins { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 13px 8px; margin: 12px 0 4px; }
 .pins li {
-  position: relative; display: flex; flex-direction: column; min-height: 88px; padding: 13px 10px 8px;
-  background: #ffe295; color: #362741; font-size: 12px; line-height: 1.4;
+  position: relative; display: flex; flex-direction: column; min-height: 72px; padding: 11px 8px 6px;
+  background: #ffe295; color: #362741; font-size: 13px; line-height: 1.35;
   filter: drop-shadow(1px 3px 0 #201c3733);
   clip-path: polygon(0 -8px, 100% -8px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
 }
@@ -87,7 +90,7 @@
 @keyframes checked { 40% { transform: scale(1.12) rotate(2deg); } }
 @keyframes away { to { transform: translate(var(--dx), var(--dy)) rotate(9deg) scale(0.2); transform-origin: 0 0; } }
 .tray { margin-top: 18px; padding: 0 12px; background: #b9703f; box-shadow: 0 0 0 2px #201c37, inset 0 4px #e0a062, inset 0 -5px #7d4334, 0 5px #201c3733; }
-.tray summary { padding: 10px 2px 11px; cursor: pointer; font-size: 13px; font-weight: bold; color: #201c37; }
+.tray summary { padding: 10px 2px 11px; cursor: pointer; font-size: 14px; font-weight: bold; color: #201c37; }
 .tray .pins { padding-bottom: 14px; }
 
 /* Replay bookmarks: ticks behind the slider and a row of cues below it. */

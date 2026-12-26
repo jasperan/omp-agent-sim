@@ -16,11 +16,13 @@ test('only the cabinet by the library opens the archive, not the arcade or nearb
 });
 
 // Just enough of a browser to run the camera. Drawing goes nowhere, except that
-// each canvas remembers where an image was last placed on it.
+// each canvas remembers where a picture was last placed on it. State tiles are too small to count.
 function context(canvas) {
   const paint = { addColorStop() {} };
   const own = {
-    drawImage: (image, ...box) => (canvas.placed = box),
+    drawImage: (image, ...box) => {
+      if (image.width > 100) canvas.placed = box;
+    },
     fillText: (text) => canvas.text.push(text),
     measureText: (text) => ({ width: text.length * 7 }),
     getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
@@ -205,4 +207,25 @@ test('props are clickable beside people, but never through them', (t) => {
     }
   actors.push(actor('b', 2, { x: board[0], y: board[1] + 25, u: 0, v: 0, dir: 1, moving: true }));
   assert.deepEqual(clicked(...board), [['agent', 'b']]);
+});
+
+test('Fit shows the crew, then the whole building, and makes room for whoever joins', (t) => {
+  const o = office(t, [actor('a', 1)]);
+  const shown = () => {
+    const [, , w] = o.play({}, 20).at(-1);
+    return Math.round((width * width) / w);
+  };
+  o.play({});
+  o.camera.home();
+  const crew = shown();
+  assert.ok(crew < width * 0.9, 'closer than the whole room');
+  assert.equal(o.camera.where(), undefined, 'the crew is where the camera rests');
+  assert.equal(o.camera.fit(), true);
+  const whole = shown();
+  assert.ok(whole > crew);
+  assert.equal(o.camera.fit(), false);
+  assert.equal(shown(), crew);
+  // With motion paused it arrives at once.
+  assert.equal(o.camera.fit(), true);
+  assert.equal(Math.round((width * width) / o.play({ still: true })[0][2]), whole);
 });

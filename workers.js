@@ -534,6 +534,52 @@ export function drawHead(g, a, mood, x, y, droop = false, lx = 0, ly = 0, rx = 0
   g.fillRect(x + rim - 3, y + 7 - ry, 5, 1);
 }
 
+// The outline of a head on the side that faces the light: up, and toward where it looks.
+// Laid out like the sheet it was taken from.
+const rims = new WeakMap();
+function rimSheet(a) {
+  const sheet = headSheet(a);
+  let rim = rims.get(sheet);
+  if (rim) return rim;
+  const { width, height } = sheet,
+    { data } = sheet.getContext('2d').getImageData(0, 0, width, height),
+    solid = (cellAt, x, y) => x >= 0 && y >= 0 && x < cell && y < cell && data[(y * width + cellAt * cell + x) * 4 + 3] > 128;
+  rim = document.createElement('canvas');
+  rim.width = width;
+  rim.height = height;
+  const g = rim.getContext('2d');
+  g.fillStyle = '#d9e6ff';
+  for (let i = 0; i < earCells + 6; i++) {
+    // Ears end where the face begins, and the face where the ears do.
+    const others = i < earCells ? [earCells, earCells + 1] : [0];
+    const inside = (x, y) => solid(i, x, y) || others.some((other) => solid(other, x, y));
+    for (let y = 0; y < cell; y++)
+      for (let x = 0; x < cell; x++)
+        if (solid(i, x, y) && (!inside(x + 1, y) || !inside(x, y - 1))) g.fillRect(i * cell + x, y, 1, 1);
+  }
+  rims.set(sheet, rim);
+  return rim;
+}
+// `heads` as life.js gathered them, in the order they were painted.
+export function drawRim(g, heads, amount) {
+  g.save();
+  g.globalAlpha = amount;
+  heads.forEach(({ a, matrix, mood, droop, lx, ly, rx, ry }, i) => {
+    // Whoever was painted later and stands lower covers this one.
+    for (let j = i + 1; j < heads.length; j++) {
+      const down = heads[j].matrix.f - matrix.f;
+      if (Math.abs(heads[j].matrix.e - matrix.e) < 18 && down > -12 && down < 60) return;
+    }
+    const sheet = rimSheet(a),
+      ears = earCells + (droop ? 2 : mood >= moods.away ? 4 : 0);
+    g.setTransform(matrix);
+    g.drawImage(sheet, ears * cell, 0, cell, cell, -19 + lx, -22 + ly, cell, cell);
+    g.drawImage(sheet, (ears + 1) * cell, 0, cell, cell, -19 + rx, -22 + ry, cell, cell);
+    g.drawImage(sheet, mood * cell, 0, cell, cell, -19, -22, cell, cell);
+  });
+  g.restore();
+}
+
 // Walk, stand, carry, then three cropped faces. Previews and overlays cut from this
 // sheet; whoever walks through the room is drawn by gait.js.
 const sheets = [];

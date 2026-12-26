@@ -50,7 +50,7 @@ const types = {
 };
 
 // `lifetime` is how long a cue may wait or play, and names the cues a pace takes at all.
-// A lead alone is worth less time than a walk.
+// A lead alone is worth less time than a walk. Shots are held rather than traded.
 const follow = {
   lifetime: {
     task: 7_000,
@@ -60,13 +60,13 @@ const follow = {
     deploy: 8_000,
     recovery: 8_000,
   },
-  hold: 3_000,
-  shortest: 4_500,
+  hold: 4_000,
+  shortest: 7_000,
   longest: 24_000,
-  linger: 1_600,
-  rest: 6_000,
+  linger: 2_600,
+  rest: 8_000,
   cooldown: 20_000,
-  lag: 0.38,
+  lag: 0.62,
 };
 // The screensaver holds every picture longer. It also welcomes hires without a lead,
 // stays while a lead briefs them, and looks in on tool calls after a long wide hold.

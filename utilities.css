@@ -5,7 +5,7 @@
   z-index: 1;
   left: 10px;
   max-width: calc(100% - 20px);
-  font-size: 13px;
+  font-size: 14px;
 }
 .util-signs {
   top: 10px;
@@ -135,7 +135,7 @@
   background: var(--well);
   border: 0;
   padding: 10px;
-  font: 13px/1.5 var(--mono);
+  font: 14px/1.5 var(--mono);
 }
 .util-copy button {
   background: var(--raised);
@@ -155,14 +155,14 @@
 }
 .util-section h4 {
   margin: 14px 0 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   color: var(--muted);
 }
 .util-section > p {
   max-width: 76ch;
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--muted);
 }
@@ -189,7 +189,7 @@
 .util-row > p {
   flex: 1 1 240px;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .util-field {
@@ -257,7 +257,7 @@
 .util-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 .util-table :is(th, td) {
@@ -290,7 +290,7 @@
   margin: 10px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: 14px;
 }
 .util-moments li {
   display: flex;
@@ -329,11 +329,15 @@
   grid-column: span 2;
 }
 
+.ah-tools:has(+ .ah-locked:not([hidden])) .ah-handover.ah-handover {
+  grid-column: 1 / -1;
+}
+
 /* Desktop mode: the office, the hour and two counts. Moving the pointer brings a way out. */
 .desk-mode {
   background: #0b1020;
 }
-.desk-mode #office > :is(header, footer, #transport),
+.desk-mode #office > :is(header, footer, #transport, #controls),
 .desk-mode .util-signs {
   visibility: hidden;
 }
