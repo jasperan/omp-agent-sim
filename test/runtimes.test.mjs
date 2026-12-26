@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { recordings, replay } from '../replay.mjs';
-import { runtimeSources } from '../runtimes.mjs';
-import { Actions, resultPayload } from '../result-tokens.mjs';
-import { sharedWorker } from '../visibility.mjs';
-import { watchOffice } from '../watcher.mjs';
+import { recordings, replay } from '../server/replay.mjs';
+import { runtimeSources } from '../server/runtimes.mjs';
+import { Actions, resultPayload } from '../server/result-tokens.mjs';
+import { sharedWorker } from '../server/visibility.mjs';
+import { watchOffice } from '../server/watcher.mjs';
 
 const cwd = join(homedir(), 'personal', 'grove');
 

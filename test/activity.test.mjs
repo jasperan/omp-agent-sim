@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Signals } from '../signals.mjs';
-import { resultLabel } from '../activity.js';
-import { teamLinks } from '../threads.js';
-import { lighting } from '../atmosphere.js';
+import { Signals } from '../server/signals.mjs';
+import { resultLabel } from '../web/crew/activity.js';
+import { teamLinks } from '../web/scene/threads.js';
+import { lighting } from '../web/scene/atmosphere.js';
 
 const epoch = Date.UTC(2026, 11, 24);
 function fixture() {

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../world.js';
-import { Signals } from '../signals.mjs';
-import { countStreamed, registerGeneration } from '../generation.mjs';
-import { countText } from '../result-tokens.mjs';
-import { sessionId } from '../relay.mjs';
+import { createWorld } from '../web/crew/world.js';
+import { Signals } from '../server/signals.mjs';
+import { countStreamed, registerGeneration } from '../server/generation.mjs';
+import { countText } from '../server/result-tokens.mjs';
+import { sessionId } from '../server/relay.mjs';
 
 const start = 1_800_000_000_000;
 function shift(...states) {

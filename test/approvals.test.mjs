@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Signals } from '../signals.mjs';
-import { identity, watchOffice } from '../watcher.mjs';
-import { replay } from '../replay.mjs';
-import { sharedWorker } from '../visibility.mjs';
+import { Signals } from '../server/signals.mjs';
+import { identity, watchOffice } from '../server/watcher.mjs';
+import { replay } from '../server/replay.mjs';
+import { sharedWorker } from '../server/visibility.mjs';
 
 const minute = 60_000;
 

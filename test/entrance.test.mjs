@@ -1,8 +1,8 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../world.js';
-import { door, project } from '../campus.js';
-import { seatAt, extent } from '../studio.js';
+import { createWorld } from '../web/crew/world.js';
+import { door, project } from '../web/scene/campus.js';
+import { seatAt, extent } from '../web/scene/studio.js';
 
 const epoch = 1_800_000_000_000,
   hour = 3_600_000;

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveTail, profileOf, proof, recommend, share, turnsOf } from '../academy-record.js';
-import { combine, compare, grade, review, storable } from '../academy-arena.js';
-import { createStore, restore } from '../academy-store.js';
-import { loadPins, pinOf, pins, tierOf, wearPin } from '../academy-pins.js';
+import { liveTail, profileOf, proof, recommend, share, turnsOf } from '../web/building/academy-record.js';
+import { combine, compare, grade, review, storable } from '../web/building/academy-arena.js';
+import { createStore, restore } from '../web/building/academy-store.js';
+import { loadPins, pinOf, pins, tierOf, wearPin } from '../web/building/academy-pins.js';
 
 const minute = 60_000,
   start = Date.UTC(2026, 11, 20, 9);

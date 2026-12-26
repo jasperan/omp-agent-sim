@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checklist, testReport } from '../records.mjs';
+import { checklist, testReport } from '../server/records.mjs';
 
 const at = 1_000;
 const block = (text) => [{ type: 'text', text }];

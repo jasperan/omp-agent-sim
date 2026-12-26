@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBriefs, openSession, projectFiles } from '../console.js';
+import { createBriefs, openSession, projectFiles } from '../web/panels/console.js';
 
 const lead = 'a'.repeat(16),
   other = 'b'.repeat(16),

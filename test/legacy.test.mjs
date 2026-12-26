@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLegacy } from '../legacy.js';
-import { anniversary, dayLength, dayOf } from '../legacy-book.js';
+import { createLegacy } from '../web/panels/legacy.js';
+import { anniversary, dayLength, dayOf } from '../web/panels/legacy-book.js';
 
 const now = 1_800_000_000_000;
 const use = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });

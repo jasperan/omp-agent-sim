@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { turnsOf } from '../economy.js';
-import { interval, measure, mismatch, outcomes, readPairs, recovery, repeats, summarize, writePairs } from '../recovery.js';
+import { turnsOf } from '../web/building/economy.js';
+import { interval, measure, mismatch, outcomes, readPairs, recovery, repeats, summarize, writePairs } from '../web/building/recovery.js';
 
 const start = Date.UTC(2026, 11, 24);
 let at = 0;

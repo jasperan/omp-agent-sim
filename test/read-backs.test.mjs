@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createJournal } from '../journal.mjs';
-import { watchOffice } from '../watcher.mjs';
+import { createJournal } from '../server/journal.mjs';
+import { watchOffice } from '../server/watcher.mjs';
 
 // One result of 880 characters cut to 88, then an exact read of 44 characters of the original.
 function savings(t, sizes) {

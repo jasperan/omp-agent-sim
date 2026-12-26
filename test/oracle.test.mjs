@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { oracleOutcome, oracleRead } from '../oracle.mjs';
-import { cleanIntent, Signals } from '../signals.mjs';
-import { sharedWorker } from '../visibility.mjs';
-import { identity, watchOffice } from '../watcher.mjs';
-import { replay } from '../replay.mjs';
+import { oracleOutcome, oracleRead } from '../server/oracle.mjs';
+import { cleanIntent, Signals } from '../server/signals.mjs';
+import { sharedWorker } from '../server/visibility.mjs';
+import { identity, watchOffice } from '../server/watcher.mjs';
+import { replay } from '../server/replay.mjs';
 
 const second = 1000,
   minute = 60 * second;

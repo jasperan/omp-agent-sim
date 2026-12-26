@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {
   createStore, dayLength, district, edition, emptyState, evidence, exhibits, garden, ingest, mergeState, readState, records, releaseEvidence,
   reelFor, searchRecords, webAddress,
-} from '../museum-model.js';
-import { demoState } from '../museum-demo.js';
+} from '../web/building/museum-model.js';
+import { demoState } from '../web/building/museum-demo.js';
 
 const noon = Date.UTC(2026, 9, 14, 12), minute = 60_000;
 let serial = 0;

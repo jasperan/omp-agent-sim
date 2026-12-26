@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, recentFiles, timeline } from '../crew-file.js';
+import { matches, recentFiles, timeline } from '../web/panels/crew-file.js';
 
 const event = (at, outcome, extra) => ({ at, tool: 'bash', intent: 'Build', outcome, ...extra });
 

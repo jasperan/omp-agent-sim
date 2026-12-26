@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../world.js';
-import { lobby, project } from '../campus.js';
+import { createWorld } from '../web/crew/world.js';
+import { lobby, project } from '../web/scene/campus.js';
 
 const epoch = 1_800_000_000_000;
 const worker = (id, extra) => ({

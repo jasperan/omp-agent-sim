@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { identity, watchOffice } from '../watcher.mjs';
-import { createSavings } from '../savings.mjs';
+import { identity, watchOffice } from '../server/watcher.mjs';
+import { createSavings } from '../server/savings.mjs';
 
 const minute = 60_000;
 

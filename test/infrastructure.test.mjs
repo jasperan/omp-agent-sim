@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentWork, drawParcels, standing } from '../infrastructure.js';
-import { artifactOf, openWork, results } from '../work-log.js';
+import { currentWork, drawParcels, standing } from '../web/scene/infrastructure.js';
+import { artifactOf, openWork, results } from '../web/crew/work-log.js';
 
 const now = 1_800_000_000_000, approved = '#2f9c84';
 const actor = (events, extra) => ({ id: 'a', seat: 0, state: 'thinking', tool: '', at: now, events, ...extra });

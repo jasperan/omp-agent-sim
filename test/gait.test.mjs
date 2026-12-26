@@ -20,8 +20,8 @@ function context(log = []) {
   };
 }
 globalThis.document = { createElement: () => ({ getContext: () => context() }) };
-const { drawWalker, bearing } = await import('../gait.js');
-const { gesture, paperwork, pocket, portrait, tail } = await import('../life.js');
+const { drawWalker, bearing } = await import('../web/crew/gait.js');
+const { gesture, paperwork, pocket, portrait, tail } = await import('../web/crew/life.js');
 
 const reactions = ['', 'success', 'failed', 'passed', 'approval', 'running', 'delegating', 'return', 'compact', 'finished', 'resume', 'frustrated'];
 const looks = Array.from({ length: 18 }, (_, i) => i);

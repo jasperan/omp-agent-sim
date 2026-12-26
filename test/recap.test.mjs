@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeRecap, recapTime } from '../recap.js';
-import { lengthOf, makeCartridge } from '../cartridge.js';
-import { showcase } from '../demo.js';
+import { makeRecap, recapTime } from '../web/panels/recap.js';
+import { lengthOf, makeCartridge } from '../web/building/cartridge.js';
+import { showcase } from '../web/demo.js';
 
 const epoch = 1_800_000_000_000;
 const worker = (events = [], extra) => ({

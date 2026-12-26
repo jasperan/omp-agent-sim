@@ -38,8 +38,8 @@ Object.assign(process.env, {
   OMP_SESSIONS_DIR: join(home, 'sessions'),
 });
 
-const { default: afterHours } = await import('../after-hours-extension.mjs');
-const { listenAs, sessionId } = await import('../relay.mjs');
+const { default: afterHours } = await import('../server/extension.mjs');
+const { listenAs, sessionId } = await import('../server/relay.mjs');
 
 const mainFile = join(home, 'main.jsonl'),
   subFile = join(home, 'sub.jsonl'),
@@ -147,13 +147,13 @@ test('the page names one release of its files, which browsers may keep and nothi
   const page = await get('/'), html = await page.text();
   assert.equal(page.headers.get('cache-control'), 'no-store');
   const paths = [...html.matchAll(/(?:href|src)="([^"]+\.(?:js|css|svg))"/g)].map(([, path]) => path);
-  assert.ok(paths.length > 60 && paths.every((path) => /^v\/[0-9a-f]{16}\/[\w-]+\.\w+$/.test(path)));
+  assert.ok(paths.length > 60 && paths.every((path) => /^v\/[0-9a-f]{16}\/(?:\w+\/)?[\w-]+\.\w+$/.test(path)));
   const script = await get('/' + paths.find((path) => path.endsWith('/office.js')));
   assert.match(script.headers.get('cache-control'), /immutable/);
   assert.equal(script.headers.get('content-encoding'), 'gzip');
-  assert.equal(await script.text(), readFileSync(new URL('../office.js', import.meta.url), 'utf8'));
+  assert.equal(await script.text(), readFileSync(new URL('../web/office.js', import.meta.url), 'utf8'));
   assert.equal((await get('/v/0000000000000000/office.js')).status, 404);
-  for (const path of ['/server.mjs', '/package.json', `/${paths[0].slice(0, 19)}index.html`]) assert.equal((await get(path)).status, 404);
+  for (const path of ['/server.mjs', '/server/index.mjs', '/package.json', `/${paths[0].slice(0, 19)}index.html`]) assert.equal((await get(path)).status, 404);
 });
 
 test('a launch opens a fresh session in the folder of the chosen session', async () => {

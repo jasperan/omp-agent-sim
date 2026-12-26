@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createResidence } from '../residence.js';
+import { createResidence } from '../web/crew/residence.js';
 
 const now = 1_800_000_000_000;
 const id = (n) => n.toString(16).padStart(16, '0');

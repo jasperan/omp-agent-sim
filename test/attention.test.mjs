@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alerts, clear, isQuiet, longCalls, queue, readPreferences, requests } from '../attention.js';
+import { alerts, clear, isQuiet, longCalls, queue, readPreferences, requests } from '../web/panels/attention.js';
 
 const now = Date.UTC(2025, 0, 6, 9),
   minute = 60_000;

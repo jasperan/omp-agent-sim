@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byModel, byProject, spend, total, turnsOf } from '../economy.js';
-import { checkBudgets, hasBudgets, readBudgets, standings, writeBudgets } from '../budgets.js';
+import { byModel, byProject, spend, total, turnsOf } from '../web/building/economy.js';
+import { checkBudgets, hasBudgets, readBudgets, standings, writeBudgets } from '../web/building/budgets.js';
 
 const now = new Date(2026, 11, 24, 15).getTime(), minute = 60_000;
 let at = 0;

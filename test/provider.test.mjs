@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { modelProvider } from '../provider.mjs';
-import { Signals } from '../signals.mjs';
-import { identity, watchOffice } from '../watcher.mjs';
-import { replay } from '../replay.mjs';
-import { sharedWorker } from '../visibility.mjs';
+import { modelProvider } from '../server/provider.mjs';
+import { Signals } from '../server/signals.mjs';
+import { identity, watchOffice } from '../server/watcher.mjs';
+import { replay } from '../server/replay.mjs';
+import { sharedWorker } from '../server/visibility.mjs';
 
 test('direct providers and resold models are identified by explicit names', () => {
   for (const [host, model, expected] of [

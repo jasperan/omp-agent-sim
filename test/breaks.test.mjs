@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { choose, vacancies } from '../breaks.js';
-import { chillSpot } from '../chill.js';
+import { choose, vacancies } from '../web/crew/breaks.js';
+import { chillSpot } from '../web/scene/chill.js';
 
 const person = (hash, pastime = 'any', personality = 0) => ({ hash, actor: { pastime, personality } });
 const upTo = (n) => new Set(Array.from({ length: n }, (_, i) => i));

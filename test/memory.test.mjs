@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createMemory } from '../memory.mjs';
-import { identity } from '../watcher.mjs';
+import { createMemory } from '../server/memory.mjs';
+import { identity } from '../server/watcher.mjs';
 
 const day = 86_400_000;
 const late = Date.parse('2025-01-06T23:59:00.000Z');

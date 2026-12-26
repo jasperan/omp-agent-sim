@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCamera } from '../camera.js';
-import { fixtureAt } from '../fixtures.js';
-import { extent, seatAt } from '../studio.js';
+import { createCamera } from '../web/scene/camera.js';
+import { fixtureAt } from '../web/scene/fixtures.js';
+import { extent, seatAt } from '../web/scene/studio.js';
 
 const { width, height, left } = extent(0);
 

@@ -1,8 +1,8 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../world.js';
-import { chair, desks, door, extension, floorDepth, floorWidth } from '../campus.js';
-import { chillBounds, chillDoor, chillEntry, chillSpot } from '../chill.js';
+import { createWorld } from '../web/crew/world.js';
+import { chair, desks, door, extension, floorDepth, floorWidth } from '../web/scene/campus.js';
+import { chillBounds, chillDoor, chillEntry, chillSpot } from '../web/scene/chill.js';
 
 const epoch = 1_800_000_000_000,
   hour = 3_600_000;

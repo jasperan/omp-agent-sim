@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMeter, tokenStats } from '../rates.js';
+import { createMeter, tokenStats } from '../web/panels/rates.js';
 
 const start = 1_800_000_000_000;
 

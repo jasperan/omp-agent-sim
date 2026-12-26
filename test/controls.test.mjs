@@ -33,10 +33,10 @@ Object.assign(process.env, {
   OMP_AGENT_SIM_AUTOSTART: '0',
 });
 
-const { default: afterHours } = await import('../after-hours-extension.mjs');
-const { createRelay, listenAs, sessionId } = await import('../relay.mjs');
-const { createControls, recordedChanges } = await import('../controls.mjs');
-const { ask, diffLines } = await import('../controls.js');
+const { default: afterHours } = await import('../server/extension.mjs');
+const { createRelay, listenAs, sessionId } = await import('../server/relay.mjs');
+const { createControls, recordedChanges } = await import('../server/controls.mjs');
+const { ask, diffLines } = await import('../web/panels/controls.js');
 
 const mainId = sessionId(join(home, 'main.jsonl')),
   subId = sessionId(join(home, 'sub.jsonl')),

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sharedWorker, localPage } from '../visibility.mjs';
-import { bulletins, postOffice } from '../bulletins.js';
-import { reel } from '../projector.js';
-import { createWorld } from '../world.js';
-import { Signals } from '../signals.mjs';
+import { sharedWorker, localPage } from '../server/visibility.mjs';
+import { bulletins, postOffice } from '../web/panels/bulletins.js';
+import { reel } from '../web/panels/projector.js';
+import { createWorld } from '../web/crew/world.js';
+import { Signals } from '../server/signals.mjs';
 
 const worker = {
   id: 'one', name: 'Lead', project: 'office',

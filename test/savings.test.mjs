@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSavings } from '../savings.mjs';
+import { createSavings } from '../server/savings.mjs';
 
 const day = 86_400_000, start = Date.UTC(2026, 11, 20, 12);
 const count = (k) => ({ saved: 10 * k, toolInput: 20 * k, charsSaved: 30 * k, chars: 70 * k, avoided: k, cost: 3 * k, returned: 4 * k });

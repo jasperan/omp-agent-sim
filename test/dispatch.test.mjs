@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDispatch } from '../dispatch.js';
+import { createDispatch } from '../web/panels/dispatch.js';
 
 const id = 'a'.repeat(16),
   other = 'b'.repeat(16);

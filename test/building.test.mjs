@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTower, floors, whereabouts } from '../tower-model.js';
+import { createTower, floors, whereabouts } from '../web/building/tower-model.js';
 
 const now = 1_800_000_000_000;
 const event = (artifact, outcome, at) => ({ at, tool: 'bash', state: 'running', outcome, artifact });

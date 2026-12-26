@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { showcase } from '../demo.js';
-import { art } from '../icons.js';
-import { createJournal, createProjection, eventsOf, isolate, scopedStorage } from '../wing-feed.js';
-import { wings } from '../wing-rooms.js';
+import { showcase } from '../web/demo.js';
+import { art } from '../web/panels/icons.js';
+import { createJournal, createProjection, eventsOf, isolate, scopedStorage } from '../web/building/wing-feed.js';
+import { wings } from '../web/building/wing-rooms.js';
 
 const now = 1_800_000_000_000;
 const worker = (id, extra) => ({ id, name: id, project: 'mail', role: 'coder', parent: null, state: 'thinking', at: now, events: [], ...extra });
@@ -13,7 +13,7 @@ const done = (at, extra) => ({ at, state: 'editing', tool: 'edit', outcome: 'ok'
 test('every room has a module, an emblem and words of its own', () => {
   assert.equal(new Set(wings.map(({ id }) => id)).size, 9);
   for (const { id, name, about } of wings) {
-    assert.ok(existsSync(new URL(`../${id}.js`, import.meta.url)), id);
+    assert.ok(existsSync(new URL(`../web/building/${id}.js`, import.meta.url)), id);
     assert.ok(art[id] && name && about, id);
   }
 });

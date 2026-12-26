@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { oracleOutcome, oracleRead } from '../oracle.mjs';
+import { oracleOutcome, oracleRead } from '../server/oracle.mjs';
 
 const read = (command, more) => oracleRead('bash', { command, ...more });
 const heredoc = (code, program = 'python3 -') => `${program} <<'PY'\n${code}\nPY`;

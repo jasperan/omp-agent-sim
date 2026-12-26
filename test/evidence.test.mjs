@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { turnsOf } from '../economy.js';
-import { deliverables } from '../evidence.js';
+import { turnsOf } from '../web/building/economy.js';
+import { deliverables } from '../web/building/evidence.js';
 
 const now = Date.UTC(2026, 11, 24, 12), at = (s) => now - 1000_000 + s * 1000;
 const event = (worker, s, kind, extra) => ({ v: 1, worker, project: 'grove', task: `${worker}-1`, at: at(s), kind, ...extra });

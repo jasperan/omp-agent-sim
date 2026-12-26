@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { identity } from '../watcher.mjs';
-import { recordings, replay } from '../replay.mjs';
+import { identity } from '../server/watcher.mjs';
+import { recordings, replay } from '../server/replay.mjs';
 
 const second = 1000,
   minute = 60 * second;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../world.js';
-import { chillSpot } from '../chill.js';
+import { createWorld } from '../web/crew/world.js';
+import { chillSpot } from '../web/scene/chill.js';
 
 const now = 1_800_000_000_000;
 const worker = (id, name, extra) => ({

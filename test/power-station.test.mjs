@@ -7,8 +7,8 @@ const whole = (...n) => {
 const context = () => ({ fillRect: whole, translate: whole, drawImage() {}, scale() {}, rotate() {}, beginPath() {}, rect() {}, clip() {}, save() {}, restore() {},
   createRadialGradient: () => ({ addColorStop() {} }) });
 globalThis.document = { createElement: () => ({ getContext: context }) };
-await import('../studio.js');
-const { bays, drawStation, plots, running, station } = await import('../power-station.js');
+await import('../web/scene/studio.js');
+const { bays, drawStation, plots, running, station } = await import('../web/building/power-station.js');
 
 const now = 1_800_000_000_000;
 const usage = (ago, more) => ({ kind: 'usage', at: now - ago, model: 'opus', project: 'mail', input: 100, cache: 25, output: 10, ...more });

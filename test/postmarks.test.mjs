@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Postmarks, attachPostmarks } from '../postmarks.mjs';
+import { Postmarks, attachPostmarks } from '../server/postmarks.mjs';
 
 const start = Date.parse('2026-01-05T09:00:00Z');
 const main = { id: 'm1', name: 'grove', project: 'grove', parent: null };

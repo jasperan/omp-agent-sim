@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Signals } from '../signals.mjs';
-import { sharedWorker } from '../visibility.mjs';
-import { createTraffic } from '../server-room.js';
+import { Signals } from '../server/signals.mjs';
+import { sharedWorker } from '../server/visibility.mjs';
+import { createTraffic } from '../web/scene/server-room.js';
 
 const at = 1800000000000;
 const id = 'a0b1c2d3e4f56789';

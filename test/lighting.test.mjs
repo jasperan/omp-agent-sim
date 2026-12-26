@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clarity, mood, snowDepth, strength } from '../atmosphere.js';
-import { createScreens, updateScreens } from '../lighting.js';
+import { clarity, mood, snowDepth, strength } from '../web/scene/atmosphere.js';
+import { createScreens, updateScreens } from '../web/scene/lighting.js';
 
 test('the room tint has no jump at midnight or anywhere else in the day', () => {
   for (let minute = 0; minute < 24 * 60; minute++) {

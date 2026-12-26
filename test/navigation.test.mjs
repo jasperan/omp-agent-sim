@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { desks, door, lobby, extension, floorWidth, floorDepth } from '../campus.js';
-import { route, openFloor, sidestep } from '../navigation.js';
-import { chillBounds, chillDoor, chillEntry, chillSpot } from '../chill.js';
+import { desks, door, lobby, extension, floorWidth, floorDepth } from '../web/scene/campus.js';
+import { route, openFloor, sidestep } from '../web/crew/navigation.js';
+import { chillBounds, chillDoor, chillEntry, chillSpot } from '../web/scene/chill.js';
 
 const lanes = [-4, -2, 0, 2, 4, 6];
 const row = (v) => [100, 148, 196, 244, 292, 340, 388].map((u) => [u, v]);

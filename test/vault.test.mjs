@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { brief, passes, shelvesOf, sinceEvidence } from '../proof.js';
-import { requestVault } from '../vault.js';
+import { brief, passes, shelvesOf, sinceEvidence } from '../web/building/proof.js';
+import { requestVault } from '../web/building/vault.js';
 
 // Stands in for the Python process, which these checks do not need: it answers by title.
 const temp = mkdtempSync(join(tmpdir(), 'ah-vault-')), started = join(temp, 'started');
@@ -24,7 +24,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 `, { mode: 0o755 });
 process.env.AFTER_HOURS_VAULT_PYTHON = worker;
 delete process.env.AFTER_HOURS_VAULT;
-const { vault, stop } = await import('../vault.mjs');
+const { vault, stop } = await import('../server/vault.mjs');
 test.after(() => {
   stop();
   rmSync(temp, { recursive: true, force: true });

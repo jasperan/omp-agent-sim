@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { Actions, countText, createCounter, resultPayload } from '../result-tokens.mjs';
-import { resultLabel } from '../activity.js';
-import { createClouds } from '../clouds.js';
-import { identity, watchOffice } from '../watcher.mjs';
+import { Actions, countText, createCounter, resultPayload } from '../server/result-tokens.mjs';
+import { resultLabel } from '../web/crew/activity.js';
+import { createClouds } from '../web/scene/clouds.js';
+import { identity, watchOffice } from '../server/watcher.mjs';
 
 test('ordinary o200k_base counts include code, Unicode and repeated punctuation', () => {
   for (const [text, expected] of [

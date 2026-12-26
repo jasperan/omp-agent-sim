@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { incidents, limits } from '../incidents.js';
-import { waitGraph } from '../waits.js';
+import { incidents, limits } from '../web/building/incidents.js';
+import { waitGraph } from '../web/crew/waits.js';
 
 const now = Date.UTC(2026, 11, 24, 12), minute = 60_000;
 const worker = (id, extra) => ({ id, name: id, project: 'grove', state: 'thinking', at: now, events: [], ...extra });

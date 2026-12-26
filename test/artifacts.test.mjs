@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Signals } from '../signals.mjs';
-import { attachWaits } from '../watcher.mjs';
-import { sharedWorker } from '../visibility.mjs';
+import { Signals } from '../server/signals.mjs';
+import { attachWaits } from '../server/watcher.mjs';
+import { sharedWorker } from '../server/visibility.mjs';
 
 const text = (value) => [{ type: 'text', text: value }];
 

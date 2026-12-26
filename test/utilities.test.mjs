@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dependencies } from '../threads.js';
-import { handover } from '../handover.js';
-import { readScene, sceneLink } from '../scene-link.js';
-import { clip, createMoments } from '../moments.js';
-import { search } from '../palette.js';
-import { vital } from '../vitals.js';
+import { dependencies } from '../web/scene/threads.js';
+import { handover } from '../web/panels/handover.js';
+import { readScene, sceneLink } from '../web/panels/scene-link.js';
+import { clip, createMoments } from '../web/panels/moments.js';
+import { search } from '../web/panels/palette.js';
+import { vital } from '../web/crew/vitals.js';
 
 const now = Date.UTC(2026, 8, 24, 19);
 const worker = (id, extra) => ({ id, name: `Name ${id}`, project: 'atlas', role: 'coder', parent: null, state: 'editing', at: now - 1000, events: [], ...extra });

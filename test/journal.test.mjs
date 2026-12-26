@@ -6,10 +6,10 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createJournal } from '../journal.mjs';
-import { claudeLogs } from '../claude-log.mjs';
-import { codexLogs } from '../codex-log.mjs';
-import { idFor, watchOffice } from '../watcher.mjs';
+import { createJournal } from '../server/journal.mjs';
+import { claudeLogs } from '../server/claude-log.mjs';
+import { codexLogs } from '../server/codex-log.mjs';
+import { idFor, watchOffice } from '../server/watcher.mjs';
 
 const start = Date.now() - 600_000;
 const stamp = (s) => new Date(start + s * 1000).toISOString();

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   castOf, clipLink, cut, details, lengthOf, limits, linkKey, makeCartridge, pageData, parseCartridge, playable, playableNotes, readCartridge, readClip,
-} from '../cartridge.js';
-import { gather, standalone } from '../cartridge-page.js';
-import { lesson, shelf } from '../cartridge-lessons.js';
+} from '../web/building/cartridge.js';
+import { gather, standalone } from '../web/building/cartridge-page.js';
+import { lesson, shelf } from '../web/building/cartridge-lessons.js';
 
 const start = Date.UTC(2026, 8, 24, 19, 4, 11, 317);
 const lead = '0123456789abcdef',
@@ -169,7 +169,7 @@ test('a link carries an anonymous clip of the moment and refuses everything else
     await assert.rejects(readClip(bad), /Not a usable cartridge/);
 });
 
-const load = (name) => readFile(new URL(`../${name}`, import.meta.url), 'utf8');
+const load = (name) => readFile(new URL(`../web/${name}`, import.meta.url), 'utf8');
 test('a standalone page holds the whole player, contacts nothing and gives back only its data', async () => {
   const hostile = '</script><script>alert(1)</script><!--';
   const cartridge = make({ mode: 'educational', title: hostile, summary: hostile, notes: [{ ...notes[0], text: hostile }] });
@@ -195,7 +195,7 @@ test('a standalone page holds the whole player, contacts nothing and gives back 
 
 test('the player that travels with a cartridge leaves the rest of the office at home', async () => {
   const sources = await gather(load);
-  for (const file of ['office.js', 'vault.js', 'controls.js', 'residence.js', 'arcade.js']) assert.ok(!sources.has(file), file);
+  for (const file of ['office.js', 'building/vault.js', 'panels/controls.js', 'crew/residence.js', 'building/arcade.js']) assert.ok(!sources.has(file), file);
 });
 
 test('every Oracle lesson is a valid cartridge that says it was written, with a question to answer', () => {

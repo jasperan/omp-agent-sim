@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { almanac, dayLimit } from '../almanac.js';
-import { nickname } from '../names.js';
-import { hash } from '../profiles.js';
+import { almanac, dayLimit } from '../web/panels/almanac.js';
+import { nickname } from '../web/crew/names.js';
+import { hash } from '../web/crew/profiles.js';
 
 function storage(items) {
   Object.defineProperty(globalThis, 'localStorage', {

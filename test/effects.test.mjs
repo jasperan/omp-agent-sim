@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStage, lengths } from '../effects.js';
+import { createStage, lengths } from '../web/scene/effects.js';
 
 const epoch = 1_800_000_000_000;
 const worker = (id, extra) => ({ id, parent: null, state: 'thinking', at: epoch, events: [], ...extra });

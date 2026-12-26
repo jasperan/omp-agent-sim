@@ -24,9 +24,9 @@ const context = () => ({
   createRadialGradient: () => ({ addColorStop() {} }),
 });
 globalThis.document = { createElement: () => ({ getContext: context }) };
-await import('../studio.js');
-const { drawStation, drawCircleSeat } = await import('../workbench.js');
-const { animateInterior, drawInterior } = await import('../interior.js');
+await import('../web/scene/studio.js');
+const { drawStation, drawCircleSeat } = await import('../web/scene/workbench.js');
+const { animateInterior, drawInterior } = await import('../web/scene/interior.js');
 
 const actor = (extra) => ({
   id: 'a', seat: 0, look: 2, outfit: 5, garment: 1, accessory: 1, decor: 2, seed: 97, personality: 0, visits: 12,

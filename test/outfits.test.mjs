@@ -9,7 +9,7 @@ beforeEach(() => {
 });
 let loads = 0;
 // A fresh copy of the module is a reloaded page.
-const open = () => import(`../outfits.js?${++loads}`);
+const open = () => import(`../web/crew/outfits.js?${++loads}`);
 const profile = (id, name, project = 'grove') => ({ id, key: JSON.stringify([project, name]), outfit: 3, garment: 1 });
 
 test('extras return to the same regular in another session, and no session is stored', async () => {

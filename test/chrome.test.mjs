@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { conditions, signal } from '../chrome.js';
-import { art } from '../icons.js';
-import { typeface } from '../typeface.js';
+import { conditions, signal } from '../web/panels/chrome.js';
+import { art } from '../web/panels/icons.js';
+import { typeface } from '../web/panels/typeface.js';
 
 test('the pixel face is a well-formed font whose figures share one width', () => {
   const font = new DataView(typeface()), tables = {};
@@ -52,7 +52,7 @@ test('a replay or demo never reads as a live signal', () => {
 });
 
 test('every key on the page has art and a shortcut of its own', () => {
-  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
   const all = (name) => [...page.matchAll(new RegExp(`\\s${name}="([^"]+)"`, 'g'))].map((m) => m[1]);
   for (const icon of all('data-icon')) assert.ok(art[icon], icon);
   for (const list of [all('id'), [...all('data-key'), ...all('data-hint')]]) assert.equal(new Set(list).size, list.length);

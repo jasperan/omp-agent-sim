@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { identity, watchOffice } from '../watcher.mjs';
-import { createWorld } from '../world.js';
-import { teamLinks } from '../threads.js';
+import { identity, watchOffice } from '../server/watcher.mjs';
+import { createWorld } from '../web/crew/world.js';
+import { teamLinks } from '../web/scene/threads.js';
 
 const stamp = at => new Date(at).toISOString();
 const begin = { role: 'user', content: 'begin' };

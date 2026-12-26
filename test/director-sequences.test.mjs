@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDirector, cinema } from '../director.js';
-import { plain, speech, status } from '../signage.js';
-import { cleanIntent } from '../signals.mjs';
-import { sharedWorker } from '../visibility.mjs';
+import { createDirector, cinema } from '../web/scene/director.js';
+import { plain, speech, status } from '../web/scene/signage.js';
+import { cleanIntent } from '../server/signals.mjs';
+import { sharedWorker } from '../server/visibility.mjs';
 
 const epoch = 1_800_000_000_000;
 const worker = (id, extra) => ({ id, name: id, parent: null, project: id, state: 'thinking', at: epoch, events: [], ...extra });

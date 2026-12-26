@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { briefing, digest, models, savingsTrend } from '../shift.js';
-import { waitLinks } from '../threads.js';
-import { showcase } from '../demo.js';
+import { briefing, digest, models, savingsTrend } from '../web/panels/shift.js';
+import { waitLinks } from '../web/scene/threads.js';
+import { showcase } from '../web/demo.js';
 
 const now = Date.UTC(2026, 11, 24);
 

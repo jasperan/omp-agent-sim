@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { covered, outlook } from '../city.js';
-import { catBox, construction, moonPhase, story, workingLate } from '../stories.js';
+import { covered, outlook } from '../web/scene/city.js';
+import { catBox, construction, moonPhase, story, workingLate } from '../web/scene/stories.js';
 
 const W = 1600, H = 900;
 const calm = { left: -60, width: 1036, height: 480 }, crowd = { left: -240, width: 1216, height: 570 };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callName, createTraffic, drawTrails, isRead, neonPulse, trails } from '../server-room.js';
+import { callName, createTraffic, drawTrails, isRead, neonPulse, trails } from '../web/scene/server-room.js';
 
 const worker = (id, path, phase, at) => ({ id, oracle: [{ id: 'one', phase, path, at }] });
 const op = (id, path, action, phase = 'running', at = 100) => ({ id, path, phase, at, ...(action && { action }) });

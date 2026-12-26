@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookmarks, leap } from '../bookmarks.js';
-import { bulletins } from '../bulletins.js';
+import { bookmarks, leap } from '../web/panels/bookmarks.js';
+import { bulletins } from '../web/panels/bulletins.js';
 
 const event = (at, outcome, extra) => ({ at, tool: 'bash', state: 'running', outcome, ...extra });
 const frame = (at, ...workers) => ({ at, workers });
