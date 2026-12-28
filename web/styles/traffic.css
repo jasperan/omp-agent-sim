@@ -196,6 +196,7 @@
   .saved-table td::before { content: attr(data-label); color: var(--muted); text-align: left; }
   .saved-table td:nth-child(8) { grid-column: 1 / -1; order: 2; }
   .saved-table td:nth-child(9) { grid-column: 1 / -1; order: 1; }
+  .bench-table td:nth-child(n + 4) { grid-column: 1 / -1; }
   .saved-table td small { display: inline; margin-left: 6px; }
   .quota-account { display: block; }
   .quota-provider { margin-bottom: 12px; }

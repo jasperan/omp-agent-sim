@@ -5,6 +5,7 @@ import { candidates, interval, maxPairs, measure, measures, mismatch, outcomes, 
 import { away, basis, choice, field, figures, make, nameOf, options, periods, periodStart, refill, roster, stylesheet, table, when } from './ledger-dom.js';
 import { demoEvents } from './economy-demo.js';
 import { monitor } from './traffic-monitor.js';
+import { benchmark, clear } from './benchmark.js';
 import { usageView } from './omp-usage.js';
 import { providerLimits } from './limits.js';
 import { box, disc } from '../scene/workbench.js';
@@ -12,6 +13,7 @@ import { palette } from '../scene/infrastructure.js';
 
 const { ink, paper, honey, mint, coral, steel, metal, glass } = palette;
 const some = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
 const few = 5; // Below this a rate is left out: one case more would turn it around.
 const rate = (k, n) => {
   if (!n) return '—';
@@ -60,7 +62,7 @@ export function mount(root, api, tab = 'monitor') {
   let view, events = [], drawn, period = 'week', runs = [], listed;
   const notice = make('p', { className: 'eco-basis' }), canvas = make('canvas', { width, height }), g = canvas.getContext('2d'),
     vessels = make('figcaption'), counter = make('div'), breakdown = make('div', { className: 'eco-scroll' }),
-    again = make('div'), ended = make('div'), pairs = make('div');
+    measured = make('div'), again = make('div'), ended = make('div'), pairs = make('div');
   canvas.setAttribute('role', 'img');
 
   const first = make('select'), second = make('select'), same = make('input', { type: 'checkbox', required: true }),
@@ -102,6 +104,7 @@ export function mount(root, api, tab = 'monitor') {
         group = id;
         render();
       })), breakdown),
+    make('section', {}, make('h3', {}, 'Measured on a public benchmark'), measured),
     make('section', {}, make('h3', {}, 'Repeated actions'), again),
     make('section', {}, make('h3', {}, 'How the turns ended'), ended),
     make('section', {}, make('h3', {}, 'Paired runs'),
@@ -121,6 +124,7 @@ export function mount(root, api, tab = 'monitor') {
     if (view) update(view);
   }
   const tabs = choice('Laboratory view', [['monitor', 'Request monitor'], ['savings', 'Savings lab'], ['usage', 'OMP usage']], tab, select);
+  published();
   root.append(stylesheet(), make('link', { rel: 'stylesheet', href: new URL('../styles/traffic.css', import.meta.url).href }),
     make('div', { className: 'trace-switch' }, tabs, traffic.bar), screen, eco, usage);
   select(tab);
@@ -182,6 +186,24 @@ export function mount(root, api, tab = 'monitor') {
       for (const cell of row.cells) cell.dataset.label = columns[cell.cellIndex][0];
     }
     refill(breakdown, output);
+  }
+  function published() {
+    const { version, date, agent, model, tasks, runs, source, solved, rows } = benchmark;
+    const columns = [['Used by all runs'], ['Without', true], ['With', true], ['Saved', true], ['Change', true]];
+    const output = table(`Totals of ${runs} runs without and ${runs} with Oracle Vector Agent`, columns, rows.map((r) => {
+      const amount = (n) => (r.money ? usd(n) : make('span', { title: `${n.toLocaleString('en-US')} tokens` }, tokens(n)));
+      const sure = clear(r);
+      return [make('span', {}, r.label, r.note && make('small', {}, r.note)), amount(r.without), amount(r.with), amount(r.without - r.with),
+        make('span', {}, make('b', sure ? { data: { tone: r.change < 0 ? 'good' : 'bad' } } : {}, `${signed(r.change)}%`),
+          make('small', {}, `${signed(r.interval[0])} to ${signed(r.interval[1])}%${sure ? '' : ' · unclear'}`))];
+    }));
+    output.className = 'saved-table bench-table';
+    for (const row of output.tBodies[0].rows) for (const cell of row.cells) cell.dataset.label = columns[cell.cellIndex][0];
+    refill(measured,
+      make('p', {}, `Terminal-Bench 2.0, ${tasks} tasks, three times with the plugin and three times without. Version ${version} with ${agent} and ${model}, ${date}. These figures are the same in every office, the demo too.`),
+      make('div', { className: 'eco-scroll' }, output),
+      make('p', { className: 'eco-quiet' }, `Unclear: the 95% range includes zero, so chance may explain it. ${solved.without} of ${runs} runs were solved without the plugin and ${solved.with} with it${clear(solved) ? '' : ', also unclear'}. Most of these tasks print little; your own savings are above. `,
+        make('a', { href: source, target: '_blank', rel: 'noopener' }, 'How it was measured')));
   }
   function repeated(rows) {
     refill(again, ...(rows.length ? [

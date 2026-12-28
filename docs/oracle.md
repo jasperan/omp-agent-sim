@@ -25,7 +25,7 @@ The demo shows container reads, driver calls and Oracle Vector Agent at work, al
 
 ## Oracle Vector Agent
 
-After Hours uses the plugin of [Oracle Vector Agent](https://github.com/jasperan/oracle-vector-agent) itself, with no copy of its own. The installer needs `uv`, Git, OMP and a configured database. It clones the project to `~/.oracle-vector-agent/src` if it is not there, checks the schema and both in-database ONNX models, links the plugin into OMP and turns on the activity records that this page draws. The reports below get a private Python environment under `~/.local/share/after-hours/oracle-vector-agent/`.
+After Hours uses the plugin of [Oracle Vector Agent](https://github.com/jasperan/oracle-vector-agent) itself, with no copy of its own. The installer needs `uv`, Git, OMP and a configured database. It clones the project to `~/.oracle-vector-agent/src` if it is not there, checks the schema and both in-database ONNX models, links the plugin into OMP and turns on the activity records that this page draws. Run the installer again to update that clone to the latest version. The reports below get a private Python environment under `~/.local/share/after-hours/oracle-vector-agent/`.
 
 Run this in a [checkout](getting-started.md#run-from-a-checkout):
 

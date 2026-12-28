@@ -2,7 +2,7 @@
 
 [All docs](README.md)
 
-The stats bar, the savings popups, **Oracle savings by day** and the [Power station](east-wing.md) all show what Oracle Vector Agent saved. This page explains how those figures are worked out, which data was used to check them and where they can be wrong. All of them are estimates: no task was run twice, with and without Oracle.
+The stats bar, the savings popups, **Oracle savings by day** and the [Power station](east-wing.md) all show what Oracle Vector Agent saved. This page explains how those figures are worked out, which data was used to check them and where they can be wrong. All of them are estimates: none of your tasks was run twice, with and without Oracle. For tasks that were, see [the benchmark](#with-and-without-on-a-public-benchmark).
 
 ## Which inputs saved tokens?
 
@@ -52,6 +52,23 @@ This was worked out from 19 OMP sessions in which the plugin ran, on the maintai
 | **Share of the cost without Oracle** | **2.7%** | **4.6%** |
 
 The spend covers everything those sessions did, but older plugin versions didn't record the size of each result, and those savings are missing here. The running office can look them up in Oracle, so its own figure differs. It also changes with the sessions on show.
+
+## With and without, on a public benchmark
+
+Oracle Vector Agent 0.5.0 ran all 89 tasks of Terminal-Bench 2.0 three times with the plugin and three times without, using OMP and Claude Haiku 5.5, on 28 December 2026. **Building → Oracle laboratory → Savings lab** shows the same table.
+
+| Totals of 267 runs each | Without | With | Saved | Change (95% interval) |
+|---|---|---|---|---|
+| New input | 7.78 M | 6.89 M | 0.88 M | **−11.4%** (−17.5 to −4.3) |
+| Cached input | 103.36 M | 100.40 M | 2.95 M | −2.9% (−9.7 to +5.1), unclear |
+| All input | 111.14 M | 107.30 M | 3.84 M | −3.5% (−10.0 to +4.2), unclear |
+| Output | 4.95 M | 4.77 M | 0.19 M | −3.8% (−12.2 to +6.1), unclear |
+| All tokens | 116.09 M | 112.07 M | 4.02 M | −3.5% (−10.0 to +4.1), unclear |
+| Cost | $5.066 | $4.831 | $0.234 | −4.6% (−10.0 to +1.7), unclear |
+
+Only new input is clearly lower. Where the interval includes zero, chance may explain the change. 178 of 267 runs were solved without the plugin and 170 with it, which is also unclear. Most of these tasks print little, so there was little to shorten. The method, every run and the scripts are in the plugin’s repository, under [Terminal-Bench 2.0](https://github.com/jasperan/oracle-vector-agent/blob/main/docs/RESULTS.md#terminal-bench-20).
+
+The figures of your own office are never scaled by these. The table is a fixed copy in [`benchmark.js`](../web/building/benchmark.js).
 
 ## What isn't in there
 

@@ -158,9 +158,15 @@ test('Oracle laboratory: private traffic, two-phase updates, pause, keyboard and
   await until('.saved-rank', '');
   await evaluate(`${node('.saved-rank')}.scrollIntoView({block:'center'})`);
   await shot('saved-by-input');
+  await evaluate(`[...document.querySelectorAll('.eco section h3')].find(h => h.textContent === 'Measured on a public benchmark').scrollIntoView()`);
+  await shot('benchmark');
   await o.size(320, 850);
   await evaluate(`${node('.saved-table')}.scrollIntoView()`);
   await shot('saved-phone');
+  const measured = `[...document.querySelectorAll('.eco section')].find(s => s.querySelector('h3')?.textContent === 'Measured on a public benchmark')`;
+  assert.match(await evaluate(`${measured}.innerText`), /New input[\s\S]*−11\.4%[\s\S]*Cached input[\s\S]*−2\.9%[\s\S]*unclear[\s\S]*Output[\s\S]*−3\.8%/);
+  await evaluate(`${measured}.scrollIntoView()`);
+  await shot('benchmark-phone');
   const fits = `document.querySelector('.wing-hall').scrollWidth <= document.querySelector('.wing-hall').clientWidth`;
   assert.ok(await evaluate(fits), 'Savings lab should fit the phone, even the paired selectors');
   await click('.trace-switch button:nth-child(3)');

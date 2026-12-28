@@ -16,7 +16,7 @@ function install() {
   if (!existsSync(join(source, 'plugin', 'omp', 'extension.ts'))) {
     if (values.source) throw new Error(`${source} is not a checkout of Oracle Vector Agent`);
     run('git', 'clone', '--quiet', 'https://github.com/jasperan/oracle-vector-agent.git', source);
-  }
+  } else if (!values.source) run('git', '-C', source, 'pull', '--quiet', '--ff-only');
   mkdirSync(environment, { recursive: true, mode: 0o700 });
   run('uv', 'sync', '--project', join(source, 'python'), '--frozen', '--no-editable', '--no-default-groups',
     '--reinstall-package', 'oracle-vector-agent');
