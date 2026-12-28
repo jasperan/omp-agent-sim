@@ -33,7 +33,9 @@ import { createSound } from './panels/sound.js';
 import { createDock } from './panels/dock.js';
 import { travel } from './panels/travel.js';
 import { hosted } from './panels/scene-link.js';
-import { queue } from './panels/attention.js';
+import { longest, queue } from './panels/attention.js';
+import { clockFace } from './scene/signage.js';
+import { waitGraph } from './crew/waits.js';
 import { strength } from './scene/atmosphere.js';
 
 const el = (id) => document.getElementById(id);
@@ -91,6 +93,7 @@ let demo = hosted || query.has('demo');
 const scenario = query.get('scene');
 const clouds = createClouds();
 let cast, previousDemo, hadCloud = false;
+let waits = waitGraph([]);
 let world, liveWorld, book, season, pageKind,
   view,
   room,
@@ -353,6 +356,7 @@ function sync(initial = false) {
   [room] = world.floors(now(), scene, still);
   cast = new Set(room.actors.map(a => a.id));
   legacy.update({ ...view, actors: room.actors, now: now(), online: online(), demo, replay: player.active });
+  waits = waitGraph(view.workers);
   for (const a of room.actors) decorate(a);
   board = bulletins(view.workers);
   flying = deliveries(board.letters, now(), initial || still || (!demo && !recorded && !online()));
@@ -374,6 +378,7 @@ function updateDesk() {
 }
 function decorate(a) {
   a.legacy = legacy.get(a.id);
+  a.holds = waits.behind(a.id).all.size;
   a.pin = demo || player.active ? undefined : pinOf(a.id);
 }
 function paint(synced = false) {
@@ -496,6 +501,24 @@ function showTotals() {
     el('cost-stat').title += `: ${usd.format(avoided - reread)} at first, ${usd.format(reread)} on later replies, less ${usd.format(returned)} for reading originals back`;
 }
 
+// The keys are kept while their calls change, so that focus and a press in progress survive.
+function showLongest(workers) {
+  const box = el('longest'), calls = longest(workers, now());
+  while (box.children.length > calls.length) box.lastChild.remove();
+  calls.forEach(({ id, name, tool, intent, at }, i) => {
+    let key = box.children[i];
+    if (!key) {
+      key = box.appendChild(document.createElement('button'));
+      key.append(document.createElement('span'), document.createElement('b'));
+      key.onclick = () => select(key.dataset.id);
+    }
+    const [who, time] = key.children, label = `${name} · ${tool}`, clock = clockFace(now() - at);
+    key.dataset.id = id;
+    if (who.textContent !== label) who.textContent = label;
+    if (time.textContent !== clock) time.textContent = clock;
+    key.title = [label, intent, 'Open details'].filter(Boolean).join(' · ');
+  });
+}
 function refresh() {
   if (!view) return;
   showTotals();
@@ -530,6 +553,7 @@ function refresh() {
       null,
     );
   tape(worker);
+  showLongest(workers);
   const detail = el('detail');
   if (worker) {
     const name = document.createElement('strong'),

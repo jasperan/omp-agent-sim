@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDirector, cinema } from '../web/scene/director.js';
-import { plain, speech, status } from '../web/scene/signage.js';
+import { extras, plain, speech, status, timer } from '../web/scene/signage.js';
 import { cleanIntent } from '../server/signals.mjs';
 import { sharedWorker } from '../server/visibility.mjs';
 
@@ -152,6 +152,38 @@ test('shared speech uses only the scrubbed intent, including when nothing readab
   assert.equal(speech(latest('Checking /private/data on https://private.test')), 'Checking … on …');
   assert.equal(speech(latest('/private/data')), 'Working hard');
   assert.equal(speech(latest('select x from private_table')), 'Working hard');
+});
+
+test('the clock overhead counts from the start of what is on show', () => {
+  const now = epoch + 3_600_000, ago = (s) => now - s * 1000;
+  const shows = (extra) => timer(worker('a', { at: ago(5), ...extra }), now);
+  const bash = { tool: 'bash', at: ago(83) }, job = { tool: 'bash', at: ago(700), background: true };
+  assert.equal(shows({ state: 'running', openTools: [bash] }), '1:23');
+  assert.equal(shows({ state: 'reading', openTools: [job, bash, { tool: 'read', at: ago(9) }] }), '0:09', 'the call begun last');
+  assert.equal(shows({ state: 'waiting', openTools: [job] }), '11:40');
+  assert.equal(shows({ state: 'waiting', waitingAt: ago(65) }), '1:05', 'a lead whose team works');
+  assert.equal(shows({ state: 'waiting' }), '', 'an unrecorded start is not guessed');
+  assert.equal(shows({ state: 'running', approval: true, approvalAt: ago(30), openTools: [bash] }), '0:30');
+  assert.equal(shows({ state: 'blocked', openTools: [{ tool: 'ask', at: ago(3725) }] }), '1h02m');
+  assert.equal(shows({ state: 'running', openTools: [{ tool: 'bash', at: ago(100_000) }] }), '1d03h');
+  assert.equal(shows({ state: 'running', openTools: [{ tool: 'bash', at: ago(1) }] }), '', 'a quick call');
+  assert.equal(shows({ state: 'thinking', openTools: [job] }), '', 'an ordinary pause');
+  assert.equal(shows({ state: 'thinking', at: ago(12), openTools: [job] }), '0:12');
+  for (const state of ['finished', 'stopped', 'quiet', 'offline', 'error']) assert.equal(shows({ state, at: ago(60) }), '', state);
+});
+
+test('a head carries retries, those held up and open steps only while they matter', () => {
+  const shows = (extra) => extras(worker('a', extra), epoch);
+  const retries = { count: 3, at: epoch - 60_000 };
+  assert.equal(shows({ retries }).again, 3);
+  assert.equal(shows({ retries: { ...retries, at: epoch - 3_600_000 } }).again, 0);
+  assert.deepEqual([1, 2].map((holds) => shows({ state: 'running', holds }).held), [0, 2]);
+  assert.equal(shows({ approval: true, holds: 1 }).held, 1, 'nobody goes on before you answer');
+  assert.equal(shows({ state: 'waiting', holds: 4 }).held, 0, 'only the end of a chain holds it up');
+  const checklist = { done: 3, total: 7 };
+  assert.equal(shows({ checklist }).steps, checklist);
+  assert.equal(shows({ checklist: { done: 7, total: 7 } }).steps, undefined);
+  assert.deepEqual(shows({ state: 'finished', retries, holds: 4, checklist }), {});
 });
 
 test('a permission request shows over any state it coexists with', () => {

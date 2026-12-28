@@ -516,6 +516,8 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
           (elapsed > expireAfter || (!signals.pending && !team && state !== 'waiting' && elapsed > quietAfter));
       const worker = { ...who, state: quiet ? 'quiet' : state, at, role, provider, tool, intent, events, approval };
       if (approval) worker.approvalAt = signals.approvalAt;
+      // `at` follows the team meanwhile, so it doesn't tell how long the lead has waited.
+      if (supervising && signals.at) worker.waitingAt = signals.at;
       if (model) worker.model = model;
       const counted = session.counted ??= { input: 0, output: 0, saved: 0, toolInput: 0 };
       if (usage) {
@@ -531,6 +533,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       if (waits && !quiet) worker.waits = waits;
       const active = !quiet && !done && signals.pending;
       if (active) worker.openTools = signals.openTools;
+      if (!quiet && !done && signals.retries) worker.retries = signals.retries;
       const oracle = signals.oracleReads(now, active);
       if (oracle) worker.oracle = oracle;
       const { vector, task } = session;

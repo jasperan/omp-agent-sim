@@ -15,7 +15,14 @@ What the people, signs and lights in the office mean.
 
 <p align="center"><img src="../assets/needs-you.png" width="840" alt="Close-up of the office. One worker raises a paw under the label Has a question, another is marked Tool error."></p>
 
-- **The small tile over a head** says what someone is doing, even with the whole office in view. Work is a small dark tile with a mint diamond, and three dots mean the session is between two recorded events. Whatever may need a look is larger: a blue hourglass for a wait, amber or coral for a request or failure that needs you. A soft light on the floor repeats the color.
+- **The small tile over a head** says what someone is doing, even with the whole office in view. Work is a small dark tile with a mint picture of its kind: a pencil for edits, a book for reads, a magnifier for searches, a prompt for commands, a flask for tests and checks, a list for planning and a team for delegation. A diamond is any other tool, and three dots mean the session is between two recorded events. Whatever may need a look is larger: a blue hourglass for a wait, amber or coral for a request or failure that needs you. A soft light on the floor repeats the color.
+- **The clock beside the tile** counts how long that has lasted: the running command or tool, the wait for a teammate or background job, or the request that needs you. It appears after two seconds, and after ten between two events. Speech bubbles carry the same clock. Finished and resting workers have none.
+- **Pips under the tile** are the steps of an open checklist: mint is done, gold is next. More than ten steps become a bar.
+- **A coral ×3** means the same command has failed three times in a row. It goes once the command works, the turn ends or ten minutes pass.
+- **A gold figure with a number** counts who waits behind someone, directly or through others. It shows for two or more, and for a single one if the agent holding them up needs you or has failed.
+- **A small machine beside a worker** runs their background jobs, with a clock for the oldest. `×2` means it stands for two.
+- **The keys in the bottom bar** name up to three agents whose call has been open the longest. Click one to go there. Waits, delegations and requests aren’t listed, narrower windows show one, and phones none.
+- **The browser tab** reads `(2) needs you · 4m` while requests are open. Turn it off under **Office settings → Alerts**.
 - **A raised paw** means OMP asked a question. A phone means delegation. Look for an open book on reads and a magnifying glass on searches.
 - An **amber desk beacon** stays on while a recorded question is open. It goes dark when the request ends or the feed disconnects.
 - **Typing means output is arriving.** The plugin listens for live assistant deltas. Faster measured or estimated output moves the paws faster. A running command, saved session log or demo alone never triggers typing.

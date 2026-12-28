@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentWork, drawParcels, standing } from '../web/scene/infrastructure.js';
+import { currentWork, drawParcels, jobOf, standing } from '../web/scene/infrastructure.js';
 import { artifactOf, openWork, results } from '../web/crew/work-log.js';
 
 const now = 1_800_000_000_000, approved = '#2f9c84';
@@ -44,6 +44,16 @@ test('open work ends with its record, and background jobs are not the work at ha
   assert.deepEqual(openWork({ ...job, state: 'offline' }), []);
   assert.deepEqual(openWork(actor([start], { state: 'running', tool: 'bash' })).map((c) => c.kind), ['container'], 'a source without open calls');
   assert.deepEqual(openWork(actor([start, { ...start, outcome: 'ok' }], { state: 'thinking' })), []);
+});
+
+test('a machine stands for the jobs in the background, at a desk or on the floor', () => {
+  const job = (ago) => ({ tool: 'bash', at: ago && now - ago, background: true });
+  const busy = actor([], { openTools: [job(5000), job(90_000), job(), { tool: 'read', at: now - 200_000 }] });
+  assert.deepEqual([jobOf(busy).count, jobOf(busy).at], [3, now - 90_000]);
+  assert.ok(inks([busy]).size && inks([{ ...busy, seat: 20 }]).size);
+  assert.equal(jobOf({ ...busy, openTools: [job()] }).at, undefined);
+  for (const extra of [{ openTools: undefined }, { openTools: [busy.openTools[3]] }, { absent: true }, { state: 'offline' }])
+    assert.equal(jobOf({ ...busy, ...extra }), undefined);
 });
 
 test('finished work leaves the trolley, and people who left take theirs along', () => {

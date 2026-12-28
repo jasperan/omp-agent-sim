@@ -127,10 +127,11 @@ const cast = [
     step(17, 8, 'read', 'Reading the importer'),
     step(27, 9, 'edit', 'Parsing the entries'),
     step(38, 5, 'bash', 'Importing a sample', 'failed'),
-    step(47, 14, 'edit', 'Handling torn pages'),
-    step(64, 6, 'bash', 'Importing a sample'),
-    step(74, 8, 'edit', 'Adding importer tests'),
-    step(85, 8, 'test', 'Running importer tests'),
+    step(47, 11, 'edit', 'Handling torn pages'),
+    step(60, 6, 'bash', 'Importing a sample', 'failed'),
+    step(68, 6, 'edit', 'Adding importer tests'),
+    step(77, 6, 'bash', 'Importing a sample'),
+    step(86, 8, 'test', 'Running importer tests'),
   ]),
   child('field-notes', 'Proofread', 'reviewer', 112, 144, [
     step(114, 10, 'read', 'Reviewing the importer'),
@@ -151,7 +152,7 @@ const cast = [
     step(117, 8, 'todo', 'Planning the moon phases'),
     step(129, 8, 'grep', 'Finding phase helpers'),
     step(141, 12, 'edit', 'Adding the moon phases'),
-  ]),
+  ], { job: { at: 44, end: 138, intent: 'Rendering the tide maps' } }),
 
   // Two quiet sessions show the break areas without inventing tool events.
   lead(
@@ -200,7 +201,7 @@ const history = {
   'paper-lantern': { completed: 3, passed: 2, peak: 0, visits: { 'paper-lantern': 3 } },
 };
 
-function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
+function portray({ steps, arrives, leaves, quiet, job, ...who }, clock, origin) {
   const night = Math.floor(clock / loop),
     time = clock % loop;
   if (arrives !== undefined && (time < arrives || time >= leaves + departure)) return;
@@ -209,7 +210,8 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
   let state = 'thinking',
     at = stamp(night * loop + (arrives ?? 0)),
     tool = '',
-    intent = '';
+    intent = '',
+    retries;
   // Leads stay all night, so their recent history reaches into the last loop.
   const first = quiet ? 0 : arrives === undefined ? night - 1 : night,
     last = quiet ? 0 : night;
@@ -231,6 +233,8 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
       // Illustrative, like every count here: Oracle shortened what these reads returned.
       // Only the long ones, so that the news of it stays an exception.
       if (s.tool === 'read' && s.outcome === 'ok' && (s.end + who.name.length) % 3 === 0) events.at(-1).shortened = true;
+      if (s.outcome === 'failed') retries = { about: s.intent, count: retries?.about === s.intent ? retries.count + 1 : 1, at };
+      else if (retries?.about === s.intent) retries = undefined;
       if (s.outcome === 'failed') state = 'error';
       else {
         state = 'thinking';
@@ -251,6 +255,9 @@ function portray({ steps, arrives, leaves, quiet, ...who }, clock, origin) {
     worker.savings = { at, tokens: 58 + (leaves % 23), chars: 41 + (leaves % 31), cost: 9 + (leaves % 13) };
   // Props in the scripted story use only steps already reached in this loop.
   if (tool && state !== 'error') worker.openTools = [{ tool, at, intent }];
+  if (job && time >= job.at && time < job.end)
+    (worker.openTools ??= []).push({ tool: 'bash', at: stamp(night * loop + job.at), intent: job.intent, background: true });
+  if (retries?.count > 1 && time < leaves) worker.retries = { count: retries.count, at: retries.at };
   const run = events.findLast((e) => e.state === 'checking' && e.tool === 'bash' && e.outcome !== 'start');
   if (run) worker.report = { at: run.at, outcome: run.outcome === 'tests-passed' ? 'passed' : 'failed' };
   const plan = events.findLast((e) => e.tool === 'todo' && e.outcome === 'ok');

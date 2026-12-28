@@ -217,7 +217,8 @@ export class Signals {
   #approvals = new Map(); // toolCallId awaiting permission -> { owner, at }, owner being the call that contains it
   #usage; // Tokens reported so far
   #metered; // The model that used them
-  #failures = new Set(); // Keys of commands that failed and have not succeeded since
+  #failures = new Map(); // Key of a command that has not succeeded since -> its failures in a row
+  #failing; // { key, count, at } of the command that failed last, while the turn goes on
   #reads = []; // Oracle reads whose outcome was recorded
   session; // The session whose log this is, once its header was read
   // Told of each event as it is logged, with the call it belongs to. An event may
@@ -278,6 +279,10 @@ export class Signals {
     else if (record.customType === 'session_exit') this.#exit(at);
   }
 
+  // How often in a row the command that failed last has failed, once it was tried again.
+  get retries() {
+    if (this.#failing?.count > 1) return { count: this.#failing.count, at: this.#failing.at };
+  }
   get pending() {
     return this.#calls.size > 0 || this.#jobs.size > 0;
   }
@@ -464,20 +469,23 @@ export class Signals {
     if (this.events.length > keep) this.events.shift();
     return event;
   }
-  #cue(call, { content, details } = {}, outcome, report) {
+  #cue(call, { content, details } = {}, outcome, at, report) {
     const exit = details?.exitCode ?? details?.trace?.status;
     const nonzero = Number.isInteger(exit) && exit !== 0;
     if (outcome === 'failed' || nonzero) {
       // A command that was refused or never started did not fail by itself.
       if (call.key && (nonzero || details?.timedOut)) {
-        this.#failures.add(call.key);
-        if (this.#failures.size > keepFailures) this.#failures.delete(this.#failures.values().next().value);
+        const count = (this.#failures.get(call.key) ?? 0) + 1;
+        this.#failures.set(call.key, count);
+        this.#failing = { key: call.key, count, at };
+        if (this.#failures.size > keepFailures) this.#failures.delete(this.#failures.keys().next().value);
       }
       return report?.outcome === 'failed' ? 'test-failed' : undefined;
     }
     // A test command that exits zero may have run no tests.
     if (outcome !== 'tests-passed' && (outcome !== 'ok' || call.test)) return;
     const retried = this.#failures.delete(call.key);
+    if (retried && this.#failing?.key === call.key) this.#failing = undefined;
     if (call.proof && texts(content).some((text) => call.proof.test(text))) return 'commit';
     if (retried) return 'retry-ok';
     if (call.tool === 'read' && texts(content).reduce((sum, text) => sum + text.length, 0) >= largeRead)
@@ -525,6 +533,7 @@ export class Signals {
   #end(state, at) {
     this.#clear();
     this.#driver?.clear();
+    this.#failing = undefined;
     this.#idle = true;
     if (this.state === state) return;
     this.#show(state, at);
@@ -533,6 +542,7 @@ export class Signals {
   #wake(at) {
     this.#clear();
     this.#idle = this.#closed = this.#yielded = false;
+    this.#failing = undefined;
     this.#show('thinking', at);
   }
   // A question outranks parallel work; otherwise show the call begun last.
@@ -661,7 +671,7 @@ export class Signals {
             : message.isError === false || details?.exitCode === 0 || details?.status === 'success'
               ? 'ok'
               : 'unknown';
-      const cue = cancelled ? undefined : this.#cue(call, message, outcome, report);
+      const cue = cancelled ? undefined : this.#cue(call, message, outcome, at, report);
       const artifact = this.#artifact(call, message, outcome, report, cue);
       const event = this.#log(outcome, at, call, call.state, cue);
       if (artifact) event.artifact = artifact;
@@ -690,7 +700,7 @@ export class Signals {
     const state = data?.result?.details?.async?.state;
     const outcome =
       state === 'cancelled' ? 'unknown' : failed(data?.result) ? 'failed' : state === 'completed' ? 'ok' : 'unknown';
-    const cue = state === 'cancelled' ? undefined : this.#cue(call, data?.result, outcome);
+    const cue = state === 'cancelled' ? undefined : this.#cue(call, data?.result, outcome, at);
     const event = this.#log(outcome, at, call, call.state, cue);
     // An independent job that is known to have ended well is itself a result.
     if (outcome === 'ok') event.artifact = this.#artifact(call, data.result, outcome, undefined, cue) ?? 'job';

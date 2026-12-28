@@ -2,6 +2,7 @@
 // the picture, captions and paw prints. Set in canvas pixels, so it stays sharp at any
 // distance; the shapes keep to whole pixels like the office below.
 import { providerIcon } from '../crew/badges.js';
+import { jobOf } from './infrastructure.js';
 import { projectTape } from '../panels/bulletins.js';
 import { displayFont } from '../panels/typeface.js';
 
@@ -25,7 +26,17 @@ const glyphs = {
   resting: [0, 60, 8, 16, 60, 0, 0],
   offline: [0, 34, 20, 8, 20, 34, 0],
   crown: [0, 73, 107, 127, 127, 0, 0],
+  person: [28, 28, 28, 0, 62, 127, 127],
+  // Work by its kind: a pencil, a book, a magnifier, a prompt, a flask, a list and a team.
+  editing: [6, 15, 30, 60, 120, 112, 96],
+  reading: [0, 119, 73, 73, 73, 127, 8],
+  searching: [56, 68, 68, 68, 60, 6, 3],
+  running: [96, 48, 24, 48, 96, 0, 15],
+  checking: [62, 20, 20, 34, 127, 127, 62],
+  planning: [95, 0, 95, 0, 95, 0, 92],
+  delegating: [28, 28, 8, 62, 34, 119, 119],
 };
+const trades = new Set(['editing', 'reading', 'searching', 'running', 'checking', 'planning', 'delegating']);
 const arrow = [16, 24, 28, 30, 28, 24, 16];
 const tints = {
   approval: gold,
@@ -68,6 +79,27 @@ export const isUrgent = (a) => urgent.has(status(a));
 export function signal(a) {
   const kind = status(a);
   return kind === 'working' && a.state === 'thinking' ? 'thinking' : kind;
+}
+// The picture for it: work shows which kind it is.
+const picture = (a) => {
+  const kind = signal(a);
+  return kind === 'working' && trades.has(a.state) ? a.state : kind;
+};
+const tint = (kind) => tints[kind] ?? mint;
+const idle = new Set(['done', 'resting', 'offline']);
+const givesUp = 10 * 60_000; // By then the agent has likely turned to something else.
+// What else a head can carry: how often in a row the same command failed, how many wait
+// behind someone, and how far their checklist is. A lead who waits for one teammate is
+// everyday life, so a single one counts only behind somebody who can't go on alone.
+export function extras(a, now) {
+  const kind = signal(a);
+  if (idle.has(kind)) return {};
+  const { retries, holds = 0, checklist } = a;
+  return {
+    again: retries?.count > 1 && now - retries.at < givesUp ? retries.count : 0,
+    held: kind !== 'waiting' && holds >= (urgent.has(kind) ? 1 : 2) ? holds : 0,
+    steps: checklist?.total > checklist?.done ? checklist : undefined,
+  };
 }
 export const signalNames = {
   approval: 'Needs permission', question: 'Has a question', error: 'Tool error', waiting: 'Waiting', working: 'Working',
@@ -120,9 +152,31 @@ export function speech(a) {
   const last = plain(a.events?.findLast(e => e.tool)?.intent);
   return /\p{L}{2}/u.test(last) ? last : 'Working hard';
 }
-export function waited(ms) {
-  const minutes = Math.floor(ms / 60_000);
-  return minutes < 1 ? '' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`;
+// When what someone's mark stands for began: a request, the call on show, a wait or the
+// latest pause between two events. Undefined where nothing goes on or no record tells.
+export function begun(a) {
+  if (a.approval) return a.approvalAt;
+  const calls = a.openTools ?? [];
+  if (a.state === 'blocked') return calls.find((call) => call.tool === 'ask')?.at ?? a.at;
+  const kind = signal(a);
+  if (kind === 'thinking') return a.at;
+  if (kind !== 'working' && kind !== 'waiting') return;
+  // The watcher shows the call begun last, and so does the clock.
+  const latest = (background) =>
+    calls.reduce((at, call) => (!!call.background === background && call.at > (at ?? 0) ? call.at : at), undefined);
+  return latest(false) ?? (kind === 'waiting' ? latest(true) ?? a.waitingAt : a.at);
+}
+// Quick calls and the usual pause between two events come and go without a clock.
+const settles = 2000, pauses = 10_000;
+export function timer(a, now) {
+  const ms = now - begun(a);
+  return ms >= (signal(a) === 'thinking' ? pauses : settles) ? clockFace(ms) : '';
+}
+export function clockFace(ms) {
+  const seconds = Math.floor(ms / 1000), minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
+  const two = (n) => String(n).padStart(2, '0');
+  if (hours >= 24) return `${Math.floor(hours / 24)}d${two(hours % 24)}h`;
+  return hours ? `${hours}h${two(minutes % 60)}m` : `${minutes}:${two(seconds % 60)}`;
 }
 
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -201,7 +255,7 @@ export function createSignage(ctx) {
       g.fillStyle = tints[kind];
       g.fillRect(u, u, (n - 2) * u, (n - 2) * u);
     }
-    g.fillStyle = lit ? ink : tints[kind];
+    g.fillStyle = lit ? ink : tint(kind);
     glyphs[kind].forEach((row, y) => {
       for (let x = 0; x < 7; x++) if (row & (64 >> x)) g.fillRect((x + rim) * u, (y + rim) * u, u, u);
     });
@@ -262,13 +316,15 @@ export function createSignage(ctx) {
         urges = urgent.has(kind),
         close = p.rank < 2 || (focus.has(a.id) && scale >= 1.6);
       if (!urges && !close) continue;
-      const since = kind === 'question' && options.now ? waited(options.now - a.at) : '';
+      const since = timer(a, options.now),
+        { again, held, steps } = extras(a, options.now);
       const words = close ? speech(a) : scale >= 1.8 ? requests[kind] : '';
+      const notes = [since, again && `×${again}`, held && `${held} waiting`, close && steps && `${steps.done}/${steps.total}`];
       const middle = Math.round((p.x0 + p.x1) / 2),
         inset = Math.round(5 * px),
         glyphW = 7 * big;
-      const shape = (words) => {
-        const text = words && shorten(words, 230 * px) + (since && ` · ${since}`);
+      const shape = (words, notes) => {
+        const text = [words && shorten(words, 230 * px), ...notes].filter(Boolean).join(' · ');
         return { text, w: Math.ceil(2 * inset + glyphW + (text ? inset + measure(text) : 0)) };
       };
       const seat = ({ text, w }, lift, slide) => ({
@@ -278,8 +334,8 @@ export function createSignage(ctx) {
         x: Math.round(clamp(middle - w / 2 + (slide * w) / 3, 0, Math.max(0, W - w))),
         y: Math.round(p.y0 - gap - stem - bubbleH - lift * (bubbleH + gap)),
       });
-      const full = shape(words),
-        small = words ? shape('') : full;
+      const full = shape(words, notes),
+        small = shape('', [since]);
       let box;
       for (const form of [full, small])
         for (const [lift, slide] of [[0, 0], [0, 1], [0, -1], [1, 0], [2, 0], [3, 0]]) {
@@ -303,7 +359,7 @@ export function createSignage(ctx) {
         card(x, y, w, h, unit, urges ? ink : paper);
         for (let i = 0; i < 2; i++)
           fill(tip - (2 - i) * big + unit, y + h - unit + i * big, 2 * (2 - i) * big - unit, big, urges ? ink : paper);
-        bits(glyphs[kind], x + inset, y + Math.round((h - glyphW) / 2), big, urges ? tints[kind] : ink);
+        bits(glyphs[picture(a)], x + inset, y + Math.round((h - glyphW) / 2), big, urges ? tints[kind] : ink);
         if (!text) return;
         ctx.fillStyle = urges ? paper : ink;
         ctx.fillText(text, x + 2 * inset + glyphW, y + h / 2);
@@ -358,7 +414,7 @@ export function createSignage(ctx) {
     // character can reveal its name, even if a different sign is clickable.
     const pointed = hover && seen.find(p => p.a.id === hover);
     if (pointed) {
-      const { a, kind } = pointed,
+      const { a } = pointed,
         middle = Math.round((pointed.x0 + pointed.x1) / 2),
         iconSize = Math.round(size + 2 * px),
         line = Math.max(1, Math.round(1.5 * px)),
@@ -377,7 +433,7 @@ export function createSignage(ctx) {
         const mid = y + Math.round((h - mark) / 2);
         if (crown) bits(glyphs.crown, x + pad, mid, unit, '#b4672f');
         fill(x + pad + crown - unit, mid - unit, mark + 2 * unit, mark + 2 * unit, ink);
-        bits(glyphs[kind], x + pad + crown, mid, unit, tints[kind]);
+        bits(glyphs[picture(a)], x + pad + crown, mid, unit, tint(picture(a)));
         if (icon) {
           ctx.imageSmoothingEnabled = true;
           ctx.drawImage(icon.canvas, Math.round(x + indent - pad - iconSize), Math.round(y + (h - iconSize) / 2), iconSize, iconSize);
@@ -393,14 +449,71 @@ export function createSignage(ctx) {
       // They keep the size of the room's own pixels, so they never outgrow a head.
       const quiet = Math.max(1, Math.round(0.75 * s)),
         strong = Math.max(quiet, Math.min(big, Math.round(s)));
+      ctx.textBaseline = 'alphabetic';
+      const letter = (text, x, y, u, color) => {
+        ctx.font = displayFont(10 * u);
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+      };
+      // Figures and letters are six pixels wide with their gap, a colon three.
+      const span = (text) => 6 * text.length - (text.includes(':') ? 3 : 0);
+      // A job in the background keeps its own time, on the machine that stands for it.
+      for (const a of actors) {
+        const job = jobOf(a);
+        if (!job?.at || (signal(a) === 'waiting' && begun(a) === job.at) || !(options.now - job.at >= settles)) continue;
+        const text = clockFace(options.now - job.at) + (job.count > 1 ? `×${job.count}` : ''),
+          w = (span(text) + 3) * strong,
+          x = Math.round(X(job.x) - w / 2),
+          y = Math.round(Y(job.top)) - 11 * strong;
+        card(x, y, w, 11 * strong, strong, ink);
+        letter(text, x + 2 * strong, y + 9 * strong, strong, tints.waiting);
+      }
       for (const { a, x0, x1, y0 } of seen) {
         const kind = signal(a);
         // A sleeper has a z of their own.
         if (spoken.has(a.id) || (a.action === 'nap' && !loud(kind))) continue;
         const lift = Math.round((a.walk ? 3 : 8) * s) + (a.role === 'lead' ? Math.round(9 * s) : 0),
-          mark = tile(kind, loud(kind) ? strong : quiet);
-        ctx.drawImage(mark, Math.round((x0 + x1 - mark.width) / 2), Math.round(y0 - lift - mark.height));
+          clock = timer(a, options.now),
+          { again, held, steps } = extras(a, options.now),
+          // A clock has to be readable from across the room.
+          u = clock || steps || loud(kind) ? strong : quiet,
+          mark = tile(picture(a), u),
+          row = mark.width + (clock ? (span(clock) + 1) * u : 0),
+          // One pip for each step, or a bar where they would outgrow the head.
+          pips = steps?.total <= 10 ? steps.total : 0,
+          w = Math.max(row, steps ? (pips ? 3 * pips + 3 : 21) * u : 0),
+          h = mark.height + (steps ? 2 * u : 0),
+          x = Math.round((x0 + x1 - w) / 2),
+          y = Math.round(y0 - lift - h),
+          left = x + Math.round((w - row) / 2);
+        if (clock || steps) card(x, y, w, h, u, ink);
+        ctx.drawImage(mark, left, y);
+        if (clock) letter(clock, left + mark.width + u * (loud(kind) ? 1 : 0), y + (mark.height + 7 * u) / 2, u, kind === 'thinking' ? tints.thinking : paper);
+        if (pips) {
+          // They share the width of the tile.
+          const pip = Math.floor((w / u - 3) / pips),
+            from = x + Math.round((w - (pip * pips - 1) * u) / 2);
+          for (let i = 0; i < pips; i++)
+            fill(from + pip * i * u, y + h - 3 * u, (pip - 1) * u, 2 * u, i < steps.done ? mint : i === steps.done ? gold : '#5b5378');
+        } else if (steps) {
+          const room = w - 4 * u;
+          fill(x + 2 * u, y + h - 3 * u, room, 2 * u, '#5b5378');
+          fill(x + 2 * u, y + h - 3 * u, Math.round((room * steps.done) / steps.total), 2 * u, mint);
+        }
+        // Trouble sits on top: failures in a row, and how many wait behind this one.
+        const chips = [again && [`×${again}`, coral], held && [`${held}`, gold, glyphs.person]].filter(Boolean),
+          widths = chips.map(([text, , icon]) => (span(text) + 3 + (icon ? 9 : 0)) * strong);
+        let at = Math.round((x0 + x1 - widths.reduce((sum, w) => sum + w + strong, -strong)) / 2);
+        chips.forEach(([text, color, icon], i) => {
+          const top = y - 12 * strong;
+          card(at, top, widths[i], 11 * strong, strong, ink);
+          if (icon) bits(icon, at + 2 * strong, top + 2 * strong, strong, color);
+          letter(text, at + (icon ? 11 : 2) * strong, top + 9 * strong, strong, color);
+          at += widths[i] + strong;
+        });
       }
+      ctx.font = font;
+      ctx.textBaseline = 'middle';
     }
     // The first in order lies on top where any still touch.
     for (let i = paints.length - 1; i >= 0; i--) paints[i]();

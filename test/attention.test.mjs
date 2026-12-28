@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alerts, clear, isQuiet, longCalls, queue, readPreferences, requests } from '../web/panels/attention.js';
+import { alerts, clear, isQuiet, longCalls, queue, readPreferences, requests, longest, tabTitle } from '../web/panels/attention.js';
 
 const now = Date.UTC(2025, 0, 6, 9),
   minute = 60_000;
@@ -22,6 +22,27 @@ test('an approval counts while its agent reports running, next to a question of 
   // The wait of an approval without a recorded start is unknown, so it comes last.
   assert.deepEqual(found(list), ['ivy approval', 'noah approval', 'noah question']);
   assert.deepEqual(list.map((r) => r.at), [now - minute, undefined, now - 5 * minute]);
+});
+
+test('the longest calls are one for each agent, without waits, requests or quick ones', () => {
+  const open = (tool, ago, extra) => ({ tool, at: now - ago * 1000, ...extra });
+  const list = longest([
+    worker('ivy', { openTools: [open('wait', 900), open('bash', 60), open('eval', 300, { background: true })] }),
+    worker('noah', { openTools: [open('bash', 500)], approval: true }),
+    worker('mae', { openTools: [open('read', 3)] }),
+    worker('kit', { openTools: [open('bash', 400)] }),
+    worker('sol', { openTools: [open('bash', 20)] }),
+    worker('ash', { openTools: [open('bash', 30)] }),
+    worker('fay', { openTools: [open('bash', 800)], state: 'offline' }),
+    worker('wren'),
+  ], now);
+  assert.deepEqual(list.map(({ id, tool }) => `${id} ${tool}`), ['kit bash', 'ivy eval', 'ash bash']);
+});
+
+test('the tab tells how many need you and how long the first has waited', () => {
+  assert.equal(tabTitle([], now, 'Office'), 'Office');
+  assert.equal(tabTitle([{ at: now - 20_000 }], now, 'Office'), '(1) needs you · Office');
+  assert.equal(tabTitle([{ at: now - minute }, { at: now - 4.5 * minute }, {}], now, 'Office'), '(3) needs you · 4m · Office');
 });
 
 test('a failure settles only after a pause and outlives the quiet state', () => {

@@ -94,6 +94,24 @@ test('a retry succeeds once, for the same command, after it really failed', () =
   assert.equal(s.bash('make refused').cue, undefined);
 });
 
+test('failures in a row are counted for one command, until it works or the turn ends', () => {
+  const s = session(), count = () => s.log.retries?.count;
+  s.bash('make PRIVATE', 2);
+  assert.equal(count(), undefined, 'a single failure is no retry');
+  s.bash('make other');
+  s.bash('make PRIVATE', 2);
+  assert.equal(count(), 2);
+  s.bash('make other', 1);
+  assert.equal(count(), undefined, 'something else failed since');
+  s.bash('make PRIVATE', 2);
+  assert.equal(count(), 3);
+  assert.deepEqual(Object.keys(s.log.retries), ['count', 'at']);
+  s.bash('make PRIVATE');
+  assert.equal(count(), undefined);
+  s.bash('make PRIVATE', 2);
+  assert.equal(count(), undefined, 'success starts the count again');
+});
+
 test('a test retry needs a verified pass', () => {
   const s = session();
   const run = (status, output) =>

@@ -49,7 +49,7 @@ function moments(frames) {
   return found;
 }
 
-const times = new Set(['at', 'startedAt', 'approvalAt']);
+const times = new Set(['at', 'startedAt', 'approvalAt', 'waitingAt']);
 function retime(value, map) {
   if (Array.isArray(value)) return value.map((item) => retime(item, map));
   if (!value || typeof value !== 'object') return value;

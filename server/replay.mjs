@@ -252,6 +252,7 @@ class Actor {
       usage,
       waits,
       openTools: !done && pending ? openTools : undefined,
+      retries: done ? undefined : this.signals.retries,
       oracle: this.signals.oracleReads(now, !done && pending),
       checklist,
       report,

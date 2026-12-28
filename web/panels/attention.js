@@ -86,6 +86,26 @@ export function longCalls({ workers, now, online, demo, replay }) {
     .sort((a, b) => a.at - b.at);
 }
 
+// The calls that have been open the longest, one for each agent. What is expected to stay
+// open is left out, and so is a call that still needs permission.
+export function longest(workers, now, most = 3, from = 10_000) {
+  return workers
+    .filter((w) => !w.absent && !w.approval && w.state !== 'offline')
+    .flatMap((w) => {
+      const calls = (w.openTools ?? []).filter((call) => !patient.has(call.tool) && call.at && now - call.at >= from);
+      return calls.length ? [{ id: w.id, name: w.name, ...calls.reduce((a, b) => (b.at < a.at ? b : a)) }] : [];
+    })
+    .sort((a, b) => a.at - b.at)
+    .slice(0, most);
+}
+// What a browser tab says of open requests. Whole minutes, because a tab in the background
+// may be woken only once a minute.
+export function tabTitle(items, now, name) {
+  if (!items.length) return name;
+  const waited = now - Math.min(...items.map((r) => r.at ?? now));
+  return [`(${items.length}) needs you`, waited >= 60_000 && elapsed(waited).split(' ')[0], name].filter(Boolean).join(' · ');
+}
+
 // Failures someone has dealt with. Approvals and questions cannot be cleared by
 // hand: they leave the list when they are answered. Worker ids are digests, so
 // this says nothing about the work.
@@ -326,7 +346,7 @@ export function createAttention({ select }) {
     manner,
     night,
     trial,
-    h('fieldset', '', h('legend', '', 'In this page'), option('title', 'Show the count in the tab title')),
+    h('fieldset', '', h('legend', '', 'In this page'), option('title', 'Show how many need you, and for how long, in the tab title')),
     h('p', 'ah-muted', 'Settings stay in this browser. Demos and replays never notify.'),
   );
 
@@ -592,8 +612,7 @@ export function createAttention({ select }) {
       toolbar.setAttribute('aria-label', label);
     }
     toolbar.dataset.kind = items[0]?.kind ?? 'none';
-    const heading =
-      prefs.title && items.length && !view.demo && !view.replay ? `(${items.length}) ${pageTitle}` : pageTitle;
+    const heading = prefs.title && !view.demo && !view.replay ? tabTitle(items, view.now, pageTitle) : pageTitle;
     if (document.title !== heading) document.title = heading;
     watch();
     announce();

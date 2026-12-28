@@ -375,6 +375,21 @@ function workOf(a, now) {
 const ageOf = (work, now, still) => (still ? Infinity : max(0, (now - work.at) / 1000));
 // How long ago a finished pull request left for review, if that is what this is.
 const sentFor = (work, age) => (work.phase === 'done' && work.kind === 'pr' ? age : Infinity);
+// The machine beside whoever has jobs in the background: where it stands, its top, how many
+// jobs it stands for and since when the oldest runs, if that was recorded.
+export function jobOf(a) {
+  if (!shown(a)) return;
+  let count = 0, at;
+  for (const call of a.openTools ?? []) if (call.background) {
+    count++;
+    if (call.at && !(at <= call.at)) at = call.at;
+  }
+  if (!count) return;
+  const [sx, sy, dir] = seat(a.seat), atDesk = a.seat < desks.length;
+  return atDesk
+    ? { count, at, atDesk, x: sx + dir * 51, y: sy + 20, top: sy - 8 }
+    : { count, at, atDesk, x: sx - dir * 30, y: sy - 5, top: sy - 20 };
+}
 // The trolleys and machines that stand on the floor, as { walk, draw } to be painted in turn
 // with the people: whoever is nearer covers them.
 export function standing(g, actors, p, { still = false, now, stands = stand } = {}) {
@@ -390,10 +405,11 @@ export function standing(g, actors, p, { still = false, now, stands = stand } = 
     },
   });
   for (const a of actors) {
-    if (shown(a) && a.seat < desks.length && openWork(a).some((c) => c.background)) {
-      const [sx, sy, dir] = seat(a.seat);
-      put(sx + dir * 51, sy + 20, () => machine(g, 'open', 0, p));
-    }
+    const job = jobOf(a);
+    if (job) put(job.x, job.y, () => {
+      if (!job.atDesk) g.scale(0.7, 0.7);
+      machine(g, 'open', 0, p);
+    });
     const at = workOf(a, now);
     if (!at) continue;
     const { work, atDesk, x, y } = at, age = ageOf(work, now, still);

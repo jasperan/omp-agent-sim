@@ -182,7 +182,7 @@ export function scopedStorage(live, mode) {
   });
 }
 
-const shown = ['name', 'project', 'role', 'provider', 'model', 'state', 'at', 'tool', 'intent', 'approval', 'approvalAt', 'events',
+const shown = ['name', 'project', 'role', 'provider', 'model', 'state', 'at', 'tool', 'intent', 'approval', 'approvalAt', 'waitingAt', 'retries', 'events',
   'openTools', 'usage', 'oracle', 'savings', 'checklist', 'report', 'edits', 'casting', 'runtime'];
 // Frames from outside, such as a cartridge. Session ids are 16 hex digits and the
 // demo's begin with "demo-", so nobody here can stand in for one of them.

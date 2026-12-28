@@ -95,5 +95,7 @@ test('a recent child brings back its own old boss, not unrelated finished sessio
   const child = f.session('grove/old/Scout', begin);
   f.open();
   assert.deepEqual(new Set(f.read().map(w => w.id)), new Set([lead, child]));
-  assert.equal(f.read().find(w => w.id === lead).state, 'waiting');
+  const { state, at, waitingAt } = f.read().find(w => w.id === lead);
+  assert.equal(state, 'waiting');
+  assert.ok(waitingAt <= old && at > old, 'the wait began when its own turn ended');
 });

@@ -743,6 +743,45 @@ option {
   width: 14px;
   height: 14px;
 }
+/* What has been open the longest, a key each that leads to whoever runs it. */
+#longest {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+#longest button {
+  gap: 6px;
+  max-width: 190px;
+  padding: 3px 8px;
+  background: var(--well);
+  font-size: 12px;
+  white-space: nowrap;
+}
+#longest button:hover {
+  background: var(--hover);
+}
+#longest span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#longest b {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+#longest:not(:empty) + #stats {
+  margin-left: 0;
+}
+@media (max-width: 1300px) {
+  #longest button:nth-child(n + 2) {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  #longest {
+    display: none;
+  }
+}
 @media (max-width: 1050px) {
   #tape canvas:nth-last-child(n + 7) {
     display: none;
