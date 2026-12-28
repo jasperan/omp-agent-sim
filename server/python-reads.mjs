@@ -236,9 +236,9 @@ function follow({ nodes, walrus }, classify) {
     mayLeave = false, // It may already have ended with a zero status.
     guarded = true, // A driver error would end it with a failing status.
     touched = 0,
-    reads = 0,
     steps = 0,
     depth = 0;
+  const queries = new Set(); // Those that are certain to run
   const isSure = () => certain && frame.sure && frame.loop && frame.counts && !mayLeave;
   const step = () => ++steps > maxSteps && reject();
   function maybe(action) {
@@ -497,7 +497,7 @@ function follow({ nodes, walrus }, classify) {
     const sql = positional.length ? positional[0] : named.get('statement'),
       kind = typeof sql === 'string' ? classify(sql) : undefined;
     if (!kind) reject();
-    if (kind === 'query' && isSure() && (awaited || !on.async)) reads++;
+    if (kind === 'query' && isSure() && (awaited || !on.async)) queries.add(sql);
     return on;
   }
   function invoke({ params, body }, { positional, named, values, spread }) {
@@ -783,12 +783,13 @@ function follow({ nodes, walrus }, classify) {
   };
 
   run(nodes);
-  return reads ? { guarded } : undefined;
+  return queries.size ? { guarded, queries: [...queries] } : undefined;
 }
 
 // Describes the read that a script would perform, or returns undefined.
 // `classify` tells whether SQL text is a 'query', a harmless 'session' setting,
-// or neither. `guarded` says that a zero exit status proves the read succeeded.
+// or neither. `guarded` says that a zero exit status proves the read succeeded, and
+// `queries` holds the text of those certain to run, which the caller must not keep.
 export function pythonRead(source, classify) {
   try {
     return follow(parse(source), classify);

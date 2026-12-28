@@ -232,7 +232,7 @@ function readPython(words, input) {
     else if (!/^-(?:[BEIPqsu]+|[WX].+)$/.test(flag)) return;
   }
   const read = source === undefined ? undefined : pythonRead(source, classify);
-  return read && { ...read, path: 'driver' };
+  return read && { path: 'driver', guarded: read.guarded, client: 'python', request: describe(read.queries) };
 }
 
 function readExec(words, input) {
@@ -276,7 +276,7 @@ function readClient(words, input, inContainer, sqlplus) {
   let path;
   if (!/^\/nolog$/i.test(logon) && !(path = logonPath(logon, inContainer))) return;
   const read = readSql(input, path, inContainer);
-  return read && { ...read, sqlplus };
+  return read && { ...read, sqlplus, client: sqlplus ? 'sqlplus' : 'sqlcl' };
 }
 
 // 'dsn' for a logon that names a database to reach, 'container' for a local one
@@ -294,6 +294,36 @@ function logonPath(text, inContainer) {
 
 const literals =
   /q'\[[^]*?\]'|q'\{[^]*?\}'|q'\([^]*?\)'|q'<[^]*?>'|q'([^\s[{(<])[^]*?\1'|'(?:[^']|'')*'|"[^"]*"|--[^\n]*|\/\*[^]*?\*\//gi;
+// What a query makes use of, in fixed words. No name from the text is among them.
+const traits = Object.entries({
+  with: /^[\s(]*with\b/i,
+  join: /\bjoin\b/i,
+  where: /\bwhere\b/i,
+  aggregate: /\b(?:count|sum|avg|min|max|median|listagg)\s*\(/i,
+  group: /\bgroup\s+by\b/i,
+  order: /\border\s+(?:siblings\s+)?by\b/i,
+  limit: /\bfetch\s+(?:(?:approx(?:imate)?|exact)\s+)?(?:first|next)\b|\brownum\b/i,
+  union: /\b(?:union|intersect|minus|except)\b/i,
+  window: /\bover\s*\(/i,
+  subquery: /(?:\b(?:from|join|in|exists|select|lateral)|[,=<>])\s*\(\s*select\b/i,
+  hierarchy: /\bconnect\s+by\b/i,
+  binds: /(?<![\w:]):\w/,
+  vector: /\bvector_(?:distance|embedding)\s*\(|\b(?:to_vector|(?:cosine|l[12])_distance|inner_product)\s*\(|<(?:=|-|#)>/i,
+  approximate: /\bfetch\s+approx(?:imate)?\b/i,
+  text: /\b(?:contains|catsearch)\s*\(/i,
+  json: /\bjson(?:_\w+)?\s*\(/i,
+  catalog:
+    /\b(?:all|user|dba|cdb)_(?:tables|tab_\w+|views|objects|indexes|ind_\w+|constraints|cons_columns|users|segments|tablespaces|data_files|sequences|synonyms|triggers|source|procedures)\b|\bg?v\$\w/i,
+});
+// What may be told of the queries a call sends. Their text is not kept.
+function describe(queries) {
+  const bare = queries.map((sql) => sql.replace(literals, ' '));
+  return {
+    statements: queries.length,
+    sqlChars: queries.reduce((sum, sql) => sum + sql.trim().length, 0),
+    traits: traits.filter(([, pattern]) => bare.some((sql) => pattern.test(sql))).map(([name]) => name),
+  };
+}
 // Whether this is one query that neither locks, changes nor runs its own code.
 function isQuery(statement) {
   if (statement.includes(unknown)) return false;
@@ -325,16 +355,18 @@ function classify(sql) {
 function readSql(text, path, inContainer) {
   const lines = text.split(/\r?\n/);
   let connected = path,
-    queries = 0,
+    runs = 0,
     guard = false, // An error would end the client with a failing status.
     guarded = true,
     define = true,
     blankLines = false,
-    buffered = false;
+    buffered;
+  const queries = new Set();
   function run() {
-    if (!connected || (queries && connected !== path)) return false;
+    if (!connected || (runs && connected !== path)) return false;
     path = connected;
-    queries++;
+    runs++;
+    queries.add(buffered);
     guarded &&= guard;
     return true;
   }
@@ -362,7 +394,7 @@ function readSql(text, path, inContainer) {
         }
       }
       if ((define && /&\w/.test(statement)) || !isQuery(statement)) return;
-      buffered = true;
+      buffered = statement;
       if (ended && !run()) return;
       continue;
     }
@@ -392,7 +424,7 @@ function readSql(text, path, inContainer) {
       if (blank) blankLines = blank === 'on';
     } else if (!/^whenever\s+oserror\s/i.test(line) && !display.test(line) && !sessionOnly.test(line)) return;
   }
-  if (queries) return { path, guarded };
+  if (runs) return { path, guarded, runs, request: describe([...queries]) };
 }
 
 // A query tool of an Oracle MCP server. Its call does not say how the server
@@ -401,7 +433,8 @@ const mcpQuery = /^mcp__(?=\w*(?:oracle|sqlcl))\w+_(?:(?:run|execute|exec|read)_
 function mcpRead(args) {
   const given = ['sql', 'query', 'statement', 'sqlcl'].map((key) => args[key]).filter((value) => value !== undefined);
   if (given.length !== 1 || typeof given[0] !== 'string' || given[0].length > maxSource) return;
-  if (isQuery(given[0].trim().replace(/\s*;$/, ''))) return { path: 'mcp', seconds: defaultSeconds };
+  if (isQuery(given[0].trim().replace(/\s*;$/, '')))
+    return { path: 'mcp', seconds: defaultSeconds, client: 'mcp', request: describe(given) };
 }
 
 // Describes the read a call would perform, or returns undefined. `source` lets
@@ -435,18 +468,24 @@ const errorLine =
   /^\s*(?!ORA-280(?:02|11):)(?:(?:ORA|SP2|TNS|CPY|DPY|DPI)-\d{4,5}:|SQL Error:|Error starting at line\b)/m;
 const mcpDoubt = /\b(?:ORA|SP2|TNS|CPY|DPY|DPI)-\d{4,5}\b|^\s*(?:error|failed)\b|"(?:error|isError|success)"\s*:/im;
 
+const textOf = (content) =>
+  (Array.isArray(content) ? content : [])
+    .map((c) => c?.text)
+    .filter((text) => typeof text === 'string')
+    .join('\n');
+const exitOf = (details) => details?.exitCode ?? details?.trace?.status;
+
 // 'success' or 'failed' when the recorded result settles it, otherwise undefined.
 export function oracleOutcome(read, { content, details, isError } = {}) {
   const state = details?.async?.state;
   if (['aborted', 'cancelled'].includes(details?.status) || (state && state !== 'completed' && state !== 'failed')) return;
   if (details?.service || details?.backgroundJobs?.length) return;
-  const texts = Array.isArray(content) ? content.map((c) => c?.text).filter((text) => typeof text === 'string') : [];
-  const text = texts.join('\n');
+  const text = textOf(content);
   if (read.path === 'mcp') {
     if (errorLine.test(text)) return 'failed';
     return isError === false && text.trim() && !mcpDoubt.test(text) ? 'success' : undefined;
   }
-  const exit = details?.exitCode ?? details?.trace?.status;
+  const exit = exitOf(details);
   if (details?.timedOut || (Number.isInteger(exit) && exit !== 0)) return 'failed';
   // A refused or interrupted command has no exit status.
   if (isError || state === 'failed' || (exit !== 0 && isError !== false && state !== 'completed')) return;
@@ -456,4 +495,28 @@ export function oracleOutcome(read, { content, details, isError } = {}) {
   // Python script that handles its own errors need not print them.
   const whole = read.sqlplus && Array.isArray(content) && !details?.meta && !details?.spotlight;
   return read.guarded || whole ? 'success' : undefined;
+}
+
+// A client prints the code at the start of a line, Python after the exception's name.
+const errorCode = /(?:^\s*|\w(?:Error|Warning):\s*)(?!ORA-280(?:02|11):)((?:ORA|SP2|TNS|CPY|DPY|DPI)-\d{4,5}):/m;
+const rowCount = /^(?:(\d{1,3}(?:,\d{3}){1,4}|\d{1,15}) rows?|no rows) selected\.?[ \t\r]*$/gim;
+// What may be told of a result whose outcome is `phase`: the size of what the agent
+// received, Oracle's error code, and the rows if the client counted those of every query.
+export function oracleResponse(read, { content, details } = {}, phase) {
+  const text = textOf(content),
+    facts = Array.isArray(content) ? { responseChars: text.length } : {};
+  if (phase === 'failed') {
+    const code = errorCode.exec(text)?.[1],
+      exit = exitOf(details);
+    if (code) facts.errorCode = code;
+    facts.reason = details?.timedOut ? 'timeout' : Number.isInteger(exit) && exit !== 0 ? 'exit' : 'error';
+  } else if (!phase) {
+    const cancelled = [details?.status, details?.async?.state].some((state) => state === 'aborted' || state === 'cancelled');
+    facts.reason = cancelled ? 'cancelled' : 'unconfirmed';
+  } else if (read.runs) {
+    const counts = [...text.matchAll(rowCount)];
+    if (counts.length === read.runs)
+      facts.rows = counts.reduce((sum, [, n = '0']) => sum + Number(n.replaceAll(',', '')), 0);
+  }
+  return facts;
 }

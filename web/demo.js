@@ -232,7 +232,8 @@ function portray({ steps, arrives, leaves, quiet, job, ...who }, clock, origin) 
         input: 12 + s.intent.length, output: 4 + (s.end * 131 + s.intent.length) % 791 });
       // Illustrative, like every count here: Oracle shortened what these reads returned.
       // Only the long ones, so that the news of it stays an exception.
-      if (s.tool === 'read' && s.outcome === 'ok' && (s.end + who.name.length) % 3 === 0) events.at(-1).shortened = true;
+      if (s.tool === 'read' && s.outcome === 'ok' && (s.end + who.name.length) % 3 === 0)
+        events.at(-1).shortened = 193 + (s.end * 73 + who.name.length * 113) % 2760;
       if (s.outcome === 'failed') retries = { about: s.intent, count: retries?.about === s.intent ? retries.count + 1 : 1, at };
       else if (retries?.about === s.intent) retries = undefined;
       if (s.outcome === 'failed') state = 'error';
@@ -249,7 +250,9 @@ function portray({ steps, arrives, leaves, quiet, job, ...who }, clock, origin) 
     events.push({ at, state, tool, intent, outcome: 'finished' });
   }
   const worker = { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
-  if (shaped.length) worker.oracle = shaped.map(({ at }) => ({ id: `${who.id}-${at}`, path: 'vector', action: 'shape', phase: 'success', startedAt: at, at }));
+  if (shaped.length) worker.oracle = shaped.map(({ at, shortened }) => ({
+    id: `${who.id}-${at}`, path: 'vector', action: 'shape', phase: 'success', startedAt: at, at, savedTokens: shortened,
+  }));
   // Illustrative, like the demo's tool counts.
   if (state === 'finished' && !quiet)
     worker.savings = { at, tokens: 58 + (leaves % 23), chars: 41 + (leaves % 31), cost: 9 + (leaves % 13) };

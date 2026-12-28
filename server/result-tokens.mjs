@@ -197,8 +197,9 @@ export function createCounter(send) {
 const total = ({ count, texts }) =>
   count ?? texts.reduce((n, text) => n + countText(typeof text === 'string' ? text : JSON.stringify(text)), 0);
 const sourceOf = ({ count }) => (count === undefined ? 'o200k_base' : 'reported');
-if (!isMainThread) parentPort.on('message', ({ id, at, input, output, elapsedMs }) => {
+if (!isMainThread) parentPort.on('message', ({ id, at, input, output, elapsedMs, ticket }) => {
   const receipt = { id, at, output: total(output), outputSource: sourceOf(output) };
+  if (ticket !== undefined) receipt.ticket = ticket;
   if (input) Object.assign(receipt, { input: total(input), inputSource: sourceOf(input) });
   if (elapsedMs !== undefined) receipt.elapsedMs = elapsedMs;
   parentPort.postMessage(receipt);

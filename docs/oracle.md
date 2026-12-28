@@ -44,6 +44,15 @@ Use `/oracle-vector-agent` for savings. `/oracle-vector-agent off` leaves result
 
 [How savings are measured](savings.md) has the data, the calculations and their limits.
 
+## Request monitor
+
+Open **Building → Oracle laboratory** or [try it with sample calls](http://127.0.0.1:4317/?demo&room=laboratory). Filter by source, outcome or time, then sort by elapsed time or tokens saved. Select a row to compare both directions. Use ↑ and ↓ to step through adjacent calls. **Pause** freezes the view, not the agents.
+
+- A query can show the client, SQL features, statement size, response size, row count and Oracle error code. A library lookup can show the retrieval method, result count and top score. Some plugin calls report only an operation and outcome. No SQL, bind values, shell text, credentials or result bodies are sent to the monitor.
+- Elapsed time includes the client or bridge. A dash means not measured. An unconfirmed call has no reliable outcome. Only matched reductions count toward **Gross saved**; fetching cumulative savings doesn't earn them again. If an agent reads the original back, the detail and summary also show the net after known read-backs. **Savings lab** tracks them over longer periods.
+- Choose **By operation** to compare failure rates, median, 95th percentile and slowest completed times. Select a group to inspect its calls. Running calls stay visible even when they started before the selected time window. The strip shows starts above the line and confirmed successes and failures below it.
+- This is a window onto observed activity, not a database audit. The local server holds active calls and the latest 400 settled operations in memory, including calls reconstructed from watched logs. Bridge history starts with the server. Shared views and replays use only the signals already in the scene.
+
 ## Activity reports
 
 The Oracle memory transcript plugin saves conversation messages, not a tool audit trail. After Hours can use **Oracle Agent Memory** with the local Oracle AI Database Free container to keep separate per-agent reports. This does not require turning on Vector Agent result shaping.

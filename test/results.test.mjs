@@ -140,17 +140,39 @@ test('a finished task floats each measured saving once, on its own color, and ol
   assert.deepEqual(shown(), ['Tool tokens −20%'], 'a measure nobody took is left out');
 });
 
-test('a shortened result floats a card of its own, unlike any end-of-task saving', () => {
+test('savings sit right of the correct green output in a parallel batch, in either arrival order', () => {
   const { clouds, labels, draw, pass } = stage();
-  clouds.settle([{ id: 'child', savings: { at: 2, tokens: 50, chars: 40, cost: 10 } }]);
-  clouds.shortened('child');
+  clouds.add({ id: 'child', ticket: 1, output: 77, elapsedMs: 200 });
+  clouds.shortened({ id: 'child', ticket: 2, saved: 1234, delivered: 80 });
+  clouds.shortened({ id: 'child', ticket: 1, saved: 89, delivered: 82 });
+  clouds.add({ id: 'child', ticket: 2, output: 55 });
   draw();
-  const [card, ...savings] = labels;
-  assert.equal(card.text, 'Oracle Vector Agent success');
-  assert.ok(savings.length === 3 && savings.every(l => l.fill !== card.fill && l.y !== card.y));
+  assert.deepEqual(labels.map(l => l.text), ['+80', '~1,234 saved', '+82', '~89 saved', '200ms']);
+  for (const i of [0, 2]) {
+    const output = labels[i], saved = labels[i + 1];
+    assert.equal(output.y, saved.y);
+    assert.ok(output.x + output.half < saved.x - saved.half);
+    assert.notEqual(output.fill, saved.fill);
+  }
   pass(3300);
   draw();
-  assert.equal(labels.length, 3);
+  assert.deepEqual(labels, []);
+});
+
+test('late savings do not replay a result or reset its height', () => {
+  const { clouds, labels, draw, pass } = stage(320);
+  clouds.add({ id: 'lead', ticket: 1, output: 77 });
+  pass(900);
+  draw();
+  const y = labels[0].y;
+  clouds.shortened({ id: 'lead', ticket: 1, saved: 220 });
+  draw();
+  assert.equal(labels[0].y, y);
+  clouds.add({ id: 'lead', ticket: 2, output: 90 });
+  pass(4000);
+  clouds.shortened({ id: 'lead', ticket: 2, saved: 110 });
+  draw();
+  assert.deepEqual(labels.map(l => l.text), ['~110 saved']);
 });
 
 test('receipt units use unrounded boundaries and stay right of input and output', () => {

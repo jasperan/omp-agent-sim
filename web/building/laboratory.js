@@ -4,6 +4,7 @@ import { percent, span, tokens, usd } from './economy.js';
 import { candidates, interval, maxPairs, measure, measures, mismatch, outcomes, readPairs, recovery, repeats, summarize, usesShortening, writePairs } from './recovery.js';
 import { away, basis, choice, field, figures, make, nameOf, options, periods, periodStart, refill, roster, stylesheet, table, when } from './ledger-dom.js';
 import { demoEvents } from './economy-demo.js';
+import { monitor } from './traffic-monitor.js';
 import { box, disc } from '../scene/workbench.js';
 import { palette } from '../scene/infrastructure.js';
 
@@ -99,7 +100,17 @@ export function mount(root, api) {
     make('section', {}, make('h3', {}, 'Paired runs'),
       make('p', {}, 'Run the same task twice, once with Oracle Vector Agent off and once on, then pair the two turns here. Only finished turns from the same checkout, with the same role and models, can be paired.'),
       form, pairs));
-  root.append(stylesheet(), eco);
+  const screen = make('div', { className: 'trace' }), traffic = monitor(screen);
+  const tabs = choice('Laboratory view', [['monitor', 'Request monitor'], ['savings', 'Savings lab']], 'monitor', (tab) => {
+    eco.hidden = tab !== 'savings';
+    traffic.bar.hidden = screen.hidden = !eco.hidden;
+    if (screen.hidden) traffic.stop();
+    else traffic.update(view);
+    if (!eco.hidden) updateLab();
+  });
+  eco.hidden = true;
+  root.append(stylesheet(), make('link', { rel: 'stylesheet', href: new URL('../styles/traffic.css', import.meta.url).href }),
+    make('div', { className: 'trace-switch' }, tabs, traffic.bar), screen, eco);
 
   function counts({ all, unmatched, failed, delay }) {
     const net = all.gross - all.returned;
@@ -214,15 +225,22 @@ export function mount(root, api) {
     pairing();
     compared();
   }
+  function updateLab() {
+    events = view.demo ? demoEvents(view.workers, view.now) : view.events;
+    const mark = [view.demo, view.replay, view.local, view.partial, new Date(view.now).toDateString(), roster(view)].join('\0');
+    if (drawn?.events === events && drawn.mark === mark) return;
+    drawn = { events, mark };
+    render();
+  }
   return {
     update(next) {
       view = next;
-      events = view.demo ? demoEvents(view.workers, view.now) : view.events;
-      const mark = [view.demo, view.replay, view.local, view.partial, new Date(view.now).toDateString(), roster(view)].join('\0');
-      if (drawn?.events === events && drawn.mark === mark) return;
-      drawn = { events, mark };
-      render();
+      traffic.update(view);
+      if (!eco.hidden) updateLab();
     },
-    destroy: () => root.replaceChildren(),
+    destroy() {
+      traffic.stop();
+      root.replaceChildren();
+    },
   };
 }

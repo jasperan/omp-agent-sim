@@ -220,5 +220,5 @@ test('success needs a script that would not hide a driver error', () => {
 
 test('a read keeps no SQL, credentials or connection string', () => {
   const { source, ...kept } = read(heredoc(simple), { timeout: 60 });
-  assert.deepEqual(kept, { path: 'driver', guarded: true, seconds: 60 });
+  assert.deepEqual(kept, { path: 'driver', guarded: true, seconds: 60, client: 'python', request: { statements: 1, sqlChars: 18, traits: [] } });
 });

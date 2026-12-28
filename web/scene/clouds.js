@@ -2,7 +2,7 @@ import { displayFont } from '../panels/typeface.js';
 
 // Action receipts are independent of success ticks and assistant strokes.
 // Time begins on arrival, not at the (possibly remote) emitter's wall clock.
-const lifetime = 1950, savingsTime = 5000, successTime = 3200;
+const lifetime = 1950, savingsTime = 5000, shortenedTime = 3200;
 const inks = {
   output: { edge: '#0a372f', fill: '#91f6ae', text: '#153929' },
   input: { edge: '#0b2747', fill: '#8fcbff', text: '#0d2b4c' },
@@ -14,9 +14,7 @@ const measures = [
   ['chars', 'Tool output', { edge: '#62dba4', fill: '#0f4637' }],
   ['cost', 'Task cost', { edge: '#ff93cf', fill: '#591f4b' }],
 ];
-// Oracle Vector Agent made one tool result shorter: a gilded card in Oracle's red whose
-// rainbow keeps moving, with stars at its corners.
-const success = { label: 'Oracle Vector Agent success', edge: '#e5402f', fill: '#2b0b1c', gilded: '#ffd27a' };
+const saving = { edge: '#8965bc', fill: '#251837', gilded: '#ffd27a' };
 const rainbow = ['#ff9fb2', '#ffc78f', '#ffeb84', '#8dffb0', '#8fe2ff', '#cfb2ff', '#ffa8e6'];
 const share = (n) => (n > 0 && n < 0.1 ? '<0.1%' : `${Number(n.toFixed(1))}%`);
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
@@ -60,7 +58,7 @@ function popup(g, { k, h, pad }, x, y, w, { edge, fill, text, gilded }, label, t
     band.forEach((color, i) => colors.addColorStop(i / (band.length - 1), color));
     g.fillStyle = colors;
   }
-  g.fillText(label, Math.round(x + w / 2), y + Math.round(16 * k));
+  g.fillText(label, Math.round(x + w / 2), y + Math.round(16 * k), Math.max(1, w - 12 * k));
   if (!gilded) return;
   for (const [i, [u, v]] of [[0, 0], [w, h], [w, 0], [0, h]].entries()) {
     const arm = Math.round(k * (2 + 2 * Math.abs(Math.sin(turn * 7 + i * 1.3))));
@@ -71,15 +69,52 @@ function popup(g, { k, h, pad }, x, y, w, { edge, fill, text, gilded }, label, t
 }
 
 export function createClouds(clock = () => performance.now()) {
-  const receipts = [], settled = new Map();
+  const receipts = [], settled = new Map(), pending = new Map();
   let still = false;
-  // A measure that nobody took is left out, never shown as zero.
-  function add({ id, output, input, elapsedMs }) {
-    const parts = [];
+  // The tokenizer and the plugin can finish in either order. Never pair by
+  // worker or timestamp: parallel results often arrive in the same millisecond.
+  function remember(ticket, event) {
+    if (pending.size >= 256) pending.delete(pending.keys().next().value);
+    pending.set(ticket, event);
+  }
+  const badge = saved => ({ ...saving, label: `~${amount(saved).slice(1)} saved` });
+  function shortened({ id, ticket, saved, delivered }) {
+    if (!counted(ticket) || !counted(saved) || !saved) return;
+    const bubble = pending.get(ticket);
+    if (!bubble) return remember(ticket, { id, saved, delivered });
+    if (bubble.id !== id || !bubble.parts) return;
+    pending.delete(ticket);
+    const now = clock();
+    if (over(bubble, now) || !receipts.includes(bubble)) {
+      receipts.push({ id, at: now, life: shortenedTime, parts: [badge(saved)] });
+      return;
+    }
+    bubble.rise = (now - bubble.at) / bubble.life;
+    bubble.life = shortenedTime;
+    bubble.at = now;
+    if (counted(delivered)) bubble.parts[bubble.after - 1].label = amount(delivered);
+    bubble.parts.splice(bubble.after, 0, badge(saved));
+  }
+  function add({ id, output, input, elapsedMs, ticket, saved }) {
+    const early = pending.get(ticket);
+    if (early?.id === id && early.saved) {
+      pending.delete(ticket);
+      saved = early.saved;
+      if (counted(early.delivered)) output = early.delivered;
+    }
+    const parts = [], shorter = counted(saved) && saved > 0;
     if (counted(input)) parts.push({ ...inks.input, label: amount(input) });
     if (counted(output)) parts.push({ ...inks.output, label: amount(output) });
+    const after = parts.length;
+    if (shorter) parts.push(badge(saved));
     if (Number.isFinite(elapsedMs) && elapsedMs >= 0) parts.push({ ...inks.elapsed, label: elapsed(elapsedMs) });
-    if (parts.length) receipts.push({ id, at: clock(), life: lifetime, parts });
+    if (!parts.length) return;
+    const bubble = { id, at: clock(), life: shorter ? shortenedTime : lifetime, parts };
+    receipts.push(bubble);
+    if (!shorter && counted(ticket)) {
+      bubble.after = after;
+      remember(ticket, bubble);
+    }
   }
   // Each finished task is told once. A `quiet` look only notes what is old news.
   function settle(workers, quiet) {
@@ -91,9 +126,6 @@ export function createClouds(clock = () => performance.now()) {
         if (Number.isFinite(savings[key])) receipts.push({ id, at: clock(), life: savingsTime,
           parts: [{ ...ink, label: `${name} ${savings[key] > 0 ? '−' : ''}${share(savings[key])}` }] });
     }
-  }
-  function shortened(id) {
-    receipts.push({ id, at: clock(), life: successTime, parts: [success] });
   }
   const over = ({ at, life }, now) => now - at >= life;
   function active() {
@@ -113,18 +145,21 @@ export function createClouds(clock = () => performance.now()) {
     g.textBaseline = 'alphabetic';
     g.textAlign = 'center';
     for (let i = receipts.length - 1; i >= 0; i--) {
-      const { id, parts, at, life } = receipts[i], a = actors.find(a => a.id === id);
+      const { id, parts, at, life, rise = 0 } = receipts[i], a = actors.find(a => a.id === id);
       if (!a) continue;
       const b = body(a), anchor = X((b.x0 + b.x1) / 2);
       if (anchor < 0 || anchor >= g.canvas.width || Y(b.feet) < 0 || Y(b.y0) > g.canvas.height) continue;
       const age = Math.max(0, (now - at) / life);
       // The popups of one action keep side by side; those of others stack.
       const widths = parts.map(({ label }) => popupWidth(g, size, label));
+      const total = widths.reduce((sum, width) => sum + width, 0);
+      const space = g.canvas.width - 2 * pad - gap * (parts.length - 1);
+      if (total > space) for (let j = 0; j < widths.length; j++) widths[j] = Math.floor(widths[j] * space / total);
       const w = widths.reduce((sum, width) => sum + width + gap, -gap);
       const x = Math.max(pad, Math.min(g.canvas.width - pad - w, Math.round(anchor) - Math.round(w / 2)));
       // Leave space for the crown, pending flag and independent completion check.
       const top = Math.min(Y(b.y0) - 25 * px, Y(b.feet - 95)) - pad - k;
-      let y = Math.round(top - h - (still ? 0 : 28 * k * age));
+      let y = Math.round(top - h - (still ? 0 : 28 * k * (rise + age * (1 - rise))));
       y = Math.max(pad, y);
       const over = r => x < r.x + r.w + pad && x + w + pad > r.x && y < r.y + r.h + pad && y + h + pad > r.y;
       const taken = () => boxes.some(over);
@@ -155,5 +190,5 @@ export function createClouds(clock = () => performance.now()) {
     g.restore();
   }
   const expired = () => receipts.some((receipt) => over(receipt, clock()));
-  return { add, settle, shortened, active, expired, draw, clear: () => { receipts.length = 0; }, motion: paused => { still = paused; } };
+  return { add, settle, shortened, active, expired, draw, clear: () => { receipts.length = 0; pending.clear(); }, motion: paused => { still = paused; } };
 }

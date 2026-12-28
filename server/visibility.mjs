@@ -23,6 +23,6 @@ export function sharedWorker(worker) {
     safe.checklist = { at, total, done, items: items.map(({ status }) => ({ status })) };
   }
   if (worker.edits) safe.edits = worker.edits.map(({ at, key }) => ({ at, key: mask(key) }));
-  if (worker.oracle) safe.oracle = worker.oracle.map((read) => ({ ...read, id: mask(read.id) }));
+  if (worker.oracle) safe.oracle = worker.oracle.map(({ savedTokens, ...read }) => ({ ...read, id: mask(read.id) }));
   return safe;
 }

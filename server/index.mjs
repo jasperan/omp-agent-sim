@@ -15,6 +15,7 @@ import { localPage, sharedWorker } from './visibility.mjs';
 import { recordings, replay } from './replay.mjs';
 import { createControls } from './controls.mjs';
 import { createCounter } from './result-tokens.mjs';
+import { createTraffic } from './traffic.mjs';
 
 const port = Number(process.env.OMP_AGENT_SIM_PORT || process.env.PORT || 4317);
 const managed = process.argv.includes('--managed');
@@ -23,17 +24,18 @@ const root = resolve(process.env.OMP_SESSIONS_DIR || `${homedir()}/.omp/agent/se
 const rootId = idFor(root);
 const savings = createSavings(root);
 const journal = createJournal(root, { durable: process.env.AFTER_HOURS_JOURNAL === '1' });
-const logs = { sources: runtimeSources(), presence: new Map(), tally: savings, journal };
+const traffic = createTraffic();
+const logs = { sources: runtimeSources(), presence: new Map(), tally: savings, journal, traffic: traffic.record };
 const writes = new Map();
-const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE, stored) : null;
+const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE, stored, traffic.record) : null;
 if (reports) logs.savings = reports.savings;
 if (reports && process.env.AFTER_HOURS_REPORT_PROJECT !== undefined) {
   const path = process.env.AFTER_HOURS_REPORT_PROJECT;
   if (!path.startsWith('/')) throw new Error('AFTER_HOURS_REPORT_PROJECT must be an absolute directory');
   logs.scope = { path: realpathSync(path), ids: new Set() };
 }
-logs.shortened = (id) => {
-  const event = `event: shortened\ndata: ${JSON.stringify({ id })}\n\n`;
+logs.shortened = (id, { ticket, saved, delivered }) => {
+  const event = `event: shortened\ndata: ${JSON.stringify({ id, ticket, saved, delivered })}\n\n`;
   for (const client of clients) if (!client.writableNeedDrain) client.write(event);
 };
 const eligible = id => !logs.scope || logs.scope.ids.has(id);
@@ -84,7 +86,10 @@ const controls = createControls(relay);
 const tags = [];
 const countResult = createCounter(receipt => {
   const tag = reports && tags.shift();
-  if (tag) reports.append(tag, receipt);
+  if (tag) {
+    const { ticket, ...counts } = receipt;
+    reports.append(tag, counts);
+  }
   const event = `event: tool-tokens\ndata: ${JSON.stringify(receipt)}\n\n`;
   for (const client of clients) if (!client.writableNeedDrain) client.write(event);
 });
@@ -181,7 +186,7 @@ async function store(body, reply) {
   storing++;
   try {
     const { vault } = await import('./vault.mjs');
-    reply(200, undefined, await vault(body, journal));
+    reply(200, undefined, await vault(body, journal, traffic.record));
   } catch (e) {
     const known = Number.isInteger(e?.status) && e.status >= 400 && e.status < 600;
     if (!known) console.warn('Vault:', e?.code ?? e?.name);
@@ -265,6 +270,12 @@ createServer((req, res) => {
   if (path === '/changes') return command(req, res, controls.changes);
   if (path === '/vault') return command(req, res, store, maxVaultBody);
   if (req.method !== 'GET') return res.writeHead(403).end();
+  if (path === '/oracle-traffic') {
+    if (!localPage(req)) return res.writeHead(403).end();
+    const page = traffic.read(new URLSearchParams(req.url.slice(path.length + 1)).get('since'));
+    if (!page) return res.writeHead(204).end();
+    return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(page));
+  }
   if (path === '/health') {
     lastContact = Date.now();
     const lease = req.headers['x-omp-session'] ?? req.headers['x-omp-leave'];
