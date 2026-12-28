@@ -126,6 +126,8 @@ function inputRates({ cost, ...usage }) {
   return { fresh, held: usage.cacheRead > 0 ? rate('cacheRead') : fresh };
 }
 
+let tickets = 0; // Given to results that may prove shorter, one each in this process
+
 // Include unchanged tool results on both sides. Only a delivered local artifact
 // can earn savings; a failed rewrite leaves the original in the journal.
 // The model is sent the whole conversation for every reply, so a result keeps saving
@@ -139,23 +141,25 @@ class TaskStats {
   reread = 0; // The part of `avoided` that replies after the first one saved
   returned = 0; // What originals that were read back cost, a part of `cost`
   unpriced = 0;
-  shortened = 0;
   originals = new Map();
   receipts = new Map(); // Call ID -> a receipt whose original size isn't known yet
   held = []; // Receipts and reads of originals in the conversation
   files = new Map(); // Saved original -> its receipt
   reads = new Map(); // Outstanding call -> the receipt whose original it reads
-  constructor(ledger) {
+  // `tell` hears of a receipt once its original is known, and of each read of that original.
+  constructor(ledger, tell) {
     this.ledger = ledger;
+    this.tell = tell;
   }
 
-  // `tokens` were saved, of `whole` where the plugin recorded that.
+  // `tokens` were saved, of `whole` where the plugin recorded that. Returns what match() does.
   original(id, chars, tokens, whole) {
     if (!id || !Number.isSafeInteger(chars) || chars <= 0 || !Number.isSafeInteger(tokens) || tokens < 0) return;
     this.originals.set(id, { chars, tokens, whole: Number.isSafeInteger(whole) && whole >= tokens ? whole : undefined });
-    this.match(id);
+    return this.match(id);
   }
 
+  // Returns the ticket of a result now known to be shorter, and the tokens it saved.
   match(id) {
     const receipt = this.receipts.get(id), original = this.originals.get(id);
     if (!receipt || !original) return;
@@ -164,9 +168,9 @@ class TaskStats {
     if (original.chars <= receipt.chars) return;
     this.charsSaved += original.chars - receipt.chars;
     receipt.tokens = original.tokens;
+    receipt.original = original;
     // The plugin knows how long a token is; older versions took four characters.
     receipt.size = original.whole ? original.chars / original.whole : 4;
-    if (original.tokens > 0) this.shortened++;
     // A size that was looked up later makes up for the replies since.
     const avoided = (receipt.first + receipt.later) * original.tokens;
     this.avoided += avoided;
@@ -176,6 +180,9 @@ class TaskStats {
     for (const read of receipt.reads) returned += (read.first + read.later) * read.chars / receipt.size;
     this.returned += returned;
     if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, size: receipt.size, avoided, returned });
+    this.tell?.(receipt);
+    if (original.tokens > 0) return { ticket: receipt.ticket, saved: original.tokens,
+      ...(original.whole && { delivered: original.whole - original.tokens }) };
   }
 
   // One reply was asked for with every held receipt in place of its original.
@@ -212,7 +219,9 @@ class TaskStats {
     this.held = [];
   }
 
-  message({ role, usage, content, toolCallId, isError }) {
+  // `action` is what result-tokens.mjs knows of the action this message ended. It gets
+  // the ticket of its result. Returns what match() does.
+  message({ role, usage, content, toolCallId, toolName, isError }, at, action) {
     if (role === 'assistant') {
       if (Number.isFinite(usage?.cost?.total) && usage.cost.total > 0) this.cost += usage.cost.total;
       // A request that failed or was stopped early reports no input.
@@ -239,15 +248,18 @@ class TaskStats {
     this.chars += chars;
     const of = !isError && this.reads.get(toolCallId);
     if (of) {
-      const read = { of, chars, first: 0, later: 0 };
+      const read = { of, at, chars, first: 0, later: 0 };
       of.reads.push(read);
       this.held.push(read);
+      if (of.original) this.tell?.(of);
     } else if (artifact && toolCallId) {
-      const receipt = { chars, first: 0, later: 0, reads: [], event: this.ledger?.receipt(toolCallId, artifact) };
+      const receipt = { id: toolCallId, ticket: ++tickets, tool: toolName, at, chars, first: 0, later: 0, reads: [],
+        event: this.ledger?.receipt(toolCallId, artifact) };
+      if (action) action.ticket = receipt.ticket;
       this.files.set(savedAs(artifact), receipt);
       this.receipts.set(toolCallId, receipt);
       this.held.push(receipt);
-      this.match(toolCallId);
+      return this.match(toolCallId);
     }
   }
 }
@@ -272,6 +284,9 @@ function taskSavings(counted, done, at) {
   if (tokens > 0 || chars > 0 || cost > 0) return { at, tokens, chars, cost };
 }
 
+// The tools whose results Oracle Vector Agent shortens. An MCP tool's name could say more.
+const shapedTool = (name) => (name === 'bash' || name === 'read' ? name : /^mcp__/.test(name) ? 'mcp' : 'other');
+
 // Follows one append-only session. The bytes before the offset reveal a file
 // that was replaced or rewritten in place.
 class Session {
@@ -281,7 +296,10 @@ class Session {
   size;
   mtimeMs;
   linked = false;
-  shortened = 0; // Results found to be shortened by lines that are news.
+  shortened = []; // Results found to be shortened by lines that are news.
+  traces; // Rows about Oracle operations not passed on yet, if anyone wants them
+  tracedUntil = 0; // Rows up to this time were passed on before the session was dropped.
+  shapes = new Map(); // Call ID -> the row about its shortened result
   leftAt = 0; // When an open main session closed its link.
   // `tree` is the ID of the main session it belongs to.
   constructor(file, { who, translator }, journal, tree) {
@@ -291,6 +309,40 @@ class Session {
     this.journal = journal;
     this.tree = tree;
     this.signals = new Signals(!who.parent);
+  }
+
+  trace(row, callId) {
+    // A session can begin with a copy of another's records.
+    if (row.at < this.createdAt) return;
+    if (callId) this.shapes.set(callId, row);
+    if (row.at > this.tracedUntil) this.traces.push(row);
+  }
+  // Sizes count only for the very result that the agent was given.
+  traceShape({ id, tool, at, chars, tokens, size, original, reads, event }) {
+    const row = this.shapes.get(id);
+    if (!row || Math.max(row.at, at, reads.at(-1)?.at ?? 0) <= this.tracedUntil) return;
+    const sum = (value) => reads.reduce((total, read) => total + value(read), 0);
+    this.traces.push({
+      ...row,
+      tool: shapedTool(tool),
+      originalChars: original.chars,
+      deliveredChars: chars,
+      ...(original.whole && { originalTokens: original.whole }),
+      savedTokens: tokens,
+      ...(at && { deliveredAt: at }),
+      ...(event && { ref: event.ref }),
+      ...(reads.length && {
+        readBacks: reads.length,
+        returnedChars: sum((read) => read.chars),
+        returnedTokens: sum((read) => Math.ceil(read.chars / size)),
+      }),
+    });
+  }
+  stats() {
+    return new TaskStats(this.ledger, receipt => {
+      this.signals.measured(receipt.id, receipt.tokens);
+      if (this.traces) this.traceShape(receipt);
+    });
   }
 
   // Returns the records that ended an action, each with that `action`. A session
@@ -331,13 +383,14 @@ class Session {
         if (event && action.elapsedMs !== undefined && action.elapsedMs !== event.durationMs) event.elapsedMs = action.elapsedMs;
       }
       if (record) this.ledger?.push(record, action);
-      const before = this.task?.shortened;
-      if (record?.type === 'message' && record.message) this.task?.message(record.message);
+      let pair;
+      if (record?.type === 'message' && record.message)
+        pair = this.task?.message(record.message, Date.parse(record.timestamp), action);
       if (record?.type === 'compaction') this.task?.compacted();
       if (record?.type === 'custom' && record.customType === 'after-hours:vector-reduction' &&
           this.sessionId && record.data?.session === this.sessionId) {
         const { reduction: value, saved, callId, originalChars, savedTokens, originalTokens } = record.data;
-        if (originalChars) this.task?.original(callId, originalChars, savedTokens, originalTokens);
+        if (originalChars) pair = this.task?.original(callId, originalChars, savedTokens, originalTokens);
         if (!Number.isFinite(value) || value <= 0 || value > 100) this.vector = undefined;
         else {
           // The plugin logs the unrounded ratio: 100 * saved / original tool tokens.
@@ -347,7 +400,7 @@ class Session {
             : { ...this.vector, reduction: value, partial: true, retryAt: 0 };
         }
       }
-      if (this.task?.shortened > before && Date.parse(record.timestamp) > since) this.shortened++;
+      if (pair && Date.parse(record.timestamp) > since) this.shortened.push(pair);
       if (action && at > since) results.push({ ...record, action, event });
     };
     const end =
@@ -362,13 +415,21 @@ class Session {
   }
   // Long histories start near the end, widened until a whole turn is visible.
   open(fd, size, since) {
+    // A log that was rewritten may no longer tell how these ended.
+    this.signals.lapse(Infinity);
+    const waiting = this.traces?.length;
     for (let span = tailSize; ; span *= 4) {
       const from = Math.max(0, size - span),
         bytes = slice(fd, from, size);
       this.signals = new Signals(!this.who.parent);
       this.signals.partial = from > 0;
+      if (this.traces) {
+        this.signals.trace = (row, callId) => this.trace(row, callId);
+        this.traces.length = waiting;
+        this.shapes.clear();
+      }
       this.createdAt = undefined;
-      this.shortened = 0;
+      this.shortened = [];
       this.sessionId = this.vector = this.task = undefined;
       this.scope?.ids.delete(this.who.id);
       this.marks = new Postmarks(this.who);
@@ -387,7 +448,7 @@ class Session {
     this.sessionId = this.signals.session = record.id;
     this.vector = this.task = undefined;
     if (!this.scope) {
-      if (!this.translator) this.task = new TaskStats(this.ledger);
+      if (!this.translator) this.task = this.stats();
       return;
     }
     this.scope.ids.delete(this.who.id);
@@ -396,7 +457,7 @@ class Session {
     try {
       if (realpathSync(record.cwd) === this.scope.path) {
         this.scope.ids.add(this.who.id);
-        this.task = new TaskStats(this.ledger);
+        this.task = this.stats();
       }
     } catch { /* Missing or inaccessible working directories stay out of scope. */ }
   }
@@ -420,10 +481,14 @@ class Session {
 // onResult(id, record) is told of each action that ends from now on, once.
 // `record.action` is what result-tokens.mjs knows of it, raw text included.
 // `sources` are the logs of other runtimes, as runtimeSources() returns them.
-// `tally` keeps what Oracle saved each day; `shortened` hears of every tool result that
-// Oracle Vector Agent made shorter, once it was delivered. `journal` takes in everything
-// that is read, as createJournal() returns it.
-export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope, savings, tally: daily, shortened, journal } = {}) {
+// `tally` keeps what Oracle saved each day. `shortened(id, { ticket, saved })` hears of every
+// tool result that Oracle Vector Agent made shorter, once it was delivered, with the tokens
+// saved. onResult() gets the same ticket as `record.action.ticket`, before or after.
+// `journal` takes in everything that is read, as createJournal() returns it.
+// `traffic(row)` hears of each step of every Oracle operation the sessions record, also of
+// those from before the office opened. A row is complete and replaces the one before it with
+// the same `worker` and `id`. It holds only fixed words, sizes, times and digests.
+export function watchOffice(root, publish, linked = () => [], onResult, { sources: others = [], presence = new Map(), scope, savings, tally: daily, shortened, journal, traffic } = {}) {
   const files = new Map(), // Path -> Session
     dirs = new Map(), // Path -> its listener
     pending = new Map(), // Path -> the source it belongs to
@@ -452,9 +517,14 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
     const known = new Set(Array.from(files.values(), ({ who }) => who.id));
     if (added.some((id) => !known.has(id))) enqueue(root, sources[0]);
   }
+  function deliver({ who, traces }) {
+    if (traces) for (const row of traces.splice(0)) traffic({ ...row, worker: who.id });
+  }
   function forget(file) {
     const session = files.get(file);
     if (session) {
+      session.signals.lapse(Infinity);
+      deliver(session);
       past.set(file, { at: Date.now(), counted: session.counted });
       files.delete(file);
     }
@@ -483,6 +553,8 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
     }
     for (const [file, session] of files) {
       const { who, signals, mtimeMs } = session;
+      signals.lapse(now);
+      deliver(session);
       const { role, provider, model, usage, waits, tool, intent, events } = signals;
       const stays = open(who);
       // A lead can be silent (or finish its response) while delegated jobs run.
@@ -576,6 +648,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
                 for (const [id, chars, tokens] of result.originals ?? [])
                   task?.original(id, chars, tokens);
                 session.ledger?.flush();
+                deliver(session);
                 credit(session);
               } else vector.retryAt = Date.now() + 30_000;
             });
@@ -636,17 +709,19 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
           session.read();
           return credit(session);
         }
+        if (traffic) session.traces = [];
         // Only what was logged since the office opened, or since this session
         // was last read, is news.
         const prior = past.get(file);
         session.counted = prior?.counted;
+        session.tracedUntil = prior?.at ?? 0;
         results = session.read(Math.max(began, prior?.at ?? 0));
         past.delete(file);
       } else if (session.ino === stat.ino && session.size === stat.size && session.mtimeMs === stat.mtimeMs) return;
       else results = session.read();
       files.set(file, session);
       credit(session);
-      for (; session.shortened; session.shortened--) shortened?.(session.who.id);
+      for (const pair of session.shortened.splice(0)) shortened?.(session.who.id, pair);
       if (source === sources[0] && session.who.parent && !session.signals.done) {
         const parent = dirname(file) + '.jsonl';
         if (!files.has(parent)) update(parent, source, true);
@@ -655,6 +730,7 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
       if (e.code !== 'ENOENT') console.warn('Session read:', e.code ?? e.name);
       return forget(file);
     }
+    deliver(session);
     if (onResult) for (const record of results) onResult(session.who.id, record, source === sources[0] ? session.who : undefined);
   }
   function enqueue(path, source) {

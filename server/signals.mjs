@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { confirmsStart, oracleOutcome, oracleRead } from './oracle.mjs';
+import { confirmsStart, oracleOutcome, oracleRead, oracleResponse } from './oracle.mjs';
 import { confirmsEdit } from './postmarks.mjs';
 import { modelProvider } from './provider.mjs';
 import { checklist, testReport } from './records.mjs';
@@ -224,6 +224,11 @@ export class Signals {
   // Told of each event as it is logged, with the call it belongs to. An event may
   // gain an artifact until push() returns. Only the server's journal listens.
   tell;
+  // Told of each step of every Oracle operation, as a complete row, with the ID of the
+  // tool call that a row about a shortened result belongs to. The rows of one operation
+  // share an ID. An 'unknown' one may still be settled by a later record.
+  trace;
+  #traced = new Map(); // Row ID -> { row, op, lapsed } of an operation not settled yet
   #waitingAt = 0; // When the turn ended with background work still running
   #driver; // Operations observed inside the session's Python worker.
   #selected; // When the model was last switched, once any model is known
@@ -243,6 +248,10 @@ export class Signals {
   }
 
   push(record) {
+    this.#take(record);
+    if (this.#traced.size) this.#dropTraces(Date.parse(record?.timestamp));
+  }
+  #take(record) {
     if (!record || typeof record !== 'object') return;
     if (record.type === 'session') this.session = record.id;
     if (record.type === 'session_init') {
@@ -381,11 +390,14 @@ export class Signals {
     const { id, action, phase } = data ?? {};
     if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id) || !driverActions.has(action)) return;
     if (phase === 'running') {
+      this.#traceStart({ id, path: 'driver', action, client: 'plugin', phase, at, startedAt: at }, { until: at + driverTimeout });
       this.#driver ??= new Map();
       if (this.#driver.size >= keepReads) this.#driver.delete(this.#driver.keys().next().value);
       this.#driver.set(id, { id, path: 'driver', action, phase, at });
       return;
     }
+    const traced = this.#traced.get(id)?.row;
+    if (traced?.action === action && at >= traced.at && ['success', 'failed'].includes(phase)) this.#traceEnd(id, phase, at);
     const start = this.#driver?.get(id);
     if (!start || start.action !== action || at < start.at || !['success', 'failed'].includes(phase)) return;
     this.#driver.delete(id);
@@ -393,7 +405,7 @@ export class Signals {
   }
   // An unconfirmed or abandoned operation never generates a successful return.
   oracleReads(now = 0, running = true) {
-    const rows = [...this.#reads];
+    const rows = this.#reads.map(entry => entry.op);
     if (this.#driver && !this.#closed)
       for (const op of this.#driver.values()) if (now < op.at + driverTimeout) rows.push(op);
     if (running)
@@ -426,6 +438,7 @@ export class Signals {
       .digest('hex')
       .slice(0, 16);
     this.#timeRead(read, at);
+    if (!this.#approvals.has(id)) this.#traceRead(read);
   }
   #timeRead(read, at) {
     read.since = at;
@@ -434,9 +447,11 @@ export class Signals {
   #endRead(toolCallId, call, result, at) {
     const { read } = call;
     call.read = undefined;
+    if (!read?.id) return;
     // A call that ended while awaiting permission never ran.
-    if (!read?.id || this.#approvals.has(toolCallId)) return;
+    if (this.#approvals.has(toolCallId)) return this.#traceEnd(read.id, 'unknown', at, { reason: 'refused' });
     const phase = oracleOutcome(read, result);
+    if (this.trace) this.#traceEnd(read.id, phase ?? 'unknown', at, oracleResponse(read, result, phase));
     if (!phase) return;
     this.#rememberRead({ id: read.id, path: read.path, phase, at, startedAt: read.since });
   }
@@ -446,10 +461,58 @@ export class Signals {
     if (!this.session || data?.session !== this.session) return;
     const id = createHash('sha256').update(JSON.stringify([this.session, data.callId, at])).digest('hex').slice(0, 16);
     const answered = Number.isFinite(data.reduction) && data.reduction > 0 && data.reduction <= 100;
-    this.#rememberRead({ id, path: 'vector', action: 'shape', phase: answered ? 'success' : 'unknown', at, startedAt: at });
+    const row = { id, path: 'vector', action: 'shape', phase: answered ? 'success' : 'unknown', at };
+    this.#rememberRead({ ...row, startedAt: at }, data.callId);
+    // The log doesn't tell when that work began.
+    this.trace?.({ ...row, client: 'plugin', ...(!answered && { reason: 'unconfirmed' }) }, data.callId);
   }
-  #rememberRead(op) {
-    this.#reads.push(op);
+  #traceStart(row, op) {
+    if (!this.trace) return;
+    this.#traced.set(row.id, { row, op });
+    this.trace(row);
+  }
+  #traceRead(read) {
+    const { id, path, client, request, since: at } = read;
+    this.#traceStart(
+      { id, path, action: 'query', client, tool: path === 'mcp' ? 'mcp' : 'bash', phase: 'running', at, startedAt: at, ...request },
+      read,
+    );
+  }
+  #traceEnd(id, phase, at, facts) {
+    const open = this.#traced.get(id);
+    if (!open) return;
+    this.#traced.delete(id);
+    this.trace({ ...open.row, phase, at, ...facts });
+  }
+  // Nothing more may be heard of an operation, but its outcome would still count.
+  #traceLapse(open, at, reason) {
+    if (open.lapsed) return;
+    open.lapsed = true;
+    this.trace({ ...open.row, phase: 'unknown', at, reason });
+  }
+  // Calls whose turn or session ended no longer get a result here.
+  #dropTraces(at) {
+    const followed = new Set();
+    for (const calls of [this.#calls, this.#jobs]) for (const { read } of calls.values()) if (read?.id) followed.add(read.id);
+    for (const [id, open] of this.#traced) {
+      const inline = open.row.client !== 'plugin';
+      if (inline ? followed.has(id) : !this.#closed) continue;
+      this.#traceLapse(open, at, 'ended');
+      if (inline) this.#traced.delete(id);
+    }
+  }
+  // Gives up on operations whose time limit has passed. The log doesn't say when
+  // they ended, so the time of such a row stays that of the start.
+  lapse(now) {
+    for (const open of this.#traced.values()) if (now >= open.op.until) this.#traceLapse(open, open.row.at, 'no-answer');
+  }
+  // Only after the delivered result matches the reduction. Keep call IDs out of snapshots.
+  measured(callId, savedTokens) {
+    const entry = this.#reads.findLast(e => e.callId === callId);
+    if (entry) entry.op.savedTokens = savedTokens;
+  }
+  #rememberRead(op, callId) {
+    this.#reads.push({ op, callId });
     if (this.#reads.length > keepReads) this.#reads.shift();
   }
   #show(state, at, call) {
@@ -514,7 +577,12 @@ export class Signals {
     if (call.tool === 'yield' && this.role === 'reviewer' && details?.status === 'success' && !details.type) return 'review';
   }
   #request(data, at) {
-    if (data?.toolCallId) this.#approvals.set(data.toolCallId, { owner: data.parentToolCallId ?? data.toolCallId, at });
+    const id = data?.toolCallId;
+    if (!id) return;
+    this.#approvals.set(id, { owner: data.parentToolCallId ?? id, at });
+    // A call may be logged as started before the user is asked about it.
+    const open = this.#traced.get((this.#calls.get(id) ?? this.#jobs.get(id))?.read?.id);
+    if (open) this.#traceLapse(open, at, 'approval');
   }
   // A permitted command starts only now; a refused one never does.
   #resolve(data, at) {
@@ -522,8 +590,13 @@ export class Signals {
     if (!this.#approvals.delete(id)) return;
     const call = this.#calls.get(id) ?? this.#jobs.get(id);
     if (!call?.read) return;
-    if (data.approved !== true) call.read = undefined;
-    else if (call.read.id) this.#timeRead(call.read, at);
+    if (data.approved !== true) {
+      this.#traceEnd(call.read.id, 'unknown', at, { reason: 'refused' });
+      call.read = undefined;
+    } else if (call.read.id) {
+      this.#timeRead(call.read, at);
+      this.#traceRead(call.read);
+    }
   }
   #clear() {
     this.#calls.clear();

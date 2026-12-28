@@ -346,8 +346,7 @@ function sync(initial = false) {
     if (!initial && previousDemo !== undefined)
       for (const w of view.workers) for (const e of w.events)
         if (e.at > previousDemo && e.output !== undefined) {
-          clouds.add({ id: w.id, input: e.input, output: e.output, elapsedMs: e.durationMs });
-          if (e.shortened) clouds.shortened(w.id);
+          clouds.add({ id: w.id, input: e.input, output: e.output, elapsedMs: e.durationMs, saved: e.shortened });
         }
     previousDemo = now();
   }
@@ -1008,7 +1007,7 @@ function connect() {
   // Sent once, as it happens, so reconnecting never brings an old one back.
   stream.addEventListener('shortened', (e) => {
     if (demo || recorded || !feed.connected || hidden()) return;
-    clouds.shortened(JSON.parse(e.data).id);
+    clouds.shortened(JSON.parse(e.data));
     dirty = true;
   });
   stream.addEventListener('generation', (e) => {

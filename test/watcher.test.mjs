@@ -82,7 +82,10 @@ test('each tool result confirmed shorter is told once, as it happens and never f
   writeFileSync(file, line({ type: 'session', id: 'one' }) + line({ type: 'message', message: calls('read') }) + pair('history'));
   const told = [];
   let watcher;
-  const open = () => { watcher = watchOffice(root, () => {}, undefined, undefined, { shortened: (id) => told.push(id) }); };
+  const tickets = [];
+  const open = () => { watcher = watchOffice(root, () => {}, undefined, (_, { action }) => {
+    if (action.ticket) tickets.push(action.ticket);
+  }, { shortened: (id, data) => told.push({ id, ...data }) }); };
   t.after(() => { watcher.stop(); rmSync(root, { recursive: true, force: true }); });
   const settle = () => new Promise(resolve => setTimeout(resolve, 250));
   open();
@@ -99,7 +102,8 @@ test('each tool result confirmed shorter is told once, as it happens and never f
   appendFileSync(file, line(record('early', sizes)) + line(delivered('early', short)) + pair('second') + line(record('second', sizes)));
   await settle();
   const { id } = identity(root, file);
-  assert.deepEqual(told, [id, id]);
+  assert.deepEqual(told, tickets.slice(-2).map(ticket => ({ id, ticket, saved: 40 })));
+  assert.notEqual(told[0].ticket, told[1].ticket);
   watcher.stop();
   open();
   await settle();

@@ -13,7 +13,7 @@ Open **Building** (`E`) and cross the bridge **To the east wing**, or choose a r
 | **Control tower** | See who holds up whom, waits that go in circles, files several agents touched, and commands that keep failing. |
 | **Evidence factory** | Open one folder per turn, with its files, handoffs, tests, reported cost and gaps. |
 | **Power station** | Read costs by project, model or turn, and set limits that warn you. |
-| **Oracle laboratory** | Compare what shortening removed with what agents had to read back. |
+| **Oracle laboratory** | Inspect [requests and replies](oracle.md#request-monitor), then open **Savings lab** to compare what shortening removed with what agents had to read back. |
 | **Academy** | Look up what each worker has done, and run the same task with different setups. |
 | **Museum** | Visit releases, the project garden, trophies and the daily paper. |
 | **Cartridge arcade** | Play a recording, annotate it and pass it on. |

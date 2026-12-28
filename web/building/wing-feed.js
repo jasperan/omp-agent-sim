@@ -36,7 +36,7 @@ export function eventsOf(w, demo = false) {
       const event = add('result', at, { ...facts, outcome, durationMs });
       if (facts.artifact === 'edit' || facts.artifact === 'create') confirmed.set(at, event);
       // Illustrative, like every count in the demo.
-      if (e.shortened) add('shorten', at, { tool, saved: e.output * 2 });
+      if (e.shortened) add('shorten', at, { tool, saved: e.shortened, input: e.output + e.shortened, output: e.output });
     }
   }
   for (const { at, key } of w.edits ?? []) {

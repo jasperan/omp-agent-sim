@@ -60,5 +60,9 @@ test('Oracle Vector Agent work on a tool result is a call, answered only when va
   assert.deepEqual(sample(5), [false]);
   shape(2000, { session: 'mine', reduction: 40, saved: 5, callId: 'private' });
   assert.deepEqual(sample(2001), [false, true]);
+  s.measured('private', 42);
+  assert.equal(s.oracle.at(-1).savedTokens, 42);
+  assert.equal(s.oracle[0].savedTokens, undefined);
+  assert.equal(sharedWorker({ oracle: s.oracle }).oracle.at(-1).savedTokens, undefined);
   assert.doesNotMatch(JSON.stringify(s.oracle), /private|skipped|mine/);
 });
