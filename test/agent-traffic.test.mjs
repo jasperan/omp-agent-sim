@@ -205,7 +205,7 @@ test('a background query is settled by its job', (t) => {
 test('savings are told only of the result that was delivered shorter, in either order', (t) => {
   const o = office(t),
     short = cut('x'.repeat(40));
-  o.log(calls(['late'], ['early'], ['whole'], ['none'], ['tool', {}, 'mcp__SECRET_run']));
+  o.log(calls(['late', { command: 'cd SECRET && npm test | tail -9' }], ['early', { command: 'git log SECRET' }], ['whole', { command: 'ls' }], ['none'], ['tool', {}, 'mcp__SECRET_run']));
   const delivered = o.log(result('late', short));
   const shaped = o.log(reduction('late'));
   o.log(reduction('early', { reduction: null }), result('early', cut('y'.repeat(40), '2')));
@@ -217,11 +217,13 @@ test('savings are told only of the result that was delivered shorter, in either 
   const [late, early, whole, none, tool] = o.latest;
   const recent = JSON.parse(o.snapshots.at(-1)).workers[0].oracle;
   assert.deepEqual(recent.map(op => op.savedTokens), [60, 60, undefined, undefined, 60]);
+  assert.deepEqual(recent.map(op => op.category), ['test', 'git', undefined, undefined, 'mcp']);
+  assert.deepEqual(o.latest.map(row => row.category), ['test', 'git', undefined, undefined, 'mcp']);
   assert.equal(o.latest.length, 5);
   const shortened = JSON.parse(journal.read()).events.filter(({ kind }) => kind === 'shorten');
   assert.deepEqual(late, {
     id: late.id, worker: identity(o.root, o.file).id, path: 'vector', action: 'shape', client: 'plugin', phase: 'success', at: shaped,
-    tool: 'bash', originalChars: 400, deliveredChars: short.length, originalTokens: 100, savedTokens: 60, deliveredAt: delivered,
+    tool: 'bash', category: 'test', originalChars: 400, deliveredChars: short.length, originalTokens: 100, savedTokens: 60, deliveredAt: delivered,
     ref: shortened[0].ref,
   });
   assert.match(late.ref, hex);
@@ -237,10 +239,24 @@ test('reads of an original are added to the row of its shortened result', (t) =>
   for (const id of ['b', 'c'])
     o.log(calls([id, { path: 'local://1.log:1-5' }, 'read']), result(id, 'x'.repeat(10), {}, { toolName: 'read' }));
   o.log(calls(['d', { path: 'local://1.log' }, 'read']), result('d', 'x'.repeat(99), {}, { toolName: 'read', isError: true }));
+  o.log(calls(['e', { command: 'grep x local://1.log | head' }], ['f', { command: 'grep x local://9.log' }]), result('e', 'x'.repeat(12)), result('f', 'x'.repeat(50)));
   o.open();
   assert.equal(o.latest.length, 1);
   const [{ savedTokens, readBacks, returnedChars, returnedTokens }] = o.latest;
-  assert.deepEqual({ savedTokens, readBacks, returnedChars, returnedTokens }, { savedTokens: 60, readBacks: 2, returnedChars: 20, returnedTokens: 6 });
+  assert.deepEqual({ savedTokens, readBacks, returnedChars, returnedTokens }, { savedTokens: 60, readBacks: 3, returnedChars: 32, returnedTokens: 9 });
+});
+
+test('a shortened result is still shown after the operations of the results beside it', (t) => {
+  const o = office(t);
+  o.log(calls(['a', { command: 'pytest' }], ['b', { command: 'cat a.py' }]), reduction('a'));
+  for (let i = 0; i < 10; i++) {
+    const id = i.toString(16).padStart(16, '0');
+    o.log(plugin(id, 'store', 'running'), plugin(id, 'store', 'success'));
+  }
+  o.log(result('a', cut('x')), result('b', cut('y', '2')), reduction('b'));
+  o.open();
+  const shapes = JSON.parse(o.snapshots.at(-1)).workers[0].oracle.filter(({ path }) => path === 'vector');
+  assert.deepEqual(shapes.map(({ category, savedTokens }) => [category, savedTokens]), [['test', 60], ['source', 60]]);
 });
 
 test('records copied from another session are not traced again', (t) => {
@@ -274,7 +290,7 @@ test('each shorter result carries the ticket and the tokens of its own delivery'
   o.log(calls(['a'], ['b'], ['c'], ['d']), result('a', cut('x', '1')), reduction('b', { savedTokens: 30 }), result('b', cut('x', '2')));
   o.log(result('c', 'whole'), reduction('c'), result('d', cut('x', '4')), reduction('d', { savedTokens: 0 }), reduction('a'));
   await o.settle();
-  assert.deepEqual(told, [{ ticket: tickets.get('b'), saved: 30, delivered: 70 }, { ticket: tickets.get('a'), saved: 60, delivered: 40 }]);
+  assert.deepEqual(told, [{ ticket: tickets.get('b'), saved: 30, delivered: 70, category: 'other' }, { ticket: tickets.get('a'), saved: 60, delivered: 40, category: 'other' }]);
   assert.equal(new Set([...tickets.values()]).size, 4, 'one each, and none for the result that names no original');
   assert.equal(tickets.get('c'), undefined);
 });

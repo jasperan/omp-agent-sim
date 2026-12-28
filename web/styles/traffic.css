@@ -1,4 +1,6 @@
 /* The amber and cyan legs follow the trails in the server room. */
+/* Only the hall scrolls, including when a focused control comes into view. */
+.ah-wing[data-room=laboratory] { overflow: clip; }
 .ah-wing[data-room=laboratory] .wing-about,
 .wing[data-room=laboratory] [hidden], .trace-back { display: none; }
 .ah-wing[data-room=laboratory] .wing-art { height: clamp(46px, 7vh, 82px); object-fit: cover; flex: none; }
@@ -10,7 +12,34 @@
   justify-content: space-between;
   gap: 10px;
 }
-.trace-switch { margin-bottom: 14px; }
+.saved-rank { min-width: 103px; }
+.saved-rank i { display: block; height: 3px; margin-top: 4px; background: var(--mint); }
+.quota { margin: 0 0 20px; font-size: 14px; }
+.quota header, .quota-account, .quota-window > div:first-child { display: flex; align-items: center; gap: 12px; }
+.quota header { flex-wrap: wrap; margin-bottom: 12px; }
+.quota header h3 { margin: 0; }
+.quota header button { margin-left: auto; }
+.quota small { color: var(--muted); font: 12px/1.5 var(--mono); }
+.quota-account { padding: 14px 0; border-top: 1px solid var(--edge); }
+.quota-provider { flex: 0 0 176px; }
+.quota-provider strong { display: block; margin-bottom: 3px; color: var(--paper); }
+.quota-windows { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr)); gap: 14px 28px; }
+.quota-window > div:first-child { justify-content: space-between; }
+.quota-window b { color: var(--paper); font: bold 13px var(--mono); }
+.quota-track { height: 7px; background: var(--edge); margin: 7px 0 4px; }
+.quota-track i { display: block; height: 100%; background: var(--mint); }
+.quota-window[data-level=watch] i { background: var(--gold); }
+.quota-window[data-level=high] i { background: var(--coral); }
+.quota summary { cursor: pointer; color: var(--mint); padding: 8px 0; }
+.trace-switch {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--ink);
+  padding: 6px 0;
+  margin: -6px 0 8px;
+}
+.ah-wing[data-room=laboratory] .wing-hall { scroll-padding-top: 60px; }
 .trace-switch .eco-choice { margin: 0; display: flex; gap: 4px; }
 .trace-watch { color: var(--muted); font-size: 13px; }
 .trace-watch span::before, .trace-state::before {
@@ -159,6 +188,18 @@
   .trace-tools:not(.expanded) :is(select,.trace-toggle) { display: none; }
   .trace-filters { display: block; }
   .trace-switch { flex-wrap: wrap; }
+  .eco .saved-table :is(tbody, th) { display: block; }
+  .saved-table thead { display: none; }
+  .saved-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-bottom: 16px; }
+  .eco .saved-table th { grid-column: 1 / -1; padding: 6px 8px; background: var(--well); }
+  .eco .saved-table td.n { display: flex; justify-content: space-between; gap: 6px; padding: 6px 0; font-size: 12px; }
+  .saved-table td::before { content: attr(data-label); color: var(--muted); text-align: left; }
+  .saved-table td:nth-child(8) { grid-column: 1 / -1; order: 2; }
+  .saved-table td:nth-child(9) { grid-column: 1 / -1; order: 1; }
+  .saved-table td small { display: inline; margin-left: 6px; }
+  .quota-account { display: block; }
+  .quota-provider { margin-bottom: 12px; }
+  .quota-provider strong { display: inline; margin-right: 10px; }
   .trace-rows { overflow: visible; }
   .trace-groups :is(table, tbody, th) { display: block; }
   .trace-groups tr { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 10px; }
@@ -170,9 +211,12 @@
 }
 @media (max-width: 590px) {
   .wing[data-room=laboratory] { padding: 12px; }
-  .trace-switch { gap: 6px; margin-bottom: 8px; }
+  .trace-switch { gap: 6px; margin-bottom: 2px; }
+  .ah-wing[data-room=laboratory] .wing-hall { scroll-padding-top: 115px; }
   .trace-switch .eco-choice, .trace-watch { width: 100%; }
-  .trace-switch .eco-choice button { flex: 1; font-size: 13px; padding-inline: 4px; }
+  .trace-switch .eco-choice button { flex: 1; font-size: 13px; padding-inline: 4px; white-space: normal; }
+  .quota header { gap: 6px; }
+  .quota header small { order: 2; width: 100%; }
   .trace-summary > div { padding-inline: 7px; }
   .trace-volume small { display: none; }
   .trace-volume > div { gap: 1px; }

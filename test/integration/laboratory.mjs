@@ -14,7 +14,8 @@ test('Oracle laboratory: private traffic, two-phase updates, pause, keyboard and
   const custom = (customType, data) => line({ type: 'custom', customType, data });
   const id = 'aabbccdd44332211', driver = phase => custom('after-hours:oracledb', { id, action: 'rerank', phase });
   writeFileSync(file, line({ type: 'session', id: 'one', cwd: root }) + message({ role: 'user', content: 'go' }));
-  const o = await openOffice({ settings: { OMP_SESSIONS_DIR: root, AFTER_HOURS_VAULT: '0' } });
+  // Deliberately no OMP executable: this test must never query a developer's accounts.
+  const o = await openOffice({ settings: { OMP_SESSIONS_DIR: root, AFTER_HOURS_VAULT: '0', PATH: root } });
   t.after(async () => { await o.close(); rmSync(root, { recursive: true, force: true }); });
   const { evaluate, call, origin } = o;
   const node = selector => `document.querySelector(${JSON.stringify(selector)})`;
@@ -31,6 +32,7 @@ test('Oracle laboratory: private traffic, two-phase updates, pause, keyboard and
   }
   for (const headers of [{}, { 'sec-fetch-site': 'same-origin', referer: origin, 'x-forwarded-host': 'remote' }]) {
     assert.equal((await fetch(origin + 'oracle-traffic', { headers })).status, 403);
+    assert.equal((await fetch(origin + 'omp-usage', { headers: { ...headers, 'X-After-Hours': 'limits' } })).status, 403);
   }
   // Observe the text the office paints, including its position and gradient.
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `{
@@ -60,7 +62,8 @@ test('Oracle laboratory: private traffic, two-phase updates, pause, keyboard and
   appendFileSync(file, driver('success'));
   const saved = callId => custom('after-hours:vector-reduction', { session: 'one', callId, reduction: 60, saved: 1500, originalChars: 10000, originalTokens: 2500, savedTokens: 1500 });
   const body = n => 'private-result'.padEnd(4000 - `\nFull output: local://${n}.log`.length, '.') + `\nFull output: local://${n}.log`;
-  appendFileSync(file, message({ role: 'assistant', stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'private-call', name: 'bash', arguments: { command: 'echo private-command' } }] }) + saved('private-call') +
+  appendFileSync(file, message({ role: 'assistant', stopReason: 'toolUse', usage: { input: 230, output: 345, cacheRead: 615, cacheWrite: 100, cost: { total: 0.02 } },
+    content: [{ type: 'toolCall', id: 'private-call', name: 'bash', arguments: { command: 'git diff -- private-command' } }] }) + saved('private-call') +
     message({ role: 'toolResult', toolName: 'bash', toolCallId: 'private-call', isError: false, content: [{ type: 'text', text: body(9) }], details: { exitCode: 0 } }));
   await pause(1000);
   await shot('live-paused');
@@ -75,6 +78,8 @@ test('Oracle laboratory: private traffic, two-phase updates, pause, keyboard and
   const payload = await evaluate(`fetch('./oracle-traffic').then(r=>r.text())`);
   assert.doesNotMatch(payload, /private-|local:\/\//);
   assert.deepEqual(JSON.parse(payload).rows.map(r => r.phase), ['success', 'success']);
+  assert.equal(JSON.parse(payload).rows.find(r => r.action === 'shape').category, 'git');
+  await until('.trace-inspect', 'Git');
   await shot('live');
   await evaluate(`${node('.trace-row')}.focus()`);
   for (const type of ['keyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: 'ArrowDown', windowsVirtualKeyCode: 40 });
@@ -109,18 +114,58 @@ test('Oracle laboratory: private traffic, two-phase updates, pause, keyboard and
   assert.equal(await evaluate(`document.activeElement.matches('.trace-row')`), true);
   await click('.trace-switch button:nth-child(2)');
   await until('.eco', 'Were the originals needed?');
+  await until('.saved-rank', 'Git');
+  await click('[aria-label="Group savings"] button:last-child');
+  await until('.saved-rank', 'bash');
+  await click('.trace-switch button:nth-child(3)');
+  await until('.quota', 'not installed');
+  await until('.usage-strip', '945');
+  await shot('usage-phone-live');
   await o.size(1360, 850);
   await click('.wing-close');
-  appendFileSync(file, message({ role: 'assistant', stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'later', name: 'read', arguments: { path: 'example' } }] }) +
+  await until('#tool-leader', 'Git');
+  await click('#oracle-label');
+  await until('.saved-rank', 'Git');
+  await click('.wing-close');
+  appendFileSync(file, message({ role: 'assistant', stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'later', name: 'read', arguments: { path: 'example.js' } }] }) +
     message({ role: 'toolResult', toolName: 'read', toolCallId: 'later', isError: false, content: [{ type: 'text', text: body(10) }] }) +
     saved('later'));
-  for (let i = 0; i < 40 && !await evaluate(`window.receipts.some(([text], i, a) => text === '+1,000' && a[i + 1]?.[0] === '~1,500 saved')`); i++) await pause(75);
+  for (let i = 0; i < 40 && !await evaluate(`window.receipts.some(([text], i, a) => text === '+1,000' && a[i + 1]?.[0] === '~1,500 saved · Source code')`); i++) await pause(75);
   await shot('savings-popup');
   const paint = await evaluate('window.receipts');
   const index = paint.findLastIndex(([text]) => text === '+1,000');
   assert.ok(index >= 0, JSON.stringify(paint));
   const [, left, y] = paint[index], [text, right, baseline, rainbow] = paint[index + 1];
-  assert.deepEqual([text, baseline, rainbow], ['~1,500 saved', y, true]);
+  assert.deepEqual([text, baseline, rainbow], ['~1,500 saved · Source code', y, true]);
   assert.ok(right > left);
+  await o.visit('motion=off&at=0&scene=server');
+  for (let i = 0; i < 80 && !await evaluate(`location.search.includes('demo') && document.readyState === 'complete' && !document.getElementById('startup')`); i++) await pause(75);
+  await click('#more summary');
+  await until('#omp-usage', 'OMP usage');
+  await click('#omp-usage');
+  await until('.quota', 'Illustrative limits');
+  await until('.usage-strip', 'Input');
+  assert.equal(await evaluate(`performance.getEntriesByType('resource').some(e => e.name.endsWith('/omp-usage'))`), false);
+  await shot('usage');
+  await click('.usage [aria-label="Period"] button:first-child');
+  await click('.usage [aria-label="Measure"] button:last-child');
+  await until('.usage-trend', 'Reported cost');
+  await evaluate(`${node('.usage-trend')}.scrollIntoView()`);
+  await shot('usage-trend');
+  await click('.usage-bars button[tabindex="0"]');
+  assert.ok(await evaluate(`!!document.querySelector('.usage-bars button[aria-pressed="true"]')`));
+  await click('.trace-switch button:nth-child(2)');
+  await until('.saved-rank', '');
+  await evaluate(`${node('.saved-rank')}.scrollIntoView({block:'center'})`);
+  await shot('saved-by-input');
+  await o.size(320, 850);
+  await evaluate(`${node('.saved-table')}.scrollIntoView()`);
+  await shot('saved-phone');
+  const fits = `document.querySelector('.wing-hall').scrollWidth <= document.querySelector('.wing-hall').clientWidth`;
+  assert.ok(await evaluate(fits), 'Savings lab should fit the phone, even the paired selectors');
+  await click('.trace-switch button:nth-child(3)');
+  assert.ok(await evaluate(fits), 'OMP usage should fit the phone');
+  await shot('usage-phone');
+  assert.ok(await evaluate(`['.trace-switch','.quota','.usage-strip'].every(s => document.querySelector(s).getBoundingClientRect().right <= innerWidth)`));
   assert.deepEqual(o.errors, []);
 });

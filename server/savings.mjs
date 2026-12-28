@@ -51,6 +51,23 @@ export function createSavings(root, { now = Date.now, wait = 1000 } = {}) {
         next.push(partial ? value : Math.max(value, mark));
         changed ||= next[i + 1] !== mark;
       }
+      // Append one sparse set of receipt watermarks after the numeric columns.
+      // A pre-upgrade row has no category baseline: don't re-credit its history.
+      const previous = row?.[sums.length + 1];
+      if (counted.byCategory || previous || !row) {
+        const marks = { ...previous };
+        for (const [key, value] of Object.entries(counted.byCategory ?? {})) {
+          const mark = previous?.[key] ?? (fresh || previous ? 0 : value);
+          if (value > mark) {
+            day ??= days[new Date(at).toISOString().slice(0, 10)] ??= Object.fromEntries(sums.map((k) => [k, 0]));
+            const amounts = day.byCategory ??= {};
+            amounts[key] = (amounts[key] ?? 0) + value - mark;
+          }
+          marks[key] = partial ? value : Math.max(mark, value);
+          changed ||= marks[key] !== previous?.[key];
+        }
+        next.push(marks);
+      }
       if (!changed) return;
       sessions.set(id, next);
       timer ??= setTimeout(save, wait).unref();

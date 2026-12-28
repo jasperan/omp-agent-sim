@@ -36,7 +36,7 @@ export function eventsOf(w, demo = false) {
       const event = add('result', at, { ...facts, outcome, durationMs });
       if (facts.artifact === 'edit' || facts.artifact === 'create') confirmed.set(at, event);
       // Illustrative, like every count in the demo.
-      if (e.shortened) add('shorten', at, { tool, saved: e.shortened, input: e.output + e.shortened, output: e.output });
+      if (e.shortened) add('shorten', at, { tool, category: e.category, saved: e.shortened, input: e.output + e.shortened, output: e.output });
     }
   }
   for (const { at, key } of w.edits ?? []) {
@@ -50,7 +50,8 @@ export function eventsOf(w, demo = false) {
   if (w.usage) {
     // A running total, so a later one takes its place.
     const { input, output, cached, mixed } = w.usage;
-    const event = add('usage', w.at, { input, output, cache: cached });
+    const runtime = w.runtime ?? (demo || !w.id.startsWith('cart-') ? 'omp' : undefined);
+    const event = add('usage', w.at, { input, output, cache: cached, runtime });
     event.id = `${w.id}:usage`;
     if (mixed) delete event.model;
   }

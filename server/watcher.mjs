@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { Signals } from './signals.mjs';
 import { Postmarks, attachPostmarks } from './postmarks.mjs';
 import { Actions } from './result-tokens.mjs';
-import { originalOf, savedAs } from './journal.mjs';
+import { readsBack, savedAs } from './journal.mjs';
+import { categoryOf } from './categories.mjs';
 
 export const idFor = (file) => createHash('sha256').update(file).digest('hex').slice(0, 16);
 const quietAfter = 120_000;
@@ -128,6 +129,16 @@ function inputRates({ cost, ...usage }) {
 
 let tickets = 0; // Given to results that may prove shorter, one each in this process
 
+// A background tool's first result is a launch acknowledgement. Its job,
+// not that acknowledgement, can carry a shortened result.
+function delivered(record) {
+  if (record?.type === 'message') return record.message;
+  if (record?.type !== 'custom' || record.customType !== 'job_result' || record.derived) return;
+  const { toolCallId, toolName, result } = record.data ?? {};
+  if (result) return { ...result, role: 'toolResult', toolCallId, toolName,
+    isError: result.isError ?? result.details?.async?.state !== 'completed' };
+}
+
 // Include unchanged tool results on both sides. Only a delivered local artifact
 // can earn savings; a failed rewrite leaves the original in the journal.
 // The model is sent the whole conversation for every reply, so a result keeps saving
@@ -146,6 +157,9 @@ class TaskStats {
   held = []; // Receipts and reads of originals in the conversation
   files = new Map(); // Saved original -> its receipt
   reads = new Map(); // Outstanding call -> the receipt whose original it reads
+  calls = new Map(); // The calls of the latest reply that have no result yet
+  jobs = new Map(); // Background calls retain a category and receipt, not their arguments
+  byCategory = {}; // Kind of work -> tokens saved, whatever was read back later
   // `tell` hears of a receipt once its original is known, and of each read of that original.
   constructor(ledger, tell) {
     this.ledger = ledger;
@@ -175,13 +189,15 @@ class TaskStats {
     const avoided = (receipt.first + receipt.later) * original.tokens;
     this.avoided += avoided;
     this.reread += receipt.later * original.tokens;
+    const { category } = receipt;
+    if (original.tokens > 0) this.byCategory[category] = (this.byCategory[category] ?? 0) + original.tokens;
     if (receipt.unpriced) this.unpriced++;
     let returned = 0;
     for (const read of receipt.reads) returned += (read.first + read.later) * read.chars / receipt.size;
     this.returned += returned;
-    if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, size: receipt.size, avoided, returned });
+    if (receipt.event) this.ledger.shorten(receipt.event, { saved: original.tokens, tokens: original.whole, size: receipt.size, avoided, returned, category });
     this.tell?.(receipt);
-    if (original.tokens > 0) return { ticket: receipt.ticket, saved: original.tokens,
+    if (original.tokens > 0) return { ticket: receipt.ticket, saved: original.tokens, category,
       ...(original.whole && { delivered: original.whole - original.tokens }) };
   }
 
@@ -221,15 +237,17 @@ class TaskStats {
 
   // `action` is what result-tokens.mjs knows of the action this message ended. It gets
   // the ticket of its result. Returns what match() does.
-  message({ role, usage, content, toolCallId, toolName, isError }, at, action) {
+  message({ role, usage, content, toolCallId, toolName, isError, details }, at, action) {
     if (role === 'assistant') {
       if (Number.isFinite(usage?.cost?.total) && usage.cost.total > 0) this.cost += usage.cost.total;
       // A request that failed or was stopped early reports no input.
       if (usage?.input > 0 || usage?.cacheRead > 0 || usage?.cacheWrite > 0) this.sent(usage);
       this.reads.clear();
+      this.calls.clear();
       for (const part of Array.isArray(content) ? content : []) {
-        if (part?.type !== 'toolCall' || part.name !== 'read') continue;
-        const receipt = this.files.get(originalOf(part.arguments?.path));
+        if (part?.type !== 'toolCall') continue;
+        this.calls.set(part.id, part);
+        const receipt = this.files.get(readsBack(part));
         if (receipt) this.reads.set(part.id, receipt);
       }
       return;
@@ -238,22 +256,31 @@ class TaskStats {
     let chars = 0, artifact;
     const count = text => {
       if (typeof text !== 'string') return;
-      // Match Python len(), not the number of UTF-16 code units.
+      // OVA's originalChars is the extension's JavaScript string length.
       chars += text.length;
-      for (const _ of text.matchAll(/[\u{10000}-\u{10ffff}]/gu)) chars--;
       if (text.includes('\nFull output: local://')) artifact = text;
     };
     if (Array.isArray(content)) for (const part of content) count(typeof part === 'string' ? part : part?.text);
     else count(content);
     this.chars += chars;
-    const of = !isError && this.reads.get(toolCallId);
+    const call = this.calls.get(toolCallId);
+    this.calls.delete(toolCallId);
+    if (details?.async?.state === 'running') {
+      if (call) this.jobs.set(toolCallId, { name: call.name, category: categoryOf(call.name, call.arguments), read: this.reads.get(toolCallId) });
+      return;
+    }
+    const job = this.jobs.get(toolCallId);
+    if (job) this.jobs.delete(toolCallId);
+    const of = !isError && (job?.read ?? this.reads.get(toolCallId));
     if (of) {
       const read = { of, at, chars, first: 0, later: 0 };
       of.reads.push(read);
       this.held.push(read);
       if (of.original) this.tell?.(of);
     } else if (artifact && toolCallId) {
-      const receipt = { id: toolCallId, ticket: ++tickets, tool: toolName, at, chars, first: 0, later: 0, reads: [],
+      const tool = toolName ?? job?.name ?? call?.name;
+      const receipt = { id: toolCallId, ticket: ++tickets, tool, category: job?.category ?? categoryOf(tool, call?.arguments),
+        at, chars, first: 0, later: 0, reads: [],
         event: this.ledger?.receipt(toolCallId, artifact) };
       if (action) action.ticket = receipt.ticket;
       this.files.set(savedAs(artifact), receipt);
@@ -267,7 +294,15 @@ class TaskStats {
 // A session can take one task after another, so each is measured from where the last
 // one ended. Shares alone leave the server; what a worker consumed does not.
 const measured = ['saved', 'toolInput', 'chars', 'charsSaved', 'cost', 'avoided', 'returned'];
-const tally = (counted) => Object.fromEntries(measured.map((key) => [key, counted[key] ?? 0]));
+const tally = (counted) => ({
+  ...Object.fromEntries(measured.map((key) => [key, counted[key] ?? 0])),
+  byCategory: { ...counted.byCategory },
+});
+// What each category gained since `before`, or nothing if none did.
+function gained(now, before) {
+  const more = Object.entries(now ?? {}).map(([key, tokens]) => [key, tokens - (before?.[key] ?? 0)]).filter(([, tokens]) => tokens > 0);
+  return more.length ? Object.fromEntries(more) : undefined;
+}
 function taskSavings(counted, done, at) {
   if (!done) {
     if (counted.end) counted.mark = counted.end;
@@ -280,8 +315,9 @@ function taskSavings(counted, done, at) {
   const tokens = share(spent('saved'), spent('toolInput')),
     chars = share(spent('charsSaved'), spent('chars') + spent('charsSaved')),
     net = spent('avoided') - spent('returned'),
-    cost = net < 0 ? undefined : share(net, spent('cost') + net);
-  if (tokens > 0 || chars > 0 || cost > 0) return { at, tokens, chars, cost };
+    cost = net < 0 ? undefined : share(net, spent('cost') + net),
+    byCategory = gained(counted.end.byCategory, counted.mark.byCategory);
+  if (tokens > 0 || chars > 0 || cost > 0) return { at, tokens, chars, cost, byCategory };
 }
 
 // The tools whose results Oracle Vector Agent shortens. An MCP tool's name could say more.
@@ -318,13 +354,14 @@ class Session {
     if (row.at > this.tracedUntil) this.traces.push(row);
   }
   // Sizes count only for the very result that the agent was given.
-  traceShape({ id, tool, at, chars, tokens, size, original, reads, event }) {
+  traceShape({ id, tool, category, at, chars, tokens, size, original, reads, event }) {
     const row = this.shapes.get(id);
     if (!row || Math.max(row.at, at, reads.at(-1)?.at ?? 0) <= this.tracedUntil) return;
     const sum = (value) => reads.reduce((total, read) => total + value(read), 0);
     this.traces.push({
       ...row,
       tool: shapedTool(tool),
+      category,
       originalChars: original.chars,
       deliveredChars: chars,
       ...(original.whole && { originalTokens: original.whole }),
@@ -340,7 +377,7 @@ class Session {
   }
   stats() {
     return new TaskStats(this.ledger, receipt => {
-      this.signals.measured(receipt.id, receipt.tokens);
+      this.signals.measured(receipt.id, receipt.tokens, receipt.category);
       if (this.traces) this.traceShape(receipt);
     });
   }
@@ -382,10 +419,10 @@ class Session {
         // share a timestamp even though each tool reports a different wall time.
         if (event && action.elapsedMs !== undefined && action.elapsedMs !== event.durationMs) event.elapsedMs = action.elapsedMs;
       }
-      if (record) this.ledger?.push(record, action);
+      const message = delivered(record);
+      if (record) this.ledger?.push(record, action, message);
       let pair;
-      if (record?.type === 'message' && record.message)
-        pair = this.task?.message(record.message, Date.parse(record.timestamp), action);
+      if (message) pair = this.task?.message(message, Date.parse(record.timestamp), action);
       if (record?.type === 'compaction') this.task?.compacted();
       if (record?.type === 'custom' && record.customType === 'after-hours:vector-reduction' &&
           this.sessionId && record.data?.session === this.sessionId) {
@@ -481,9 +518,9 @@ class Session {
 // onResult(id, record) is told of each action that ends from now on, once.
 // `record.action` is what result-tokens.mjs knows of it, raw text included.
 // `sources` are the logs of other runtimes, as runtimeSources() returns them.
-// `tally` keeps what Oracle saved each day. `shortened(id, { ticket, saved })` hears of every
-// tool result that Oracle Vector Agent made shorter, once it was delivered, with the tokens
-// saved. onResult() gets the same ticket as `record.action.ticket`, before or after.
+// `tally` keeps what Oracle saved each day. `shortened(id, { ticket, saved, category })` hears of
+// every tool result that Oracle Vector Agent made shorter, once it was delivered, with the tokens
+// saved and the kind of work it came from. onResult() gets the same ticket as `record.action.ticket`, before or after.
 // `journal` takes in everything that is read, as createJournal() returns it.
 // `traffic(row)` hears of each step of every Oracle operation the sessions record, also of
 // those from before the office opened. A row is complete and replaces the one before it with
@@ -614,6 +651,12 @@ export function watchOffice(root, publish, linked = () => [], onResult, { source
           counter[key] += Math.max(0, task[key] - (counted[key] ?? 0));
           counted[key] = task[key];
         }
+        const more = gained(task.byCategory, counted.byCategory);
+        if (more) {
+          counter.byCategory ??= {};
+          for (const [key, tokens] of Object.entries(more)) counter.byCategory[key] = (counter.byCategory[key] ?? 0) + tokens;
+        }
+        counted.byCategory = { ...task.byCategory };
         if (signals.partial) counter.partialTasks = true;
       }
       if (vector && (!scope || scope.ids.has(who.id))) {

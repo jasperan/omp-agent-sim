@@ -3,6 +3,7 @@
 // Rates here describe records. None of them says that shortening caused anything.
 import { ordered, turnsIn } from './economy.js';
 
+import { categoryName } from '../categories.js';
 const known = (n) => Number.isFinite(n) && n >= 0;
 const tally = (tool) => ({
   tool, shortened: 0, matchable: 0, opened: 0, readBacks: 0, gross: 0, returned: 0, elapsedMs: 0,
@@ -13,16 +14,20 @@ const tally = (tool) => ({
 // the very original a receipt names.
 export function recovery(events, since = 0) {
   events = ordered(events);
-  const all = tally(''), tools = new Map(), originals = new Map(), delays = [];
+  const all = tally(''), tools = new Map(), categories = new Map(), originals = new Map(), delays = [];
+  function bucket(map, name) {
+    if (!map.has(name)) map.set(name, tally(name));
+    return map.get(name);
+  }
   let unmatched = 0, failed = 0;
   for (const e of events) {
     if (e.kind === 'shorten') {
       const item = { tool: e.tool ?? '', at: e.at, saved: known(e.saved) ? e.saved : undefined, times: 0, returned: 0, counted: e.at >= since };
       if (e.ref) originals.set(e.ref, item);
       if (!item.counted) continue;
-      let row = tools.get(item.tool);
-      if (!row) tools.set(item.tool, (row = tally(item.tool)));
-      for (const sum of [all, row]) {
+      const category = categoryName(e.category) ?? (item.tool ? `${item.tool} · unclassified` : 'Unclassified');
+      item.rows = [all, bucket(tools, item.tool), bucket(categories, category)];
+      for (const sum of item.rows) {
         sum.shortened++;
         if (e.ref) sum.matchable++;
         if (item.saved === undefined) sum.unsized++;
@@ -44,9 +49,9 @@ export function recovery(events, since = 0) {
         failed++;
         continue;
       }
-      const row = tools.get(item.tool), before = item.returned;
+      const before = item.returned;
       if (known(e.output)) item.returned += e.output;
-      for (const sum of [all, row]) {
+      for (const sum of item.rows) {
         sum.readBacks++;
         if (!item.times) sum.opened++;
         if (known(e.output)) sum.returned += e.output;
@@ -58,7 +63,8 @@ export function recovery(events, since = 0) {
     }
   }
   delays.sort((a, b) => a - b);
-  return { all, tools: [...tools.values()].sort((a, b) => b.gross - a.gross || b.shortened - a.shortened), unmatched, failed, delay: median(delays) };
+  const ranked = map => [...map.values()].sort((a, b) => b.gross - a.gross || b.shortened - a.shortened);
+  return { all, tools: ranked(tools), categories: ranked(categories), unmatched, failed, delay: median(delays) };
 }
 export function median(sorted) {
   const n = sorted.length;

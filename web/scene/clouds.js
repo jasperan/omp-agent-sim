@@ -1,5 +1,7 @@
 import { displayFont } from '../panels/typeface.js';
 
+import { categorySuffix, rankedCategories } from '../categories.js';
+
 // Action receipts are independent of success ticks and assistant strokes.
 // Time begins on arrival, not at the (possibly remote) emitter's wall clock.
 const lifetime = 1950, savingsTime = 5000, shortenedTime = 3200;
@@ -77,36 +79,37 @@ export function createClouds(clock = () => performance.now()) {
     if (pending.size >= 256) pending.delete(pending.keys().next().value);
     pending.set(ticket, event);
   }
-  const badge = saved => ({ ...saving, label: `~${amount(saved).slice(1)} saved` });
-  function shortened({ id, ticket, saved, delivered }) {
+  const badge = (saved, category) => ({ ...saving, label: `~${amount(saved).slice(1)} saved${categorySuffix(category)}` });
+  function shortened({ id, ticket, saved, delivered, category }) {
     if (!counted(ticket) || !counted(saved) || !saved) return;
     const bubble = pending.get(ticket);
-    if (!bubble) return remember(ticket, { id, saved, delivered });
+    if (!bubble) return remember(ticket, { id, saved, delivered, category });
     if (bubble.id !== id || !bubble.parts) return;
     pending.delete(ticket);
     const now = clock();
     if (over(bubble, now) || !receipts.includes(bubble)) {
-      receipts.push({ id, at: now, life: shortenedTime, parts: [badge(saved)] });
+      receipts.push({ id, at: now, life: shortenedTime, parts: [badge(saved, category)] });
       return;
     }
     bubble.rise = (now - bubble.at) / bubble.life;
     bubble.life = shortenedTime;
     bubble.at = now;
     if (counted(delivered)) bubble.parts[bubble.after - 1].label = amount(delivered);
-    bubble.parts.splice(bubble.after, 0, badge(saved));
+    bubble.parts.splice(bubble.after, 0, badge(saved, category));
   }
-  function add({ id, output, input, elapsedMs, ticket, saved }) {
+  function add({ id, output, input, elapsedMs, ticket, saved, category }) {
     const early = pending.get(ticket);
     if (early?.id === id && early.saved) {
       pending.delete(ticket);
       saved = early.saved;
+      category = early.category;
       if (counted(early.delivered)) output = early.delivered;
     }
     const parts = [], shorter = counted(saved) && saved > 0;
     if (counted(input)) parts.push({ ...inks.input, label: amount(input) });
     if (counted(output)) parts.push({ ...inks.output, label: amount(output) });
     const after = parts.length;
-    if (shorter) parts.push(badge(saved));
+    if (shorter) parts.push(badge(saved, category));
     if (Number.isFinite(elapsedMs) && elapsedMs >= 0) parts.push({ ...inks.elapsed, label: elapsed(elapsedMs) });
     if (!parts.length) return;
     const bubble = { id, at: clock(), life: shorter ? shortenedTime : lifetime, parts };
@@ -122,6 +125,8 @@ export function createClouds(clock = () => performance.now()) {
       if (!savings || settled.get(id) === savings.at) continue;
       settled.set(id, savings.at);
       if (quiet) continue;
+      const top = rankedCategories(savings.byCategory)[0];
+      if (top) receipts.push({ id, at: clock(), life: savingsTime, parts: [{ ...saving, label: `Top: ${top[0]} · ${top[1].toLocaleString()} saved` }] });
       for (const [key, name, ink] of measures)
         if (Number.isFinite(savings[key])) receipts.push({ id, at: clock(), life: savingsTime,
           parts: [{ ...ink, label: `${name} ${savings[key] > 0 ? '−' : ''}${share(savings[key])}` }] });

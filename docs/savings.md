@@ -4,6 +4,12 @@
 
 The stats bar, the savings popups, **Oracle savings by day** and the [Power station](east-wing.md) all show what Oracle Vector Agent saved. This page explains how those figures are worked out, which data was used to check them and where they can be wrong. All of them are estimates: no task was run twice, with and without Oracle.
 
+## Which inputs saved tokens?
+
+Click **Oracle savings** in the stats bar, or open **Building → Oracle laboratory → Savings lab**. **By input** groups results by what the agent asked for. A Bash call can be a test run, build, Git operation, search, database request or another activity. A file read and a shell command can both be **Source code**. Use **By tool** to see Bash, read and MCP totals instead. Categories are estimates from the input, not a record of the command or its arguments.
+
+**Removed** counts a result only when the plugin reports a reduction and the agent receives the matching summary. **Read back** charges later reads of that same original, including through Bash. **Net** can be negative. Older receipts without an input are unclassified. Unchanged results, activity notifications and session totals do not create extra savings. Session totals and this breakdown can differ: the journal covers only retained, matched receipts, and the stats bar ranks inputs by tokens removed before read-backs.
+
 ## Where the token counts come from
 
 Oracle Vector Agent counts the tokens of every result before and after shortening it, and After Hours uses those counts as they are. The plugin divides characters by a size that depends on the model: 2.2 for Claude, 3.4 for GPT, 3.3 for DeepSeek and 4 for anything else.

@@ -42,7 +42,7 @@ Start a **new OMP session**. **From then on, OMP sessions in every directory sen
 
 Use `/oracle-vector-agent` for savings. `/oracle-vector-agent off` leaves results alone and stores nothing until OMP restarts or you turn it `on` again. The activity records in the session log hold operation IDs, the kind and state of each operation, and sizes, never SQL, commands or output. `oracle-vector-agent after-hours off` stops them. `oracle-vector-agent exclude <directory>` keeps a directory out for good, for example one where jobs record what agents see. `node --test test/integration/vector-agent.mjs` exercises the linked plugin with a synthetic log and removes its test rows.
 
-[How savings are measured](savings.md) has the data, the calculations and their limits.
+The rainbow receipt beside a green tool result shows how many tokens that result saved and its input category. Search for a category such as **Tests** in the request monitor, or compare all the categories in [Savings lab](savings.md#which-inputs-saved-tokens).
 
 ## Request monitor
 

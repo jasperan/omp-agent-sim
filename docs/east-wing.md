@@ -13,7 +13,7 @@ Open **Building** (`E`) and cross the bridge **To the east wing**, or choose a r
 | **Control tower** | See who holds up whom, waits that go in circles, files several agents touched, and commands that keep failing. |
 | **Evidence factory** | Open one folder per turn, with its files, handoffs, tests, reported cost and gaps. |
 | **Power station** | Read costs by project, model or turn, and set limits that warn you. |
-| **Oracle laboratory** | Inspect [requests and replies](oracle.md#request-monitor), then open **Savings lab** to compare what shortening removed with what agents had to read back. |
+| **Oracle laboratory** | Inspect [requests and replies](oracle.md#request-monitor), compare [savings by input](savings.md#which-inputs-saved-tokens), and check **OMP usage**. |
 | **Academy** | Look up what each worker has done, and run the same task with different setups. |
 | **Museum** | Visit releases, the project garden, trophies and the daily paper. |
 | **Cartridge arcade** | Play a recording, annotate it and pass it on. |
@@ -40,6 +40,8 @@ The rooms repeat records; they don’t judge the work. A gap means no record was
 - Costs are the amounts the runtimes reported, not a bill. Spending around a failure says when the money went, not that the failure caused it.
 - Limits are off until you add one: per day, per project or per turn, in dollars or tokens. Each warning is announced once, and none ever pauses or stops a session.
 - The laboratory subtracts originals that agents opened again from what Oracle Vector Agent removed.
+- **OMP usage** is also in the office menu. On the local page, opening the tab checks provider limits with `omp usage`. Refresh after a minute for a new check. The server runs OMP without extensions and returns only anonymous account numbers, standard labels, amounts and times. It never resets a limit. Demo figures are illustrative; replays and shared pages don't request account data.
+- **Session usage** below the limits counts only replies identified as OMP. Explore input, cached tokens, output and reported costs by model, project, role or agent. Choose a bar to isolate one interval. A provider window can include work on other machines, and the journal can have gaps. These two views need not agree.
 - To compare fairly, do the same task once with `/oracle-vector-agent off` and once with `on`, then pair the two turns. Both must have finished in the same checkout, with the same role and models, and you confirm that the task was the same. A few pairs prove little.
 
 ## Records and trials: academy and museum

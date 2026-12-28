@@ -10,6 +10,16 @@ const shorten = (ref, saved, more) => event('shorten', { ref, saved, tool: 'bash
 const recover = (ref, output, more) => event('recover', { ref, output, tool: 'read', outcome: 'ok', ...more });
 const usage = (more) => event('usage', { model: 'opus', input: 100, output: 10, cost: 1, ...more });
 
+test('input categories span tools and retain read-backs against their exact receipts', () => {
+  const { categories } = recovery([
+    shorten('a', 200, { category: 'source' }), shorten('b', 100, { tool: 'read', category: 'source' }),
+    shorten('c', 170, { category: 'test' }), shorten('d', 50), recover('c', 190), recover('a', 40), recover('a', 10),
+  ]);
+  assert.deepEqual(categories.map(r => [r.tool, r.shortened, r.gross, r.returned, r.opened]), [
+    ['Source code', 2, 300, 50, 1], ['Tests', 1, 170, 190, 1], ['bash · unclassified', 1, 50, 0, 0],
+  ]);
+});
+
 test('an original counts once however often it is read, while every read takes tokens back', () => {
   const { all, tools, unmatched, failed, delay } = recovery([
     shorten('1', 1000, { input: 1600 }), shorten('2', 100), shorten('3', 50, { tool: 'grep' }), shorten(undefined, 10),

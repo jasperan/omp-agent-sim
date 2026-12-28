@@ -39,7 +39,7 @@ const wakes = new Set(['async-result', 'async-notify', 'launch-completion', 'irc
 const searches = new Set(['grep', 'glob', 'find', 'ast_grep']);
 const keep = 12;
 const keepFailures = 64;
-const keepReads = 8; // Oracle Vector Agent takes seven for one tool result.
+const keepReads = 16; // Oracle Vector Agent can take ten for one checked tool result.
 const driverActions = new Set(['query', 'execute', 'rerank', 'embed', 'store', 'recall']);
 const driverTimeout = 20_000; // Upper bound on an unanswered plugin request.
 const killGrace = 10_000; // How long a command may outlive its time limit.
@@ -507,9 +507,10 @@ export class Signals {
     for (const open of this.#traced.values()) if (now >= open.op.until) this.#traceLapse(open, open.row.at, 'no-answer');
   }
   // Only after the delivered result matches the reduction. Keep call IDs out of snapshots.
-  measured(callId, savedTokens) {
+  // `category` is one of the words of categories.mjs.
+  measured(callId, savedTokens, category) {
     const entry = this.#reads.findLast(e => e.callId === callId);
-    if (entry) entry.op.savedTokens = savedTokens;
+    if (entry) Object.assign(entry.op, { savedTokens, category });
   }
   #rememberRead(op, callId) {
     this.#reads.push({ op, callId });

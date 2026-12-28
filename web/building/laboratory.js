@@ -5,6 +5,8 @@ import { candidates, interval, maxPairs, measure, measures, mismatch, outcomes, 
 import { away, basis, choice, field, figures, make, nameOf, options, periods, periodStart, refill, roster, stylesheet, table, when } from './ledger-dom.js';
 import { demoEvents } from './economy-demo.js';
 import { monitor } from './traffic-monitor.js';
+import { usageView } from './omp-usage.js';
+import { providerLimits } from './limits.js';
 import { box, disc } from '../scene/workbench.js';
 import { palette } from '../scene/infrastructure.js';
 
@@ -53,7 +55,8 @@ function drawBench(g, { gross, returned }) {
   }
 }
 
-export function mount(root, api) {
+export function mount(root, api, tab = 'monitor') {
+  let group = 'categories';
   let view, events = [], drawn, period = 'week', runs = [], listed;
   const notice = make('p', { className: 'eco-basis' }), canvas = make('canvas', { width, height }), g = canvas.getContext('2d'),
     vessels = make('figcaption'), counter = make('div'), breakdown = make('div', { className: 'eco-scroll' }),
@@ -94,23 +97,33 @@ export function mount(root, api) {
         render();
       })), make('figure', {}, canvas, vessels)),
     make('section', {}, counter),
-    make('section', {}, make('h3', {}, 'By tool'), breakdown),
+    make('section', {}, make('div', { className: 'eco-bar' }, make('h3', {}, 'Where tokens were saved'),
+      choice('Group savings', [['categories', 'By input'], ['tools', 'By tool']], group, id => {
+        group = id;
+        render();
+      })), breakdown),
     make('section', {}, make('h3', {}, 'Repeated actions'), again),
     make('section', {}, make('h3', {}, 'How the turns ended'), ended),
     make('section', {}, make('h3', {}, 'Paired runs'),
       make('p', {}, 'Run the same task twice, once with Oracle Vector Agent off and once on, then pair the two turns here. Only finished turns from the same checkout, with the same role and models, can be paired.'),
       form, pairs));
   const screen = make('div', { className: 'trace' }), traffic = monitor(screen);
-  const tabs = choice('Laboratory view', [['monitor', 'Request monitor'], ['savings', 'Savings lab']], 'monitor', (tab) => {
+  const quota = make('section', { className: 'quota' }), history = make('div'), usage = make('div', {}, quota, history);
+  const limits = providerLimits(quota), sessions = usageView(history);
+  function select(id) {
+    if (view) root.parentElement.scrollTop = 0;
+    tab = id;
     eco.hidden = tab !== 'savings';
-    traffic.bar.hidden = screen.hidden = !eco.hidden;
+    traffic.bar.hidden = screen.hidden = tab !== 'monitor';
+    usage.hidden = tab !== 'usage';
     if (screen.hidden) traffic.stop();
-    else traffic.update(view);
-    if (!eco.hidden) updateLab();
-  });
-  eco.hidden = true;
+    if (usage.hidden) limits.stop();
+    if (view) update(view);
+  }
+  const tabs = choice('Laboratory view', [['monitor', 'Request monitor'], ['savings', 'Savings lab'], ['usage', 'OMP usage']], tab, select);
   root.append(stylesheet(), make('link', { rel: 'stylesheet', href: new URL('../styles/traffic.css', import.meta.url).href }),
-    make('div', { className: 'trace-switch' }, tabs, traffic.bar), screen, eco);
+    make('div', { className: 'trace-switch' }, tabs, traffic.bar), screen, eco, usage);
+  select(tab);
 
   function counts({ all, unmatched, failed, delay }) {
     const net = all.gross - all.returned;
@@ -146,11 +159,29 @@ export function mount(root, api) {
     ]), ...notes.map((note) => make('p', { className: 'eco-quiet' }, note)));
   }
   const nothing = (text) => make('p', { className: 'eco-quiet' }, text);
-  function byTool(rows) {
-    refill(breakdown, rows.length ? table('Shortened results by tool',
-      [['Tool'], ['Shortened', true], ['Removed', true], ['Read back', true], ['Net', true], ['Opened again', true], ['Reduction', true]],
-      rows.map((r) => [r.tool || 'Not recorded', tokens(r.shortened), tokens(r.gross), tokens(r.returned), tokens(r.gross - r.returned), rate(r.opened, r.matchable),
-        r.sized ? percent(r.sizedSaved, r.original) : '—'])) : nothing('No tool has had a result shortened in this period.'));
+  function byInput(rows) {
+    if (!rows.length) return refill(breakdown, nothing('No tool has had a result shortened in this period.'));
+    const title = group === 'tools' ? 'Tool' : 'Input category';
+    const high = rows[0].gross;
+    const columns = [[title], ['Results', true], ['Original', true], ['Delivered', true], ['Removed', true], ['Read back', true], ['Net', true], ['Reopened', true], ['Reduction', true]];
+    const output = table(`Tokens by ${title.toLowerCase()} · original and delivered counts require recorded sizes`, columns,
+      rows.map(r => {
+        const bar = make('i');
+        bar.style.width = `${high ? 100 * r.gross / high : 0}%`;
+        const name = make('div', { className: 'saved-rank' }, r.tool || 'Not recorded', bar);
+        const sized = r.sized === r.shortened;
+        const amount = (n, prefix = '') => make('span', { title: n.toLocaleString('en-US') + ' tokens' }, prefix + tokens(n));
+        const net = r.gross - r.returned;
+        return [name, tokens(r.shortened), sized ? amount(r.original) : '—', sized ? amount(r.original - r.sizedSaved) : '—',
+          r.unsized === r.shortened ? '—' : amount(r.gross, r.unsized ? '≥' : ''), amount(r.returned, r.unmeasured ? '≥' : ''),
+          r.unsized || r.unmeasured ? '—' : make('b', { data: { tone: net < 0 ? 'bad' : 'good' } }, amount(net)),
+          rate(r.opened, r.matchable), sized ? percent(r.sizedSaved, r.original) : '—'];
+      }));
+    output.className = 'saved-table';
+    for (const row of output.tBodies[0].rows) {
+      for (const cell of row.cells) cell.dataset.label = columns[cell.cellIndex][0];
+    }
+    refill(breakdown, output);
   }
   function repeated(rows) {
     refill(again, ...(rows.length ? [
@@ -219,7 +250,7 @@ export function mount(root, api) {
     for (const part of eco.children) if (part !== notice) part.hidden = away(view);
     if (away(view)) return;
     counts(found);
-    byTool(found.tools);
+    byInput(found[group]);
     repeated(repeats(events, since));
     completion(outcomes(events, since));
     pairing();
@@ -232,13 +263,20 @@ export function mount(root, api) {
     drawn = { events, mark };
     render();
   }
+  function update(next) {
+    view = next;
+    if (!screen.hidden) traffic.update(view);
+    else if (!eco.hidden) updateLab();
+    else {
+      limits.update(view);
+      sessions.update(view.demo ? { ...view, events: demoEvents(view.workers, view.now) } : view);
+    }
+  }
   return {
-    update(next) {
-      view = next;
-      traffic.update(view);
-      if (!eco.hidden) updateLab();
-    },
+    update,
     destroy() {
+      limits.stop();
+      sessions.destroy?.();
       traffic.stop();
       root.replaceChildren();
     },

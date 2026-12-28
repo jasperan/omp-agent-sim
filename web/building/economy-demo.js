@@ -2,7 +2,8 @@
 // so, and nothing from here reaches a live view, a recording or storage.
 const shift = 40 * 60_000, history = 9 * 3_600_000;
 const mix = (...n) => n.reduce((h, v) => Math.imul(h ^ v, 2654435761) ^ (h >>> 13), 97) >>> 0;
-const tools = ['read', 'bash', 'grep', 'read', 'find'];
+const examples = [['read', 'source'], ['bash', 'test'], ['bash', 'git'], ['read', 'docs'], ['bash', 'search'],
+  ['bash', 'build'], ['mcp', 'database'], ['bash', 'log'], ['mcp', 'browser'], ['read', 'data']];
 let last;
 
 export function demoEvents(workers, now) {
@@ -15,7 +16,7 @@ export function demoEvents(workers, now) {
     for (let n = Math.floor((now - history) / shift); n * shift <= now; n++)
       for (const [m, w] of crew.entries()) {
         const from = n * shift + (c * 4 + m * 3) * 60_000, seed = mix(n, c, m), shaped = n % 3 > 0;
-        const common = { v: 1, worker: w.id, project: w.project, scope: `demo-${w.project}`, ...(w.parent && { parent: w.parent }),
+        const common = { v: 1, runtime: 'omp', worker: w.id, project: w.project, scope: `demo-${w.project}`, ...(w.parent && { parent: w.parent }),
           model: ['opus', 'gpt', 'gemini'][c % 3], role: w.role, task: `demo-${n}` };
         const put = (minutes, kind, more) => {
           const at = from + Math.round(minutes * 60_000);
@@ -31,11 +32,11 @@ export function demoEvents(workers, now) {
           held += fresh;
           kept += back;
           fresh = back = 0;
-          const tool = tools[r % tools.length], action = `demo-${r % 7}`;
+          const [tool, category] = examples[r % examples.length], action = `demo-${r % 7}`;
           put(i * 2.6 + 0.8, 'result', { tool, outcome: 'ok', key: action, durationMs: 300 + (r % 2600) });
           if (!shaped || i % 2) continue;
           const original = 2400 + (r % 5200), saved = Math.round(original * (0.5 + (r % 30) / 100)), ref = `demo-${c}-${m}-${n}-${i}`;
-          put(i * 2.6 + 0.8, 'shorten', { tool, key: action, ref, input: original, output: original - saved, saved });
+          put(i * 2.6 + 0.8, 'shorten', { tool, category, key: action, ref, input: original, output: original - saved, saved });
           fresh = saved;
           if (r % 4) continue;
           back = Math.round(original * (r % 8 ? 0.2 : 1.05));

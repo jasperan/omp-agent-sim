@@ -1,4 +1,5 @@
 import { queue } from './attention.js';
+import { rankedCategories } from '../categories.js';
 import { incidents } from '../building/incidents.js';
 import { hash } from '../crew/profiles.js';
 import { pose, snapshot } from './whiteboard.js';
@@ -253,6 +254,15 @@ export function createShift({ select, storage, recap }) {
     }
     content.append(row);
     add('small', view.demo ? 'Illustrative demo figures.' : 'Total saved over the 14 days, with one bar per day from 0 to 100%. Kept on the computer running the office.');
+    const counts = {};
+    for (const { date } of list) {
+      for (const [key, n] of Object.entries(record[date]?.byCategory ?? {})) counts[key] = (counts[key] ?? 0) + n;
+    }
+    const ranked = rankedCategories(counts);
+    if (ranked.length) {
+      add('h3', 'Tokens removed by input · 14 days');
+      add('p', ranked.map(([name, n]) => `${name} ${n.toLocaleString()}`).join('  ·  '));
+    }
   }
   function table(heads, rows) {
     const cells = (tag, list) => make('tr', '', ...list.map(text => make(tag, '', text)));

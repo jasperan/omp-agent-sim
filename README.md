@@ -103,7 +103,7 @@ Optional. When an agent queries Oracle, a trail of light runs to the server room
 | [The east wing](docs/east-wing.md) | Evidence, costs, history and recordings |
 | [Configuration](docs/configuration.md) | Ports, folders and optional features |
 | [Privacy](docs/privacy.md) | What is read and kept, and letting someone else watch |
-| [Oracle AI Database](docs/oracle.md) | [Request monitor](docs/oracle.md#request-monitor), server room, savings, reports and the library |
+| [Oracle AI Database](docs/oracle.md) | [Request monitor](docs/oracle.md#request-monitor), [savings by input](docs/savings.md#which-inputs-saved-tokens), [OMP usage](docs/east-wing.md#costs-limits-and-savings-power-station-and-laboratory), reports and the library |
 | [Development](docs/development.md) | Layout, checks and recordings |
 
 ## Contributing

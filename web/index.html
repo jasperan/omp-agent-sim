@@ -125,6 +125,7 @@
               </label>
               <hr />
               <button id="palette" aria-keyshortcuts="Control+K Meta+K">Find anything</button>
+              <button id="omp-usage" title="Provider limits and OMP sessions in the Oracle laboratory">OMP usage</button>
               <button id="reset-tokens" hidden title="Start counting input, output and Oracle savings from now in this tab">Reset token stats</button>
               <button id="restore-tokens" hidden>Show full token totals</button>
               <button id="guide">Office guide</button>
@@ -144,9 +145,9 @@
       <section id="tokens" hidden aria-label="Cumulative usage and Oracle savings">
         <span title="Model input including cached tokens">Input tokens<b id="token-in"></b></span>
         <span title="Model output">Output tokens<b id="token-out"></b></span>
-        <span id="oracle-label">Oracle savings<small id="stats-period"></small></span>
+        <button id="oracle-label" title="Open the Savings lab">Oracle savings<small id="stats-period"></small></button>
         <div id="tool-stat">
-          <span>Tool tokens</span>
+          <span>Tool tokens<small id="tool-leader"></small></span>
           <div><span id="tool-before"></span> → <b id="tool-after"></b> <strong id="token-saved"></strong></div>
         </div>
         <div id="chars-stat">
