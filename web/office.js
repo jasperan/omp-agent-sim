@@ -638,7 +638,7 @@ function updatePanel() {
     reports: view.reports,
     selected,
     profile: !recorded && selected && world.profile(selected),
-    seat: selected && room.actors.find((a) => a.id === selected)?.seat,
+    seat: selected && room.actors.find((a) => a.id === selected && a.hasDesk)?.seat,
     team,
     demo,
     replay: player.active,

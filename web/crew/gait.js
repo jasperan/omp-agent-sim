@@ -297,7 +297,7 @@ function body(g, n, dyes, a, cargo, t, standing) {
   const stride = f.together ? 0 : reach;
   const hold = y + round(chest * 0.6);
   const chosen = a?.lookExtras?.bag ?? 0,
-    rucksack = a && !chosen && a.seat >= 6 && a.walk?.moving && !cargo;
+    rucksack = a && !chosen && a.hasDesk === false && a.walk?.moving && !cargo;
   if (cargo && f.away) load(g, cargo, 3 + lean, hold, t, standing);
   if (rucksack && !f.away) pack(g, a, lean - top + 1, y + 8, false);
   arm(g, n, fx, sy - 1, f.far, stride * 0.7, dyes, false);

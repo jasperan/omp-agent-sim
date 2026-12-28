@@ -1,6 +1,6 @@
 import { box, disc, line, slab, stripe } from './workbench.js';
 
-// Six desks and the chairs that go with them. The origin is the seat: the front
+// Six designs and the chairs that go with them. The origin is the seat: the front
 // edge of a top runs from (-17, -31) to (41, -2), its rear edge from (5, -42).
 const ink = '#211e38',
   paper = '#f9f1ff',
@@ -82,17 +82,43 @@ const boxes = [
   [[7, -53, 35, 5, 20]],
   [[10, -55, 32, 2, 18]],
 ];
-export const screens = boxes.map((row) =>
-  row.map(([x, y, u, v, h]) => [x - v + 4, y + ((v + 4) >> 1) + 3, u - 7, h - 7]),
-);
-// What lights each desk after dark: the Architect's jointed lamp, the Archivist's banker's
-// lamp, and a bar clipped to the top of everybody else's screen. Left end, width and slope.
-export const lampBars = boxes.map((row, i) => {
-  if (i === 0) return [44, -46, 13, 0];
-  if (i === 3) return [47, -54, 13, 0];
-  const [x, y, u, v] = row.at(-1);
-  return [x - v + 6, y + ((v + 6) >> 1) + 1, u - 10, 1];
+export const defaultMonitors = boxes.map(row => row.length);
+
+// Keep the original display on the desk. A clamp carries one wide panel or
+// two smaller ones above it, clear of the keyboard, phone and keepsakes.
+function rig(style, panels) {
+  const screens = panels.map(([x, y, u, v, h]) => [x - v + 4, y + ((v + 4) >> 1) + 3, u - 7, h - 7]);
+  const [x, y, u, v] = panels.at(-1);
+  // Fixed reading lamps on the Architect and Archivist, otherwise a top light bar.
+  const lamp = style === 0 ? [44, -46, 13, 0] : style === 3 ? [47, -54, 13, 0]
+    : [x - v + 6, y + ((v + 6) >> 1) + 1, u - 10, 1];
+  return { style, panels, screens, lamp };
+}
+const rigs = boxes.map(([main, upper], style) => {
+  const above = (x, width) => [x, main[1] + floor((x - main[0]) / 2) - 19, width, 3, 16];
+  return [
+    rig(style, [main]),
+    rig(style, [main, upper ?? above(8, 32)]),
+    rig(style, [main, above(-6, 22), above(19, 22)]),
+  ];
 });
+
+// The next six desks repeat the arranged set. A personal choice follows its owner.
+export function workstation(index, owner, layout) {
+  const slot = index % designs.length;
+  const style = layout?.desks?.[slot] ?? slot;
+  const count = owner?.monitors || layout?.monitors?.[style] || defaultMonitors[style];
+  return rigs[style][count - 1];
+}
+
+// Annex visitors can share placeholder seat numbers. Only reservations build
+// desks, including while their owners are walking in.
+export function deskOwners(actors, owners = []) {
+  owners.length = designs.length;
+  owners.fill(null);
+  for (const a of actors) if (a.hasDesk !== false) owners[a.seat] = a;
+  return owners;
+}
 
 function legs(g, [dark, light, kind]) {
   const spots = [[11, -33], [-6, -26], [56, -11], [40, -3]];
@@ -314,14 +340,14 @@ const features = [
   },
 ];
 
-function paint(i) {
+function paint({ style: i, panels }) {
   const c = document.createElement('canvas');
   c.width = 134;
   c.height = 124;
   const g = c.getContext('2d'),
     d = designs[i],
     [top, rim, front, side, grain] = d.top;
-  g.translate(51, 82);
+  g.translate(51, 84);
   // The shadow is darkest where the feet touch the rug.
   slab(g, 6, -19, 60, 28, 0, '#22203e38');
   slab(g, 8, -14, 50, 21, 0, '#22203e30');
@@ -339,9 +365,17 @@ function paint(i) {
     disc(g, 27, -14, 3, 1, grain);
     disc(g, 27, -14, 2, 1, top);
   }
-  boxes[i].forEach((b, k) => {
+  if (panels.length > 1) {
+    line(g, 20, -55, 20, -39, 4, ink);
+    line(g, 20, -55, 20, -39, 2, d.case[1]);
+    if (panels.length === 3) {
+      stripe(g, 5, -63, 26, 4, ink);
+      stripe(g, 5, -62, 26, 2, d.case[1]);
+    }
+  }
+  panels.forEach((b, k) => {
     const [x, y, u, , h] = b;
-    if (i === 5) {
+    if (!k && i === 5) {
       box(g, 22, -33, 4, 11, ink);
       box(g, 23, -33, 2, 10, d.case[1]);
       slab(g, 24, -26, 9, 5, 1, d.case[0], d.case[1], d.case[2]);
@@ -349,7 +383,7 @@ function paint(i) {
     monitor(g, b, d.case);
   });
   if (i === 3) for (let k = 0; k < 3; k++) stripe(g, 6 + k * 3, -28, 2, 1, ['#b85149', brass, ink][k]);
-  if (i === 1) {
+  if (i === 1 && panels.length === 2) {
     slab(g, 25, -50, 8, 4, 2, '#6b6394', ink, ink);
     for (const [x, y, color] of [[22, -58, honey], [31, -52, coral]]) stripe(g, x, y, 4, 3, color);
   }
@@ -359,26 +393,23 @@ function paint(i) {
   tray(g, d.top, i !== 5);
   return c;
 }
-const painted = [];
-// After dark the desk and what lies on it step back behind whoever sits there: `dusk` is
-// how much, from 0 to 1.
-const shades = [];
-function shade(i) {
+// Cache both passes on the rig, never on a seat or a worker.
+function shade(image) {
   const c = document.createElement('canvas');
   c.width = 134;
   c.height = 124;
   const g = c.getContext('2d');
-  g.drawImage(painted[i], 0, 0);
+  g.drawImage(image, 0, 0);
   g.globalCompositeOperation = 'source-in';
   box(g, 0, 0, 134, 124, '#1b1a44');
   return c;
 }
-export function drawDesk(g, i, dusk = 0) {
-  g.drawImage((painted[i] ??= paint(i)), -51, -82);
+export function drawDesk(g, rig, dusk = 0) {
+  g.drawImage((rig.image ??= paint(rig)), -51, -84);
   if (!dusk) return;
   g.save();
   g.globalAlpha = 0.3 * dusk;
-  g.drawImage((shades[i] ??= shade(i)), -51, -82);
+  g.drawImage((rig.shade ??= shade(rig.image)), -51, -84);
   g.restore();
 }
 

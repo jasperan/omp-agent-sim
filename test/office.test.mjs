@@ -26,6 +26,7 @@ for (const n of [0, 1, 6, 7, 14, 20, 36, 64]) {
     const { actors } = rooms[0];
     assert.deepEqual(new Set(actors.map((a) => a.id)), new Set(workers.map((a) => a.id)));
     assert.equal(actors.filter((a) => a.seat < 6).length, Math.min(n, 6));
+    assert.ok(actors.every((a) => a.hasDesk && !a.walk));
     const { left, width, height } = extent(n);
     const points = new Set();
     for (const { seat } of actors) {
@@ -50,9 +51,10 @@ test('brief pauses keep a desk, sustained idle yields it even with motion paused
   assert.equal(seated(6000).find((a) => a.id === other).seat, 0);
   const rested = seated(6000).find((a) => a.id === desk);
   assert.ok(rested.seat >= 6 && Number.isInteger(rested.chill));
+  assert.equal(rested.hasDesk, false);
 });
 
-test('a child brings its folder to a floor-seated parent and stays with the company', () => {
+test('a child brings its folder to a parent at an extra desk and stays with the company', () => {
   const w = createWorld();
   const workers = crew(18);
   w.sync(workers, {}, now, true);

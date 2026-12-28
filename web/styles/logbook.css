@@ -81,13 +81,23 @@
 .ledger td { padding: 5px 8px 5px 0; text-align: right; border-top: 1px solid #3b335c; }
 .ledger :is(th, td):first-child { text-align: left; }
 
-.layout-book { width: min(94vw, 402px); margin-right: 3vw; padding-top: 16px; }
+.layout-book { width: min(94vw, 438px); margin-right: 3vw; padding-top: 16px; }
 .layout-book::backdrop { background: #06121c2b; }
 .layout-book section { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .layout-book button { flex: 1; font-size: 13px; padding-inline: 8px; }
-.layout-book .islands { display: grid; grid-template-columns: repeat(3, 1fr); }
-.islands button { min-height: 50px; border-bottom-width: 4px; }
-@media (max-width: 740px) { .layout-book { margin: auto auto 3vh; max-height: 56dvh; } }
+.layout-book .islands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; }
+.layout-book .islands > div > button { display: block; width: 100%; padding: 3px 0 6px; border-bottom-width: 3px; }
+.islands canvas { width: min(86%, 86px); margin: auto; }
+.islands [role=group] { display: flex; gap: 2px; margin-top: 3px; }
+.islands [role=group] button { min-width: 0; padding: 0; min-height: 32px; }
+@media (max-width: 740px) {
+  .layout-book { margin: auto auto 3vh; max-height: 90dvh; padding-block: 4px 10px; font-size: 13px; }
+  .layout-book section { margin-top: 10px; }
+  .layout-book section > button { text-align: center; padding-inline: 2px; font-size: clamp(11px, 3.2vw, 13px); }
+  .layout-book .islands > div > button { font-size: clamp(11px, 3.2vw, 13px); }
+  .islands button span:first-of-type { display: none; }
+  .islands canvas { width: min(82%, 72px); }
+}
 @media (max-width: 520px) {
   .tallies { grid-template-columns: repeat(2, 1fr); }
   .tallies div:nth-child(3) { border-left: 0; }

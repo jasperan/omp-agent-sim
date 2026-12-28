@@ -7,7 +7,7 @@ const colors = [
   ['#456247', '#527567', '#b5c482', '#a8cf9d'],
 ];
 import { hash } from '../crew/profiles.js';
-import { designs } from './desks.js';
+import { defaultMonitors, designs, drawDesk, workstation } from './desks.js';
 const fabrics = ['Harbour', 'Ember', 'Iris', 'Fern'];
 const order = [0, 1, 2, 3, 4, 5];
 const stations = designs.map(d => d.name.slice(4));
@@ -15,6 +15,10 @@ function restore(value) {
   const valid = Array.isArray(value?.desks) && value.desks.length === 6 && order.every(i => value.desks.includes(i));
   return {
     desks: valid ? [...value.desks] : [...order],
+    monitors: defaultMonitors.map((count, i) => {
+      const n = value?.monitors?.[i];
+      return Number.isInteger(n) && n >= 1 && n <= 3 ? n : count;
+    }),
     rugs: colors[value?.rug] ?? colors[0],
   };
 }
@@ -26,7 +30,7 @@ export function createLayout({ storage, redraw }) {
   const title = document.createElement('h2');
   title.textContent = 'Arrange the office';
   const help = document.createElement('p');
-  help.textContent = 'Choose two workstations to exchange them. Seats and walkways stay in place.';
+  help.textContent = 'Choose two desks to swap them. Set the number of screens below each desk.';
   const desks = document.createElement('section');
   desks.className = 'islands';
   const palette = document.createElement('section');
@@ -45,14 +49,25 @@ export function createLayout({ storage, redraw }) {
   }
   function render() {
     for (const i of order) {
-      const button = desks.children[i];
-      button.setAttribute('aria-pressed', picked === i);
-      button.textContent = `${i + 1} · ${stations[draft.desks[i]]}`;
+      const { swap, name, preview, counts } = slots[i];
+      const rig = workstation(i, null, draft);
+      const label = `${i + 1} · ${stations[rig.style]}`;
+      swap.setAttribute('aria-pressed', picked === i);
+      swap.setAttribute('aria-label', label);
+      name.textContent = stations[rig.style];
+      counts.setAttribute('aria-label', `${label} screens`);
+      for (const b of counts.children) b.setAttribute('aria-pressed', Number(b.value) === rig.screens.length);
+      const g = preview.getContext('2d');
+      g.clearRect(0, 0, preview.width, preview.height);
+      g.save();
+      g.translate(24, 84);
+      drawDesk(g, rig);
+      g.restore();
     }
     for (const [i, rug] of colors.entries()) palette.children[i].setAttribute('aria-pressed', rug === draft.rugs);
     redraw();
   }
-  for (const i of order) button(desks, '', () => {
+  function exchange(i) {
     if (picked == null) {
       picked = i;
       feedback.textContent = `Move the ${stations[draft.desks[i]]} to…`;
@@ -63,6 +78,31 @@ export function createLayout({ storage, redraw }) {
       picked = null;
     }
     render();
+  }
+  const slots = order.map(i => {
+    const slot = document.createElement('div');
+    desks.append(slot);
+    const swap = button(slot, '', () => exchange(i));
+    const preview = document.createElement('canvas');
+    preview.width = 96;
+    preview.height = 110;
+    preview.setAttribute('aria-hidden', 'true');
+    const number = document.createElement('span');
+    number.textContent = `${i + 1} · `;
+    const name = document.createElement('span');
+    swap.append(preview, number, name);
+    const counts = document.createElement('div');
+    counts.setAttribute('role', 'group');
+    slot.append(counts);
+    for (const n of [1, 2, 3]) {
+      const b = button(counts, n, () => {
+        draft.monitors[draft.desks[i]] = n;
+        render();
+      });
+      b.value = n;
+      b.setAttribute('aria-label', `${n} screen${n === 1 ? '' : 's'}`);
+    }
+    return { swap, name, preview, counts };
   });
   for (const [i, rug] of colors.entries()) {
     const b = button(palette, fabrics[i], () => { draft.rugs = rug; render(); });
@@ -72,7 +112,7 @@ export function createLayout({ storage, redraw }) {
   button(controls, 'Cancel', () => dialog.close());
   button(controls, 'Save layout', () => {
     current = draft;
-    try { storage[key] = JSON.stringify({ desks: current.desks, rug: colors.indexOf(current.rugs) }); }
+    try { storage[key] = JSON.stringify({ desks: current.desks, monitors: current.monitors, rug: colors.indexOf(current.rugs) }); }
     catch { feedback.textContent = 'Browser storage unavailable. Layout applied for this visit.'; return; }
     dialog.close();
   });
@@ -87,9 +127,9 @@ export function createLayout({ storage, redraw }) {
     current = restore(value);
   }
   function open() {
-    feedback.textContent = 'Back row 1–3 · front row 4–6';
+    feedback.textContent = 'Extra desks repeat this layout. Personal screen choices take priority.';
     picked = null;
-    draft = { ...current, desks: current.desks.slice() };
+    draft = { ...current, desks: current.desks.slice(), monitors: current.monitors.slice() };
     dialog.showModal();
     render();
   }

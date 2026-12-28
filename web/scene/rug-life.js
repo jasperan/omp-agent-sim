@@ -1,5 +1,5 @@
-// Furniture on the long front rugs while nobody needs the floor: two low tables, plants and
-// a stand with the projects at work. Each piece packs itself away as people come near.
+// Furniture on the long front rugs until desks are built there: two low tables, plants and a
+// stand with the projects at work. Each piece packs itself away for a desk or people passing.
 import { box, disc, line, slab, stripe } from './workbench.js';
 import { chair, desks, project } from './campus.js';
 import { projectTape } from '../panels/bulletins.js';
@@ -13,8 +13,9 @@ const ink = '#201c37',
   leaf = '#5cc48c',
   lime = '#a5e08c';
 const { round, sin } = Math;
-// Floor units kept free around a seat, room pixels around someone walking, and seconds to pack up.
-const elbow = 40,
+// Floor units kept free around the chair of a desk, which is half the way to the next one,
+// room pixels around someone walking, and seconds to pack up.
+const bay = 52,
   berth = 34,
   packing = 0.45;
 
@@ -101,10 +102,11 @@ export function createRugLife() {
     const projects = [...new Set(actors.map((a) => a.project).filter(Boolean))].sort().slice(0, 5);
     return pieces.flatMap(({ at: [u, v], spot: [x, y], paint }, i) => {
       const needed = actors.some((a) => {
-        if (a.walk) return a.walk.moving && Math.hypot(a.walk.x - x, (a.walk.y - y) * 2) < berth;
-        if (a.seat < desks.length) return false;
+        if (a.walk?.moving && Math.hypot(a.walk.x - x, (a.walk.y - y) * 2) < berth) return true;
+        // The desk stands there from the moment it is somebody's, also while they are on their way.
+        if (a.seat < desks.length || a.hasDesk === false) return false;
         const [su, sv] = chair(a.seat);
-        return Math.abs(su - u) < elbow && Math.abs(sv - v) < elbow;
+        return Math.abs(su - u) < bay && Math.abs(sv - v) < bay;
       });
       const goal = needed ? 0 : 1,
         change = elapsed / packing;

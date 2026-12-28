@@ -10,6 +10,7 @@ import { moonPhase } from './stories.js';
 import { indoor, skylineLife } from './scenery.js';
 import { tail, pocket, paperwork } from '../crew/life.js';
 import { drawStation, drawCircleSeat, slab, stripe, line } from './workbench.js';
+import { deskOwners } from './desks.js';
 import { chair, desks, door, extension, floorDepth, floorWidth, originX, originY, project } from './campus.js';
 import { furnishings as furnish, rooms, sleeper, plays, espresso, lamplight } from './lounge.js';
 import { serverRoom, databaseLights } from './server-room.js';
@@ -139,7 +140,7 @@ function train(x) {
   r(x + 182, 80, 2, 2, '#ffffcd');
   glow(x + 184, 81, 12, 6, '#ffc47199');
 }
-// The floor extends at the front only when the social seating fills up.
+// Leave room for the front rugs and any extra rows of desks.
 function roomShell(extra, rugs) {
   c.translate(extra, 0);
   const depth = floorDepth + extra;
@@ -200,7 +201,7 @@ function roomShell(extra, rugs) {
       slab(c, xx, yy + 1, 3, 3, 0, field);
     }
   }
-  for (let v = 262; v < depth; v += 60) {
+  for (let v = 262; v + 20 <= depth; v += 60) {
     const [x, y] = project([92, v - 20]);
     slab(c, x, y, 331, 40, 0, '#a45a4a');
     slab(c, x, y + 1, 329, 38, 0, '#f2bd84');
@@ -250,15 +251,14 @@ function smoke(age) {
 export const seats = desks.map((at, i) => [...project(at), i < 3 ? 1 : -1]);
 const places = seats.slice();
 export function seatAt(i) {
-  return (places[i] ??= [...project(chair(i)), i % 2 ? -1 : 1]);
+  return (places[i] ??= [...project(chair(i)), -1]);
 }
-export function extent(count, visitors = 0) {
+export function extent(count, visitors = 0, furthest = 0) {
   const { u, v, width, depth } = chillBounds(visitors);
-  const extra = Math.max(extension(count), v + depth - u - originX + 30);
+  const extra = Math.max(extension(count, furthest), v + depth - u - originX + 30);
   const south = originY + (u + width + v + depth) / 2;
   return { left: -extra, width: W + extra, height: Math.max(H + extra / 2, south + 36) };
 }
-const depthOrder = [0, 3, 1, 4, 2, 5];
 let layers;
 function paintLayers() {
   const sky = layer(skyline);
@@ -310,10 +310,11 @@ export function studio(canvas) {
     } else if (actor.cue || actor.approval) paperwork(c, actor, p, true);
     c.restore();
   }
-  function station(i, actors, p, frame) {
-    const [x, y, dir] = seats[i],
-      a = actors.find((a) => a.seat === i && !a.walk);
-    const owner = a ?? actors.find((a) => a.seat === i);
+  const owners = [];
+  function station(i, p, frame) {
+    const [x, y, dir] = seatAt(i),
+      owner = owners[i],
+      a = owner?.walk ? null : owner;
     c.save();
     c.translate(x, y);
     c.scale(dir, 1);
@@ -351,10 +352,7 @@ export function studio(canvas) {
     }
     person(x, y, dir, a, 2, p);
   }
-  // In a crowd, everyone on a cushion keeps a picture of themselves. A third are redrawn
-  // each time, or whoever has just changed what they are doing.
-  const cushions = new Map(), crowd = 12, stands = createStands(), rugLife = createRugLife();
-  let turn = 0;
+  const stands = createStands(), rugLife = createRugLife();
   // How far the server room has woken up, from 0 while nobody calls Oracle to 1.
   let power = 0, powered;
   function charge(database, t, now, still) {
@@ -362,25 +360,6 @@ export function studio(canvas) {
     const elapsed = powered === undefined || still || t < powered ? Infinity : t - powered;
     powered = t;
     power += Math.max(-elapsed / 1.8, Math.min(elapsed / 0.5, goal - power));
-  }
-  function cushion(a, p, x, y, dir, i) {
-    let own = cushions.get(a.id);
-    if (!own) {
-      const sprite = document.createElement('canvas');
-      sprite.width = 160;
-      sprite.height = 152;
-      cushions.set(a.id, (own = { sprite, g: sprite.getContext('2d') }));
-    }
-    const doing = `${a.state}|${a.beat}|${a.action}|${a.cue}|${dir}|${a.seat}`;
-    if (own.doing !== doing || (turn + i) % 3 === 0) {
-      const { g } = own;
-      own.doing = doing;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, 160, 152);
-      g.setTransform(dir, 0, 0, 1, 80, 112);
-      drawCircleSeat(g, a, p, false);
-    }
-    c.drawImage(own.sprite, x - 80, y - 112);
   }
   let afternoon = false, rugs;
   return function render(actors, t, opts = {}) {
@@ -446,7 +425,8 @@ export function studio(canvas) {
       slab(c, 234 + gap, 124 - Math.round(gap / 2), 25, gap * 2, 0, '#ffec9e64');
       glow(234, 117, 18 + gap, 25, '#ffc07990');
     }
-    const frame = { ...opts, light, gap, t, power, still };
+    deskOwners(actors, owners);
+    const frame = { ...opts, light, gap, t, power, still, owners };
     animateInterior(c, actors, p, frame);
     opts.legacy?.(c, actors, p, frame);
     drawSocialFloor(c, actors, p, frame);
@@ -459,49 +439,30 @@ export function studio(canvas) {
     const visible = (x, y) => !port || (x + 80 >= port.x0 && x - 80 <= port.x1 && y + 40 >= port.y0 && y - 112 <= port.y1);
     // Light the studio before compositing the separate building. The bridge
     // and its sign project over the office edge, but have their own lamps.
-    const crossing = [];
-    const free = actors.filter(a => {
-      if (a.walk) {
-        if (!visible(a.walk.x, a.walk.y)) return false;
-        if (a.walk.u < floorWidth) return true;
-        crossing.push(a);
-        return false;
-      }
-      if (a.seat < seats.length) return false;
-      const [x, y] = seatAt(a.seat);
-      return visible(x, y);
-    });
-    const crowded = !still && free.length > crowd;
-    if (crowded) turn++;
-    if (cushions.size > free.length + crowd) cushions.clear();
-    free.push(cat, ...[...rugLife(c, actors, t, still), ...standing(c, actors, p, { ...frame, stands })].filter(({ walk }) => visible(walk.x, walk.y)));
-    const depth = (a) => a.walk?.y ?? seatAt(a.seat)[1];
-    free.sort((a, b) => depth(a) - depth(b));
-    let next = 0;
-    function drawNext() {
-      const a = free[next++];
-      if (a.draw) a.draw();
-      else if (a.walk) walker(a, p, still);
-      else {
-        const [x, y, dir] = seatAt(a.seat);
-        if (crowded) cushion(a, p, x, y, dir, next);
-        c.save();
-        c.translate(x, y);
-        c.scale(dir, 1);
-        if (!crowded) drawCircleSeat(c, a, p, still);
-        if (a.action === 'smoke') smoke(a.actionAge);
-        c.restore();
-      }
+    const crossing = [], free = [];
+    // Sort whole desks (seat numbers) with the walkers and props. A person
+    // entering the room and their still-empty chair have different depths.
+    for (let i = 0; i < owners.length; i++) {
+      if (i >= seats.length && !owners[i]) continue;
+      const [x, y] = seatAt(i);
+      if (visible(x, y)) free.push(i);
     }
+    for (const a of actors) {
+      if (!a.walk || !visible(a.walk.x, a.walk.y)) continue;
+      (a.walk.u < floorWidth ? free : crossing).push(a);
+    }
+    free.push(cat, ...[...rugLife(c, actors, t, still), ...standing(c, actors, p, { ...frame, stands })].filter(({ walk }) => visible(walk.x, walk.y)));
+    const depth = a => typeof a === 'number' ? seatAt(a)[1] - 8 : a.walk.y;
+    free.sort((a, b) => depth(a) - depth(b) || (typeof a === 'number' && typeof b === 'number' ? b - a : 0));
     // After dark every head painted from here on gets a thin edge of light, once the room
     // around it has been darkened.
     const heads = light.night > 0.15 ? [] : null;
     gatherHeads(heads);
-    for (const i of depthOrder) {
-      while (next < free.length && depth(free[next]) < seats[i][1] - 8) drawNext();
-      if (visible(seats[i][0], seats[i][1])) station(i, actors, p, frame);
+    for (const a of free) {
+      if (typeof a === 'number') station(a, p, frame);
+      else if (a.draw) a.draw();
+      else walker(a, p, still);
     }
-    while (next < free.length) drawNext();
     gatherHeads(null);
     frame.cat = cat.walk;
     if (light.night) {
@@ -521,13 +482,12 @@ export function studio(canvas) {
       if (a.beacon) {
         const [x, y, dir] = seatAt(a.seat);
         if (a.walk) beacon(c, Math.round(a.walk.x + 19), Math.round(a.walk.y - 56), p);
-        else if (a.seat < seats.length) beacon(c, x + dir * 36, y - 54, p);
-        else beacon(c, x + dir * 19, y - 32, p);
+        else beacon(c, x + dir * 36, y - 54, p);
       }
       if (a.check === undefined) continue;
       const x = Math.round(a.walk?.x ?? seatAt(a.seat)[0]);
       const feet = a.walk?.y ?? seatAt(a.seat)[1];
-      const lift = a.walk ? (a.action === 'nap' ? 45 : 70) : (a.seat < seats.length ? 56 : 49) + (a.role === 'lead' ? 10 : 0);
+      const lift = a.walk ? (a.action === 'nap' ? 45 : 70) : 56 + (a.role === 'lead' ? 10 : 0);
       const y = Math.round(feet - lift - (still ? 0 : a.check * 12));
       c.globalAlpha = still ? 1 : Math.min(1, (1 - a.check) * 4);
       oval(x, y, 9, 9, ink);

@@ -43,7 +43,7 @@ Hover over a character to see their nameplate. On touchscreens, tap a character 
 
 ## Comings and goings
 
-- **Arrivals.** Watch workers come through the brass doors and walk to their seats. When all six desks are taken, arrivals bring laptops to the cushions or sit on the floor. An active worker can take over a resting worker’s desk.
+- **Arrivals.** Watch workers come through the brass doors and walk to their seats. When all six permanent desks are taken, the office adds desks in rows of three and extends the floor as needed. Extra desks pack away when workers leave or move to a free permanent desk.
 - **A handoff.** An observed delegation brings the lead to the lobby to greet new hires. Finished subagents can bring a folder back to their lead. The briefing, folder and social gestures are staging, not proof of a conversation.
 - **A quiet spell.** Idle residents cross the footbridge to the **Chill** annex. Some stick with one activity for the entire break. Choose **A nap** as a favorite to sleep undisturbed by social visits. Work, approval requests and messages from a lead can still wake them.
 - **Going home.** After more than five minutes without activity, idle residents walk to the elevator. They leave **Crew** and the **Team map** too, and return for new work. **Find anything** reaches them while their session is still in the feed. This never ends a session. Pending tools, teammate waits and requests for input keep workers on duty. Try `?demo&scene=sleep&at=70` to watch the end of a break.
@@ -80,7 +80,9 @@ The sky follows the clock on **your screen**, from sunrise to the last train hom
 
 If your browser requests reduced motion, the office starts paused. Click **Resume** (the play triangle on small screens) to animate it. The browser remembers your choice. **Office settings → Pause motion** stops movement without stopping live updates.
 
-**Personalize** offers 18 animals, 18 fabric colors, six outfits, eight accessory choices, a desk keepsake, a favorite seat and a favorite break. **Settings → Arrange the office** exchanges workstation designs and changes rug colours without moving walkways.
+**Settings → Arrange the office** lets you swap desks, choose one, two or three screens for each design and change rug colours. Extra desks repeat that layout. Choose **Save layout** to keep it in this browser.
+
+**Personalize** offers 18 animals, 18 fabric colors, six outfits, eight accessory choices, a desk keepsake, a favorite seat and a favorite break. Set **Screens** here to give a worker their own setup wherever they sit. Choose **Desk default** to use the layout again.
 
 ## What's real, what's drawn
 

@@ -168,7 +168,7 @@ function textiles(g, depth) {
       box(g, X, Y, 3, 1, '#ecdcb6');
     }
   }
-  for (let v = 262; v < depth; v += 60) for (let i = 2; i < 40; i += 4) {
+  for (let v = 262; v + 20 <= depth; v += 60) for (let i = 2; i < 40; i += 4) {
     const [x, y] = project([92, v - 20 + i]).map(floor), [X, Y] = project([423, v - 20 + i]).map(floor);
     box(g, x - 3, y - 1, 3, 1, '#ffd9a0');
     box(g, X, Y, 3, 1, '#ffd9a0');

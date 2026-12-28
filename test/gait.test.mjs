@@ -70,9 +70,11 @@ test('people at their desks stay on whole pixels through habits, tricks and reac
         const g = context();
         tail(g, a, t, -7);
         portrait(g, a, t, -2, -29, 6, true);
-        paperwork(g, a, t, a.seat > 5);
-        const pose = gesture(a, t, a.seat > 5);
-        if (pose) g.log.push([pose.lean, pose.lift, ...(pose.near ?? []), ...(pose.far ?? [])]);
+        for (const sofa of [false, true]) {
+          paperwork(g, a, t, sofa);
+          const pose = gesture(a, t, sofa);
+          if (pose) g.log.push([pose.lean, pose.lift, ...(pose.near ?? []), ...(pose.far ?? [])]);
+        }
         assert.ok(crisp(g.log), `${look} ${reaction} at ${t}`);
       }
 });

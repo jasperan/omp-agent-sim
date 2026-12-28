@@ -19,10 +19,8 @@ export function clothes(g, a, x, y) {
   layer(g, layerOf(extra), x, y, dye);
   patch(g, extra.patch, x - 4, y + 1);
   badge(g, extra.badge, x, y);
-  if (!extra.bag) return;
   // At a desk it hangs from the chair instead.
-  if (a.walk) carried(g, extra.bag, x, y);
-  else if (a.seat >= 6) bag(g, extra.bag, x - 20, y - 5);
+  if (extra.bag && a.walk) carried(g, extra.bag, x, y);
 }
 
 // The body stays in the fabric color wherever a sleeve meets it.

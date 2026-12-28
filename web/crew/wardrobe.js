@@ -99,6 +99,7 @@ export function wardrobe(h, customize) {
     'Favorite seat',
     desks.map((name, i) => [i - 1, name]),
   );
+  const monitors = choice('monitors', 'Screens', entries(['Desk default', '1 screen', '2 screens', '3 screens']));
   const pastime = choice('pastime', 'On breaks', Object.entries(breaks));
   const note = h('p', 'ah-muted');
   root.append(note);
@@ -244,8 +245,9 @@ export function wardrobe(h, customize) {
     hat.value = profile.accessory;
     for (const { key, i, button } of options) button.setAttribute('aria-pressed', profile[key] === i);
     desk.value = profile.seat;
+    monitors.value = profile.monitors;
     pastime.value = profile.pastime;
-    const where = seat == null ? 'Away' : seat < 6 ? `Desk ${seat + 1}` : 'Social seating';
+    const where = seat == null ? 'Away' : `Desk ${seat + 1}`;
     const about = team
       ? 'In the team uniform. Their own clothes are kept for later.'
       : profile.seat >= 0 && profile.seat !== seat

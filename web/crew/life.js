@@ -264,7 +264,8 @@ export function gatherHeads(list) {
 // the desk transform so that a glance still points in screen coordinates.
 export function portrait(g, a, t, x, y, pose, lit) {
   const odd = habit(a, t), trick = quirk(a, t), part = share;
-  const mirror = a.seat < 3 || (a.seat >= 6 && a.seat % 2 === 0) ? 1 : -1;
+  // On a sofa there is no desk to tell the direction.
+  const mirror = a.walk ? a.walk.dir : a.seat < 3 ? 1 : -1;
   let turn = a.glance ? a.glance !== mirror
     : odd === 'look' || trick === 'preen' || (trick === 'hello' && part < 0.8) || (a.personality === 3 && t % 94 > 8 && t % 94 < 13);
   let feeling = mood(a, t);

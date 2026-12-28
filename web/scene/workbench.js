@@ -1,11 +1,10 @@
 import { colors } from '../crew/workers.js';
-import { project, desks } from './campus.js';
+import { project, chair as chairAt } from './campus.js';
 import { projectTape } from '../panels/bulletins.js';
 import { drawEmblem } from './emblems.js';
-const anchors = desks.map(project);
 import { habit, gesture, portrait, tail, paperwork } from '../crew/life.js';
 import { clothes, bag } from '../crew/clothes.js';
-import { chairBack, chairOf, chairSeat, deskLife, drawDesk, houseplant, screens, steam } from './desks.js';
+import { chairBack, chairOf, chairSeat, deskLife, drawDesk, houseplant, workstation, steam } from './desks.js';
 
 // A world step projects to one pixel across and half a pixel down. Stepped
 // columns keep the same stair pattern on the front, back and sides of a prop.
@@ -98,7 +97,7 @@ const themes = [
   ['#8df5ff', '#c9a6ff', '#ffe27a', '#ff8fc8'],
   ['#d8e6f0', '#9fb6d8', '#d8e6f0', mint],
 ];
-function glass(g, [X, Y, w, h], state, t, index, style, second) {
+function glass(g, [X, Y, w, h], state, t, index, style, panel) {
   if (state === 'passed') {
     stripe(g, X, Y, w, h, '#1d7a55');
     stripe(g, X, Y, w, 1, '#a6ffdc');
@@ -119,13 +118,13 @@ function glass(g, [X, Y, w, h], state, t, index, style, second) {
   row(1, 1, 2, 1, coral);
   row(4, 1, 2, 1, honey);
   row(7, 1, 2, 1, mint);
-  if (second) {
+  if (panel === 1) {
     // Decoration: bars coloured by the worker's state, not a measurement.
     for (let i = 0; i < w >> 1; i++) {
       const n = 1 + floor((1 + sin(i * 1.9 + floor(t * 3) * 0.7)) * (error || wait ? 1 : 2));
       row(1 + i * 2, h - 1 - n, 1, n, i % 3 ? b : light);
     }
-  } else if (state === 'checking' || state === 'running') {
+  } else if (panel === 2 || state === 'checking' || state === 'running') {
     const k = floor(t * 12);
     for (let i = 0; i < w - 2; i++) {
       const dy = round(2.5 * sin((k + i) * 0.4) + sin((k + i) * 0.9));
@@ -148,11 +147,10 @@ function glass(g, [X, Y, w, h], state, t, index, style, second) {
   }
   return light;
 }
-function screen(g, state, t, index, style) {
+function screen(g, state, t, index, { style, screens }) {
   if (!state || resting.has(state)) return;
-  const [first, second] = screens[style];
-  const light = glass(g, first, state, t, index, style);
-  if (second) glass(g, second, state, t, index, style, true);
+  const light = glass(g, screens[0], state, t, index, style, 0);
+  for (let i = 1; i < screens.length; i++) glass(g, screens[i], state, t, index, style, i);
   box(g, 32, -14, 2, 1, light);
   // The picture changes, and so does the light it throws.
   const strength = ['26', '30', '2a', '34'][floor(t * 3 + index) % 4];
@@ -494,8 +492,7 @@ function sheetStack(g, x, y) {
   }
 }
 
-// Off-desk workers face each other across low cushions. Their laptops show
-// activity from the same feed as the desktop monitors, never invented jobs.
+// Low seated pose for the sofa in the lounge.
 export function drawCircleSeat(g, a, clock, still) {
   const [s, z] = colors[a.look];
   const [, , , , , l, m, d] = colors[a.outfit ?? a.look];
@@ -680,14 +677,15 @@ function landing(g, age) {
 }
 // `index` is the place on the floor; the layout decides which desk stands there.
 export function drawStation(g, index, a, owner, clock, { still = false, layout, light, effect } = {}) {
-  const style = layout?.desks[index] ?? index;
+  const rig = workstation(index, owner, layout);
+  const { style, screens } = rig;
   const t = still ? 0 : clock + ((owner?.seed ?? index) % 401) * 0.13;
   let state = a?.beat || a?.state;
   if (a?.state !== 'blocked' && a?.action)
     state = { smoke: 'error', stretch: 'stretch' }[a.action] ?? state;
   if (a?.keyframe !== undefined) state = 'generating';
-  drawDesk(g, style, light?.night);
-  const [[left, top, across]] = screens[style];
+  drawDesk(g, rig, light?.night);
+  const [left, top, across] = screens.at(-1);
   if (owner?.project) {
     // The project's flag, on a pole at the monitor's far corner, clear of whoever sits there.
     const x = left + across - 2, y = top + (across >> 1) - 5;
@@ -702,8 +700,8 @@ export function drawStation(g, index, a, owner, clock, { still = false, layout, 
   }
   const told = !still && a && effect?.id === a.id ? effect : null;
   // The result itself: a green screen, or one that cuts out twice.
-  if (told?.kind === 'passed') screen(g, 'passed', t, index, style);
-  else if (told?.kind !== 'failed' || floor(told.k * 6) % 2 === 0) screen(g, told?.kind === 'failed' ? 'error' : state, t, index, style);
+  if (told?.kind === 'passed') screen(g, 'passed', t, index, rig);
+  else if (told?.kind !== 'failed' || floor(told.k * 6) % 2 === 0) screen(g, told?.kind === 'failed' ? 'error' : state, t, index, rig);
   if (owner?.report?.outcome === 'failed') {
     // It stays on until this worker's tests pass.
     const x = left + 4, y = top - 5;
@@ -733,13 +731,14 @@ export function drawStation(g, index, a, owner, clock, { still = false, layout, 
     operator(g, a, state, t, index, chair);
     if (!still && a.reaction === 'return' && a.reactionAge < 1.5) landing(g, a.reactionAge);
   } else {
-    const [x, y] = anchors[index];
+    let away = Infinity;
+    if (owner?.walk) {
+      const [x, y] = project(chairAt(index));
+      away = hypot(owner.walk.x - x, owner.walk.y - y);
+    }
     // Pushed under the desk while its owner is out, left rolled back beside them.
-    const near = owner?.walk ? 1 - min(1, hypot(owner.walk.x - x, owner.walk.y - y) / 32) : 0;
-    const out = round(-5 + 14 * near);
-    // It goes on turning for a moment, less with every step they take.
-    const away = owner?.walk && !still ? hypot(owner.walk.x - x, owner.walk.y - y) : Infinity,
-      spin = away < 90 ? round(6 * sin(away * 0.16) * Math.exp(-away / 34)) : 0;
+    const out = round(-5 + 14 * (1 - min(1, away / 32)));
+    const spin = !still && away < 90 ? round(6 * sin(away * 0.16) * Math.exp(-away / 34)) : 0;
     if (owner) mug(g, ...cupAt, 76, (mugs[owner.lookExtras?.mug] ?? mugs[0])[0], owner.lookExtras?.mug || 0);
     g.save();
     g.translate(-out, out >> 1);

@@ -46,13 +46,13 @@ test('open work ends with its record, and background jobs are not the work at ha
   assert.deepEqual(openWork(actor([start, { ...start, outcome: 'ok' }], { state: 'thinking' })), []);
 });
 
-test('a machine stands for the jobs in the background, at a desk or on the floor', () => {
+test('a machine stands for the jobs in the background, at every desk but nowhere else', () => {
   const job = (ago) => ({ tool: 'bash', at: ago && now - ago, background: true });
   const busy = actor([], { openTools: [job(5000), job(90_000), job(), { tool: 'read', at: now - 200_000 }] });
   assert.deepEqual([jobOf(busy).count, jobOf(busy).at], [3, now - 90_000]);
   assert.ok(inks([busy]).size && inks([{ ...busy, seat: 20 }]).size);
   assert.equal(jobOf({ ...busy, openTools: [job()] }).at, undefined);
-  for (const extra of [{ openTools: undefined }, { openTools: [busy.openTools[3]] }, { absent: true }, { state: 'offline' }])
+  for (const extra of [{ openTools: undefined }, { openTools: [busy.openTools[3]] }, { absent: true }, { state: 'offline' }, { seat: 20, hasDesk: false }])
     assert.equal(jobOf({ ...busy, ...extra }), undefined);
 });
 

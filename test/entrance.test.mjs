@@ -177,7 +177,7 @@ for (const initial of [true, false])
     assert.notEqual(actors[0].seat, actors[1].seat);
   });
 
-test('a crew larger than the regular floor is seen walking all the way to the overflow seats', () => {
+test('a crew larger than the regular floor is seen walking all the way to the extra desks', () => {
   const n = 18,
     o = office(),
     { left, width, height } = extent(n),
@@ -201,7 +201,7 @@ test('a crew larger than the regular floor is seen walking all the way to the ov
     o.advance(0.05);
   }
   const actors = o.actors();
-  assert.ok(actors.every((a) => a.walk === null));
+  assert.ok(actors.every((a) => a.walk === null && a.hasDesk));
   assert.deepEqual(
     actors.map((a) => a.seat).sort((a, b) => a - b),
     Array.from({ length: n }, (_, i) => i),

@@ -54,6 +54,7 @@ const valid = {
   garment: (n) => within(n, 0, 6),
   accessory: (n) => within(n, 0, 8),
   decor: (n) => within(n, 0, 6),
+  monitors: (n) => within(n, 0, 4),
   pastime: (kind) => pastimes.includes(kind),
   seat: (n) => within(n, -1, desks.length),
 };
@@ -72,6 +73,7 @@ function restore(row, demo) {
     garment: Math.floor(n / 113) % 6,
     accessory: Math.floor(n / 61) % 8,
     decor: Math.floor(n / variants) % 6,
+    monitors: 0, // Use the workstation's own setup.
     pastime: demo ? 'any' : pastimes[Math.floor(n / variants ** 2) % pastimes.length],
     seat: -1,
     desk: valid.seat(row.desk) ? row.desk : -1,

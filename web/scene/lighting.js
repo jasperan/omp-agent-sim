@@ -5,7 +5,7 @@ import { strength, clarity, overcast, swell, lighting, mood } from './atmosphere
 import { box, disc, line, slab, stripe } from './workbench.js';
 import { door, floorDepth, floorWidth, originX, originY, project } from './campus.js';
 import { neonPulse } from './server-room.js';
-import { lampBars } from './desks.js';
+import { deskOwners, workstation } from './desks.js';
 import { signalLight } from './signage.js';
 import { lamps as lanterns } from './lounge.js';
 import { W, H, seats, seatAt } from './studio.js';
@@ -197,6 +197,21 @@ export function drawShadows(ctx, actors, p, opts) {
     side = sunny && light.east ? 1 : -1,
     dark = sunny ? 0.1 + 0.18 * m.sun : 0.12 + 0.1 * max(m.moon, lamps);
   furnitureShadows(ctx, m, side, length, dark);
+  // Folding desks all face the same way. Their shadows come and go without
+  // rebuilding the full-room mask whenever one worker arrives or leaves.
+  if (opts.owners.length > seats.length) {
+    const shadow = layer(`desk:${side}:${length}`, 140, 62, g => {
+      for (let i = 0; i <= round(length * 22 / 40); i += 2)
+        slab(g, 84 + side * i, i / 2, 30, 62, 0, '#2a1c45');
+    });
+    ctx.globalAlpha = dark;
+    for (let i = seats.length; i < opts.owners.length; i++) {
+      if (!opts.owners[i]) continue;
+      const [x, y] = seatAt(i);
+      ctx.drawImage(shadow, x - 90, y - 20);
+    }
+    ctx.globalAlpha = 1;
+  }
   for (const a of actors) {
     if (a.action === 'nap') continue;
     const [x, y] = a.walk ? [a.walk.x, a.walk.y] : seatAt(a.seat);
@@ -234,7 +249,6 @@ export function drawSignals(ctx, actors) {
 
 // Matches what workbench.js puts on the glass, so a dark monitor casts nothing.
 const asleep = new Set(['quiet', 'offline', 'finished', 'stopped']);
-const laptopShut = new Set(['blocked', 'delegating', 'waiting', 'reading', 'planning']);
 function emission(state) {
   if (!state || asleep.has(state)) return '';
   return state === 'error' ? coral : state === 'blocked' || state === 'waiting' ? honey : mint;
@@ -247,20 +261,21 @@ export function createScreens() {
   return { at: -Infinity, level: seats.map(() => 0), color: seats.map(() => mint) };
 }
 // Each workstation lights up on its own and dies away slowly once it is left.
-export function updateScreens(screens, actors, p, still) {
+export function updateScreens(screens, actors, p, still, owners = deskOwners(actors)) {
   const elapsed = p - screens.at,
     jump = still || elapsed < 0 || elapsed > 3;
   screens.at = p;
-  for (let i = 0; i < screens.level.length; i++) {
-    const a = actors.find((a) => a.seat === i);
-    if (a?.lightsOut) {
+  screens.level.length = screens.color.length = owners.length;
+  for (let i = 0; i < owners.length; i++) {
+    const a = owners[i];
+    if (a?.lightsOut || (!a && i >= seats.length)) {
       screens.level[i] = 0;
       continue;
     }
     const color = a && !a.walk && emission(stationState(a)),
       goal = color ? 1 : 0;
     if (color) screens.color[i] = color;
-    const level = screens.level[i];
+    const level = screens.level[i] ?? 0;
     screens.level[i] = jump ? goal : goal ? min(1, level + elapsed * 3) : max(0, level - elapsed / 7);
   }
   return screens;
@@ -300,36 +315,34 @@ function shine(g, paint, m, actors, screens, p, opts) {
     }
   if (opts.result) {
     const { seat, color, level } = opts.result,
-      [x, y, dir] = seats[seat];
+      [x, y, dir] = seatAt(seat);
     paint(g, x + 18 * dir, y - 24, 150, 104, color, level);
     paint(g, x + 24 * dir, y - 36, 52, 44, color, level);
   }
-  seats.forEach(([x, y, dir], i) => {
+  for (let i = 0; i < screens.level.length; i++) {
     const level = screens.level[i];
-    if (!level) return;
-    if (!wide) {
-      const [a, b, w, slope] = lampBars[opts.layout?.desks?.[i] ?? i];
+    if (!level) continue;
+    const [x, y, dir] = seatAt(i);
+    const rig = workstation(i, opts.owners[i], opts.layout);
+    if (wide) {
+      paint(g, x + 24 * dir, y - 36, 72, 54, screens.color[i], level * 0.55);
+      paint(g, x + 14 * dir, y - 16, 124, 88, '#ffd9a4', level * (0.2 + 0.62 * lamps));
+    } else {
+      const [a, b, w, slope] = rig.lamp;
       paint(g, x + (a + w / 2) * dir, y + b + (slope * w) / 4 + 4, 22, 13, amber, level * lamps * 1.6);
-      return paint(g, x + 24 * dir, y - 36, 17, 19, screens.color[i], level * 0.55);
+      for (const [left, top, width, height] of rig.screens)
+        paint(g, x + (left + width / 2) * dir, y + top + width / 4 + height / 2, 17, 19, screens.color[i], level * 0.55);
     }
-    paint(g, x + 24 * dir, y - 36, 72, 54, screens.color[i], level * 0.55);
-    paint(g, x + 14 * dir, y - 16, 124, 88, '#ffd9a4', level * (0.2 + 0.62 * lamps));
-  });
+  }
   for (const a of actors) {
     if (a.walk) {
       if (wide && a.walk.u < floorWidth) paint(g, a.walk.x, a.walk.y - 22, 62, 52, '#ffd9a4', 0.5 * lamps);
       continue;
     }
-    if (a.seat < seats.length) {
-      const [x, y, dir] = seats[a.seat];
-      if (a.decor === 5 && screens.level[a.seat]) paint(g, x + 44 * dir, y - 32, 40, 30, amber, 0.7 * screens.level[a.seat]);
-      continue;
+    if (a.decor === 5 && screens.level[a.seat]) {
+      const [x, y, dir] = seatAt(a.seat);
+      paint(g, x + 44 * dir, y - 32, 40, 30, amber, 0.7 * screens.level[a.seat]);
     }
-    const state = a.keyframe !== undefined ? 'generating' : a.beat || a.state,
-      color = laptopShut.has(state) ? '' : emission(state);
-    const [x, y, dir] = seatAt(a.seat);
-    if (color) paint(g, x + 15 * dir, y - 4, wide ? 40 : 11, wide ? 30 : 11, color, 0.55);
-    if (wide) paint(g, x + 4 * dir, y - 14, 84, 64, '#ffd9a4', 0.62 * lamps);
   }
   const playing = !m.still && actors.some((a) => a.action === 'arcade');
   paint(g, 310, 78, 50, 46, '#7ef6ce', playing ? 0.65 : 0.28);
@@ -491,7 +504,7 @@ function faces(ctx, m, actors, screens, p, gloom) {
   strengthOf = 1;
   const lift = 0.1 + 0.1 * gloom;
   for (const a of actors) {
-    const seated = !a.walk && a.seat < seats.length;
+    const seated = !a.walk;
     const [sx, sy, sdir] = seatAt(a.seat);
     const x = a.walk?.x ?? sx,
       y = a.walk?.y ?? sy,
@@ -509,7 +522,7 @@ function details(ctx, m, actors, screens, p, opts) {
   for (const a of actors) {
     if (a.walk || a.decor !== 5 || !(screens.level[a.seat] > 0)) continue;
     // The mushroom lamp stretches the keyboard's shadow away across the oak.
-    const [x, y, dir] = seats[a.seat];
+    const [x, y, dir] = seatAt(a.seat);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(dir, 1);
@@ -521,11 +534,11 @@ function details(ctx, m, actors, screens, p, opts) {
   // The lamp or light bar everyone at work has switched on, which is where their light comes from.
   const { lamps } = m.scene;
   if (lamps > 0.1)
-    seats.forEach(([x, y, dir], i) => {
+    for (let i = 0; i < screens.level.length; i++) {
       const level = screens.level[i] * lamps;
-      if (!level) return;
-      const style = opts.layout?.desks?.[i] ?? i,
-        [a, b, w, slope] = lampBars[style];
+      if (!level) continue;
+      const [x, y, dir] = seatAt(i),
+        [a, b, w, slope] = workstation(i, opts.owners[i], opts.layout).lamp;
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(dir, 1);
@@ -533,13 +546,15 @@ function details(ctx, m, actors, screens, p, opts) {
       stripe(ctx, a, b, w, 2, '#fff3cf', slope);
       if (slope) stripe(ctx, a - 1, b - 1, w + 2, 1, '#2b2747', slope);
       ctx.restore();
-    });
+    }
   ctx.globalCompositeOperation = 'lighter';
   // Honey along the desks' polished edges late in the day.
   const { hour, east } = m.light;
   const polish = east ? 0 : m.sun * clamp(1 - abs(hour - 16.5) / 2.2);
   if (polish > 0.03)
-    for (const [x, y, dir] of seats) {
+    for (let i = 0; i < opts.owners.length; i++) {
+      if (i >= seats.length && !opts.owners[i]) continue;
+      const [x, y, dir] = seatAt(i);
       ctx.globalAlpha = polish * 0.6;
       const tip = dir > 0 ? x + 43 : x - 62;
       stripe(ctx, tip, dir > 0 ? y - 3 : y - 12, 19, 1, '#ffc65e', -dir);
@@ -562,11 +577,11 @@ export function drawLights(ctx, actors, p, opts) {
   const m = moment(ctx, p, opts);
   let screens = rooms.get(ctx);
   if (!screens) rooms.set(ctx, (screens = createScreens()));
-  updateScreens(screens, actors, p, m.still);
+  updateScreens(screens, actors, p, m.still, opts.owners);
   // A test result lights the desk it came from once: a green swell, or a stutter in red.
   const { effect } = opts,
     tested = !m.still && (effect?.kind === 'passed' || effect?.kind === 'failed') && actors.find((a) => a.id === effect.id);
-  if (tested && !tested.walk && tested.seat < seats.length)
+  if (tested && !tested.walk)
     opts = {
       ...opts,
       result:

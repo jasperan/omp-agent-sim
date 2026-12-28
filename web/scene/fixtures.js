@@ -1,11 +1,10 @@
 import { box, disc, line, slab, stripe } from './workbench.js';
-import { desks, project } from './campus.js';
-import { screens } from './desks.js';
+import { chair, project } from './campus.js';
+import { workstation } from './desks.js';
 import { projectTape } from '../panels/bulletins.js';
 import { colors } from '../crew/workers.js';
 import { displayFont } from '../panels/typeface.js';
 
-const anchors = desks.map(project);
 const [fileX, fileFloor] = project([344, 2]);
 const fileY = fileFloor - 33;
 
@@ -13,14 +12,14 @@ const ink = '#211e38', brass = '#ffc272', ivory = '#fff3cd', mint = '#85facd', c
 
 // A walnut-framed enamel board, and a little receipt printer on the library.
 // Coordinates here are in room pixels, including the hit regions.
-export function fixtureAt(x, y, actors = [], styles) {
+export function fixtureAt(x, y, actors = [], layout) {
   for (const a of actors) {
-    if (a.seat >= anchors.length) continue;
-    const [sx, sy] = anchors[a.seat];
+    if (a.hasDesk === false) continue;
+    const [sx, sy] = project(chair(a.seat));
     const u = (x - sx) * (a.seat < 3 ? 1 : -1), v = y - sy;
     if (u >= 43 && u <= 64 && v >= -26 && v < -7) return { kind: 'phone', id: a.id };
     if (u >= 30 && u <= 54 && v >= -8 && v <= 9) return { kind: 'tray', id: a.id };
-    for (const [left, top, width, height] of screens[styles?.[a.seat] ?? a.seat]) {
+    for (const [left, top, width, height] of workstation(a.seat, a, layout).screens) {
       const row = v - top - (u - left) / 2;
       if (u >= left - 3 && u <= left + width + 3 && row >= -3 && row <= height + 3)
         return { kind: 'monitor', id: a.id };
@@ -175,7 +174,7 @@ function envelope(g, x, y) {
 
 function address(a, seatAt) {
   const [x, y] = seatAt(a.seat);
-  const lift = a.walk ? (a.action === 'nap' ? 42 : 74) : a.seat < anchors.length ? 62 : 54;
+  const lift = a.walk ? (a.action === 'nap' ? 42 : 74) : 62;
   return [Math.round(a.walk?.x ?? x), Math.round(a.walk?.y ?? y) - lift];
 }
 

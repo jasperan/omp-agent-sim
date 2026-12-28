@@ -2,7 +2,7 @@
 // Real events drive every action. Breaks, briefings and folders are staged around
 // them. Idle workers rest in the annex, then take the elevator home. Their profiles
 // and work history stay available when they are away.
-import { capacity, chair, desks, door, floorDepth, lobby, originX, originY } from '../scene/campus.js';
+import { capacity, chair, desks, door, lobby, originX, originY } from '../scene/campus.js';
 import { chillEntry, chillSpot } from '../scene/chill.js';
 import { inAnnex, inOffice, openFloor, route, sidestep } from './navigation.js';
 import { choose, vacancies } from './breaks.js';
@@ -168,7 +168,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     bonds = createBonds();
   // Leads and the new subagents they are about to talk to. The first has the lobby.
   const meetings = [];
-  // All projects share one office, including the open seating beyond the desks.
+  // All projects share one office, including the desks built beyond the regular ones.
   const floor = {
     id: 'office',
     project: 'After Hours',
@@ -196,14 +196,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     return ((staged ? stageClock(now) : now) - trip.start) / 1000;
   }
 
-  function way(a, b, seat) {
-    const crowd = [];
-    for (let i = deskCount; i < places.length; i++) {
-      const spot = chair(i);
-      if (places[i] && String(spot) !== String(a) && String(spot) !== String(b)) crowd.push(spot);
-    }
-    return route(a, b, laneOf(seat), crowd);
-  }
+  const way = (a, b, seat) => route(a, b, laneOf(seat));
 
   function introduce(p) {
     const worn = Array(variants).fill(0);
@@ -225,6 +218,7 @@ export function createWorld({ replay = false, live = false } = {}) {
     Object.assign(actor, attire(profile, replay));
     actor.accessory = profile.accessory;
     actor.decor = profile.decor;
+    actor.monitors = profile.monitors;
     actor.pastime = profile.pastime;
   }
 
@@ -236,8 +230,9 @@ export function createWorld({ replay = false, live = false } = {}) {
     return false;
   }
   const seated = (p) => places[p.actor.seat] === p;
-  // Those who rest can have a desk nobody uses, but take up no place on the open floor.
-  function settle(p, working = !rests(p.actor)) {
+  // Those who only come to rest can have a regular desk nobody uses, but none is built
+  // for them. Everybody who is going to sit down needs one.
+  function settle(p, working) {
     let seat = wantedDesk(p);
     if (places[seat] !== null) {
       // Leave the desks of others who are just coming in, if there is a choice.
@@ -255,8 +250,9 @@ export function createWorld({ replay = false, live = false } = {}) {
     movers.add(p);
     remember(p);
   }
-  // Stands in for a seat while somebody without one is in the annex. It is one of those
-  // that are always there, so the office does not grow for people who are not in it.
+  // Stands in for a seat while somebody without one is in the annex, whoever may sit
+  // there. There is always floor for it, so the office does not grow for people who are
+  // not in it. `hasDesk` tells it from a seat of their own.
   const spareSeat = ({ chill = 0 }) => deskCount + (chill % (capacity - deskCount));
   function vacate(p) {
     if (p.actor.seat < deskCount || !seated(p)) return;
@@ -266,7 +262,7 @@ export function createWorld({ replay = false, live = false } = {}) {
   function trim() {
     while (places.length > deskCount && !places.at(-1)) places.pop();
   }
-  // A place on the open floor is nobody's regular one.
+  // A desk that was built for a larger crew is nobody's regular one.
   function remember({ profile, actor }) {
     if (actor.seat < deskCount) regulars.settleAt(profile, actor.seat);
   }
@@ -484,7 +480,7 @@ export function createWorld({ replay = false, live = false } = {}) {
       if (floor.home.has(actor.id)) {
         if (offShift(p, now)) continue;
         floor.home.delete(actor.id);
-        settle(p);
+        settle(p, !resting(p, now));
         if (resting(p, now)) depart(p, now, { at: door, hide: true });
         else enter(p, now);
       } else if (!resting(p, now)) {
@@ -526,8 +522,8 @@ export function createWorld({ replay = false, live = false } = {}) {
   }
 
   // Where a visitor stands. In the annex: on the aisle in front. Beside a desk: behind
-  // the chair first, then past the end of the desk, then a step further out. On the open
-  // floor: any free side. `full` tells that all of these are taken.
+  // the chair first, then past the end of the desk, then a step further out. The floor
+  // always reaches beyond that. `full` tells that all of these are taken.
   const position = (host) => (host.trip?.kind === 'chill' ? host.trip.at : chair(host.actor.seat));
   function visitorSpot(host, guest) {
     const { seat } = host.actor,
@@ -539,29 +535,18 @@ export function createWorld({ replay = false, live = false } = {}) {
           [-24, 16],
           [22, 16],
         ]
-      : seat < deskCount
-        ? [
-            [-20, 20],
-            [42, 22],
-            [-20, 29],
-            [42, 31],
-            [-20, 38],
-            [42, 40],
-          ]
-        : [
-            [-24, 0],
-            [0, 24],
-            [24, 0],
-            [0, -24],
-            [-34, 0],
-            [0, 34],
-          ];
-    // The floor may end just in front of the row the host sits in.
-    const edge = Math.max(floorDepth - 8, v);
-    const mirrored = !aside && seat >= 3 && seat < deskCount;
+      : [
+          [-20, 20],
+          [42, 22],
+          [-20, 29],
+          [42, 31],
+          [-20, 38],
+          [42, 40],
+        ];
+    const mirrored = !aside && seat >= 3;
     const spots = steps
       .map(([du, dv]) => (mirrored ? [u + dv, v + du] : [u + du, v + dv]))
-      .filter((spot) => aside || (spot[1] <= edge && inOffice(spot) && openFloor(spot)));
+      .filter((spot) => aside || (inOffice(spot) && openFloor(spot)));
     const apart = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
     const free = (spot) => {
       for (const q of people.values()) {
@@ -1006,7 +991,8 @@ export function createWorld({ replay = false, live = false } = {}) {
     arrivals.sort((a, b) => active(b.actor) - active(a.actor) || claimOf(b) - claimOf(a));
     for (const p of arrivals) {
       if (offShift(p, now)) arriveHome(p);
-      else settle(p);
+      // Whoever brings a folder sits down before handing it over.
+      else settle(p, !rests(p.actor) || p.delivery);
     }
     balance(now);
     const fromStart = initial && !live;
@@ -1059,8 +1045,8 @@ export function createWorld({ replay = false, live = false } = {}) {
   function profile(id) {
     const known = people.get(id)?.profile;
     if (!known) return null;
-    const { look, outfit, garment, accessory, decor, pastime, seat } = known;
-    return { look, outfit, garment, accessory, decor, pastime, seat };
+    const { look, outfit, garment, accessory, decor, monitors, pastime, seat } = known;
+    return { look, outfit, garment, accessory, decor, monitors, pastime, seat };
   }
   // To a place for the new favorite, if one is free.
   function moveOver(p, now) {
@@ -1343,6 +1329,7 @@ export function createWorld({ replay = false, live = false } = {}) {
         p.cue = p.wave = null;
         p.celebration = undefined;
         Object.assign(p.stance, { now: a.walk ? 'stand' : 'seat', shift: '', turned: -Infinity, dir: p.walk.dir });
+        a.hasDesk = seated(p);
         floor.actors.push(a);
         continue;
       }
@@ -1370,7 +1357,7 @@ export function createWorld({ replay = false, live = false } = {}) {
         l = undefined;
       }
       // Whoever finished their work switches off the desk lamp on the way out.
-      if (p.trip?.kind === 'chill' && a.state === 'finished' && a.seat < deskCount) {
+      if (p.trip?.kind === 'chill' && a.state === 'finished' && seated(p)) {
         a.lightsOut = !!l;
         if (rising) stage(p, 'lights', 'host', null, riseTime - rising, 1 - rising / riseTime);
       }
@@ -1436,6 +1423,7 @@ export function createWorld({ replay = false, live = false } = {}) {
           a.cueAge = since;
         } else p.cue = null;
       }
+      a.hasDesk = seated(p);
       floor.actors.push(a);
       shown.push(p);
     }

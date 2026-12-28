@@ -4,7 +4,7 @@
 import { box, disc, line, slab, stripe } from '../scene/workbench.js';
 import { colors } from './workers.js';
 import { seatAt } from '../scene/studio.js';
-import { desks, project } from '../scene/campus.js';
+import { project } from '../scene/campus.js';
 
 const ink = '#201c37',
   paper = '#fff3cd',
@@ -27,9 +27,8 @@ function body(a) {
       low = a.action === 'sofa';
     return { x: round(x), y: round(y) - (low ? 12 : 0), dir, up: low ? 13 : 29, head: low ? 36 : 58 };
   }
-  const [x, y, dir] = seatAt(a.seat),
-    atDesk = a.seat < desks.length;
-  return { x, y, dir, up: atDesk ? 18 : 12, head: atDesk ? 44 : 38 };
+  const [x, y, dir] = seatAt(a.seat);
+  return { x, y, dir, up: 18, head: 44 };
 }
 // A sleeve and a paw in the wearer's own colors, from the shoulder to x, y.
 function arm(g, a, b, x, y, side = 1) {
@@ -133,10 +132,10 @@ function clap(g, a, b, other, k) {
   if (o && k > 0.38 && k < 0.62) spark(g, x, y, 5 + round((k - 0.38) * 20));
 }
 
-// Beside the keyboard at a desk, next to the cushion on the floor.
+// Beside the keyboard at a desk, on the floor in front of anybody away from one.
 function giftSpot(a) {
   const b = body(a);
-  return !a.walk && a.seat < desks.length ? at(b, 25, -13) : at(b, 21, 0);
+  return a.walk ? at(b, 21, 0) : at(b, 25, -13);
 }
 
 // Everything below draws for the one who came over; the other one is looked up.
@@ -363,7 +362,7 @@ export function drawSocial(g, actors, p, opts = {}) {
   const t = opts.still ? 0 : p;
   for (const a of actors) {
     // A cup somebody brought stays on the desk for a while.
-    if (a.gift === 'coffee') mug(g, ...giftSpot(a), t);
+    if (a.gift === 'coffee' && (a.walk || a.hasDesk !== false)) mug(g, ...giftSpot(a), t);
     if (a.walk && a.action && !a.social) carried(g, a, t);
   }
   if (opts.still) return;

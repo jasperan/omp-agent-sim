@@ -30,6 +30,19 @@ test('changing weather keeps the storm before the rainbow and melts snow gradual
   }
 });
 
+test('only reserved extra desks are lit, even when a visitor shares a seat number', () => {
+  const screens = createScreens();
+  const visitor = { seat: 6, state: 'quiet', hasDesk: false };
+  const working = { seat: 6, state: 'editing', hasDesk: true };
+  updateScreens(screens, [working, visitor], 0, true);
+  assert.equal(screens.level[6], 1);
+  updateScreens(screens, [visitor, { ...working, seat: 9 }], 1, false);
+  assert.equal(screens.level[6], 0);
+  assert.equal(screens.level[9], 1);
+  updateScreens(screens, [visitor], 2, false);
+  assert.equal(screens.level[9], undefined);
+});
+
 test('monitors light independently, dim after their owner leaves and stay dark for resting crew', () => {
   const busy = { seat: 0, state: 'editing' },
     resting = { seat: 1, state: 'quiet' },

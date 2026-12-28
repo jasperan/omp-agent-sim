@@ -122,7 +122,8 @@ export function createScrapbook(source) {
     const most = Math.max(...row.sits);
     if (!most) return 'Not settled yet';
     const seat = row.sits[row.seat] === most ? row.seat : row.sits.indexOf(most);
-    return seat === socialSeat ? 'Social seating' : `Desk ${seat + 1} · ${desks[seat]}`;
+    // The book counts every desk beyond the regular ones together.
+    return seat === socialSeat ? 'Extra desks' : `Desk ${seat + 1} · ${desks[seat]}`;
   }
   function outfitName({ look, garment, accessory, extras }) {
     const more = Object.entries(extras).map(([kind, i]) => closet[kind]?.names[i]);

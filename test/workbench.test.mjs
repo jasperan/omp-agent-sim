@@ -24,7 +24,9 @@ const context = () => ({
   createRadialGradient: () => ({ addColorStop() {} }),
 });
 globalThis.document = { createElement: () => ({ getContext: context }) };
-await import('../web/scene/studio.js');
+const { seatAt } = await import('../web/scene/studio.js');
+const { workstation } = await import('../web/scene/desks.js');
+const { fixtureAt } = await import('../web/scene/fixtures.js');
 const { drawStation, drawCircleSeat } = await import('../web/scene/workbench.js');
 const { animateInterior, drawInterior } = await import('../web/scene/interior.js');
 
@@ -51,6 +53,31 @@ test('every desk paints on whole pixels in every state, seated or in transition'
           paint((g) => drawStation(g, i, a, a, time));
           paint((g) => drawCircleSeat(g, { ...a, seat: 7 + i }, time));
         }
+});
+
+test('every screen paints the result and opens its owner, including at a repeated desk', () => {
+  const layout = { desks: [5, 4, 3, 2, 1, 0], monitors: [1, 2, 3, 1, 2, 3] };
+  for (let seat = 0; seat < 12; seat++) {
+    const [x, y, dir] = seatAt(seat);
+    for (const monitors of [0, 1, 2, 3]) {
+      const a = actor({ seat, monitors, state: 'editing' });
+      const { screens } = workstation(seat, a, layout);
+      assert.equal(screens.length, monitors || layout.monitors[5 - seat % 6]);
+      const green = new Set();
+      paint(g => {
+        g.fillRect = function (x, y, w, h) {
+          whole(x, y, w, h);
+          if (this.fillStyle === '#1d7a55') green.add(`${x},${y}`);
+        };
+        drawStation(g, seat, a, a, 1, { layout, effect: { kind: 'passed', id: a.id } });
+      });
+      for (const [left, top, width, height] of screens) {
+        assert.ok(green.has(`${left},${top}`), `unlit screen at desk ${seat + 1}`);
+        const hit = fixtureAt(x + dir * (left + width / 2), y + top + width / 4 + height / 2, [a], layout);
+        assert.deepEqual(hit, { kind: 'monitor', id: a.id });
+      }
+    }
+  }
 });
 
 test('a vacant desk paints for an owner who is out, on the way back, or nobody', () => {

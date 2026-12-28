@@ -32,7 +32,7 @@ const controls = [
   ['sound', 'Sound on or off', 'audio rain chime mute quiet'],
   ['full', 'Full screen', 'window'],
   ['mode', 'Switch between live and demo', 'play demo go live'],
-  ['layout', 'Arrange the office', 'furniture desks rugs'],
+  ['layout', 'Arrange the office', 'furniture desks rugs monitors screens'],
   ['notify', 'Alerts', 'notifications quiet hours'],
   ['guide', 'Office guide', 'help'],
   ['memory', 'Guestbook & milestones', 'visitors trophies'],

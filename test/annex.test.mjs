@@ -48,13 +48,22 @@ function rests(a) {
   assert.deepEqual([a.walk.u, a.walk.v, a.walk.dir, a.walk.moving, a.action], [...at, dir, false, kind], a.id);
 }
 const position = (a) => (a.walk ? [a.walk.u, a.walk.v] : chair(a.seat));
-// Nobody jumps, leaves the floor or loses the part of the annex they are in.
+// Everybody in a chair has a desk of their own, and nobody shares one.
+function desksOf(actors) {
+  const taken = actors.filter((a) => a.hasDesk).map((a) => a.seat);
+  for (const a of actors) assert.ok(a.hasDesk === true || (a.hasDesk === false && a.walk), `${a.id} sits without a desk`);
+  assert.equal(new Set(taken).size, taken.length, `shared desks: ${taken}`);
+  return taken.sort((a, b) => a - b);
+}
+// Nobody jumps, leaves the floor or loses the part of the annex they are in. The floor
+// has to reach the desks as well as those who are still on their way from further back.
 function watch() {
   const last = new Map();
   return (actors) => {
     const most = Math.max(-1, ...actors.map((a) => a.chill ?? -1)) + 1,
       { u: west, v: north, width, depth } = chillBounds(most),
       office = floorDepth + extension(Math.max(...actors.map((a) => a.seat)) + 1);
+    desksOf(actors);
     for (const a of actors) {
       const [u, v] = position(a),
         before = last.get(a.id);
@@ -64,6 +73,8 @@ function watch() {
         assert.ok(Number.isInteger(a.chill), `${a.id} is in the annex without a place`);
         assert.ok(u < west + width && v > north && v < north + depth, `${a.id} fell off the annex at ${[u, v]}`);
       } else if (u > floorWidth) assert.ok(Math.abs(v - chillDoor[1]) < 20, `${a.id} is beside the bridge`);
+      // Those who gave up a desk in the back for a better one are still walking away from it.
+      else if (a.walk && before && v <= before[1]) continue;
       else assert.ok(v < office, `${a.id} fell off the office at ${[u, v]}`);
     }
   };
@@ -208,7 +219,8 @@ test('sixty at rest each keep a place of their own and leave no gaps in the offi
   const seats = () => o.actors().filter((a) => !a.walk).map((a) => a.seat).sort((a, b) => a - b);
   o.run(20);
   assert.deepEqual(seats(), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.ok(Math.max(...o.actors().map((a) => a.seat)) < 15, 'the office grows for nobody in the annex');
+  assert.deepEqual(desksOf(o.actors()), [0, 1, 2, 3, 4, 5, 6, 7, 8], 'no desks for those in the annex');
+  assert.ok(Math.max(...o.actors().map((a) => a.seat)) < 9, 'the office grows for nobody in the annex');
   assert.deepEqual(slots(), before);
 
   // One gets work: everybody else stays, and the place is free for the next.
@@ -224,7 +236,7 @@ test('sixty at rest each keep a place of their own and leave no gaps in the offi
   assert.deepEqual(slots(), before);
 });
 
-test('a crowd that stops on the open floor walks out safely and the floor follows', () => {
+test('a crowd that stops at the extra desks walks out safely and the floor follows', () => {
   const o = office(crew(26, 'editing')),
     follow = watch();
   o.run(1, follow);
@@ -233,11 +245,59 @@ test('a crowd that stops on the open floor walks out safely and the floor follow
   o.run(60, follow);
   const atWork = o.actors().filter((a) => !a.walk);
   assert.equal(atWork.length, 9);
+  assert.deepEqual(desksOf(o.actors()), atWork.map((a) => a.seat).sort((a, b) => a - b), 'the desks left are gone');
   assert.equal(atWork.filter((a) => a.seat < desks.length).length, 6, 'the desks go to those at work');
   o.workers = o.workers.map((w) => ({ ...w, state: 'editing' }));
   o.sync();
   o.run(20, follow);
-  assert.deepEqual(o.actors().map((a) => a.seat).sort((a, b) => a - b), Array.from({ length: 26 }, (_, i) => i));
+  assert.deepEqual(desksOf(o.actors()), Array.from({ length: 26 }, (_, i) => i));
+});
+
+test('an extra desk is there from the walk to it until its user gets up, also while paused', () => {
+  const o = office(crew(6, 'editing'), { live: true });
+  o.run(20);
+  o.workers = [...o.workers, worker('late', 'editing', { at: epoch + o.ms })];
+  o.sync();
+  o.run(2);
+  let late = o.actor('late');
+  assert.ok(late.walk.moving);
+  assert.deepEqual([late.seat, late.hasDesk], [6, true]);
+  o.run(12);
+  late = o.actor('late');
+  assert.deepEqual([late.walk, late.seat, late.hasDesk], [null, 6, true]);
+
+  o.workers = o.workers.map((w) => (w.id === 'late' ? { ...w, state: 'quiet', at: epoch + o.ms } : w));
+  o.sync();
+  o.run(12, (actors) => {
+    const a = actors.find((q) => q.id === 'late');
+    assert.equal(a.hasDesk, !a.walk);
+  });
+  assert.equal(o.actor('late').hasDesk, false);
+  const paused = o.actor('late', true);
+  rests(paused);
+  assert.equal(paused.hasDesk, false);
+
+  o.workers = o.workers.map((w) => (w.id === 'late' ? { ...w, state: 'editing', at: epoch + o.ms } : w));
+  o.sync();
+  late = o.actor('late', true);
+  assert.deepEqual([late.walk, late.seat, late.hasDesk], [null, 6, true]);
+});
+
+test('a newborn who is done already gets a desk to pack the folder at', () => {
+  const o = office(crew(6, 'editing'), { live: true }),
+    follow = watch();
+  o.run(20, follow);
+  const at = epoch + o.ms;
+  o.workers = [...o.workers, worker('child', 'finished', { at, parent: 'w0' }), worker('other', 'editing', { at })];
+  o.sync();
+  let folder = false;
+  o.run(40, (actors) => {
+    follow(actors);
+    folder ||= actors.some((a) => a.id === 'child' && a.action === 'folder');
+  });
+  assert.ok(folder);
+  rests(o.actor('child'));
+  assert.equal(o.actor('child').hasDesk, false);
 });
 
 test('a folder follows a resting lead to the annex instead of calling them back', () => {

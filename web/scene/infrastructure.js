@@ -1,7 +1,7 @@
 // Recorded work as things you could pick up: parcels, stamps, trays and small
 // machines on a trolley beside the worker. The tower's rooms use the same props.
 import { box, disc, line, slab, stripe } from './workbench.js';
-import { chair, desks, door, project } from './campus.js';
+import { chair, door, project } from './campus.js';
 import { openWork, results, rests } from '../crew/work-log.js';
 
 const ink = '#201c37', paper = '#fff4d8', shade = '#c9a68c', oak = '#d98f55', honey = '#ffc170', mint = '#7ff7c8',
@@ -311,7 +311,7 @@ function trolley(g) {
 }
 function seat(i) {
   const [x, y] = project(chair(i));
-  return [x, y, i < desks.length ? (i < 3 ? 1 : -1) : i % 2 ? -1 : 1];
+  return [x, y, i < 3 ? 1 : -1];
 }
 
 // The newest thing worth showing: open work first, else the last recorded result.
@@ -322,31 +322,20 @@ export function currentWork(actor, now) {
   if (last && now >= last.at && now - last.at < shelfLife * 1000) return { ...last, phase: last.result };
 }
 const parcels = 3.2;
-// A piece of work on its trolley, or on the floor beside a cushion. With `atDesk` null
-// it is the work alone, for a trolley that is already there.
-function stand(g, atDesk, kind, phase, age, p) {
-  if (atDesk) {
-    trolley(g);
-    g.translate(0, -13);
-  } else if (atDesk === false) {
-    disc(g, 0, 0, 11, 4, '#33274755');
-    g.scale(0.7, 0.7);
-  }
-  if (kind) workProp(g, kind, phase, age, p);
+// A trolley, with a piece of work on it if there is any.
+function stand(g, kind, phase, age, p) {
+  trolley(g);
+  if (!kind) return;
+  g.translate(0, -13);
+  workProp(g, kind, phase, age, p);
 }
 // Draws each kind of work once per frame, however many people have it beside them.
 // Finished work keeps its picture; only a result that is still settling is drawn afresh.
 export function createStands() {
   const shelf = new Map();
-  return function draw(g, atDesk, kind, phase, age, p) {
-    if (atDesk && kind) {
-      draw(g, true);
-      g.translate(0, -13);
-      return draw(g, null, kind, phase, age, p);
-    }
-    const settled = !kind || phase === 'failed' || (phase === 'done' && age >= parcels);
-    if (!settled && phase !== 'open') return stand(g, atDesk, kind, phase, age, p);
-    const key = `${atDesk}|${kind}|${phase}`, moment = settled ? 0 : p;
+  // Without a kind it is the trolley itself.
+  function picture(g, kind, phase, age, p, moment) {
+    const key = kind ? `${kind}|${phase}` : '';
     let own = shelf.get(key);
     if (!own) {
       const sprite = document.createElement('canvas');
@@ -359,18 +348,28 @@ export function createStands() {
       own.g.setTransform(1, 0, 0, 1, 0, 0);
       own.g.clearRect(0, 0, 80, 112);
       own.g.translate(40, 96);
-      stand(own.g, atDesk, kind, phase, age, p);
+      if (kind) workProp(own.g, kind, phase, age, p);
+      else trolley(own.g);
     }
     g.drawImage(own.sprite, -40, -96);
+  }
+  return (g, kind, phase, age, p) => {
+    picture(g, undefined, undefined, 0, 0, 0);
+    if (!kind) return;
+    g.translate(0, -13);
+    const settled = phase === 'failed' || (phase === 'done' && age >= parcels);
+    if (settled || phase === 'open') picture(g, kind, phase, age, p, settled ? 0 : p);
+    else workProp(g, kind, phase, age, p);
   };
 }
 // Everything below is in the studio's coordinates.
-const shown = (a) => !a.absent && a.state !== 'offline' && a.seat !== undefined;
+// Whoever has no desk of their own in the studio has nothing standing beside one either.
+const shown = (a) => !a.absent && a.state !== 'offline' && a.seat !== undefined && a.hasDesk !== false;
 function workOf(a, now) {
   const work = shown(a) && !rests(a) ? currentWork(a, now) : undefined;
   if (!work) return;
-  const [sx, sy, dir] = seat(a.seat), atDesk = a.seat < desks.length;
-  return { work, atDesk, x: sx + dir * (atDesk ? 73 : 21), y: sy + (atDesk ? 11 : 13) };
+  const [sx, sy, dir] = seat(a.seat);
+  return { work, x: sx + dir * 73, y: sy + 11 };
 }
 const ageOf = (work, now, still) => (still ? Infinity : max(0, (now - work.at) / 1000));
 // How long ago a finished pull request left for review, if that is what this is.
@@ -385,10 +384,8 @@ export function jobOf(a) {
     if (call.at && !(at <= call.at)) at = call.at;
   }
   if (!count) return;
-  const [sx, sy, dir] = seat(a.seat), atDesk = a.seat < desks.length;
-  return atDesk
-    ? { count, at, atDesk, x: sx + dir * 51, y: sy + 20, top: sy - 8 }
-    : { count, at, atDesk, x: sx - dir * 30, y: sy - 5, top: sy - 20 };
+  const [sx, sy, dir] = seat(a.seat);
+  return { count, at, x: sx + dir * 51, y: sy + 20, top: sy - 8 };
 }
 // The trolleys and machines that stand on the floor, as { walk, draw } to be painted in turn
 // with the people: whoever is nearer covers them.
@@ -406,14 +403,11 @@ export function standing(g, actors, p, { still = false, now, stands = stand } = 
   });
   for (const a of actors) {
     const job = jobOf(a);
-    if (job) put(job.x, job.y, () => {
-      if (!job.atDesk) g.scale(0.7, 0.7);
-      machine(g, 'open', 0, p);
-    });
+    if (job) put(job.x, job.y, () => machine(g, 'open', 0, p));
     const at = workOf(a, now);
     if (!at) continue;
-    const { work, atDesk, x, y } = at, age = ageOf(work, now, still);
-    put(x, y, () => stands(g, atDesk, sentFor(work, age) >= parcels ? work.kind : undefined, work.phase, age, p));
+    const { work, x, y } = at, age = ageOf(work, now, still);
+    put(x, y, () => stands(g, sentFor(work, age) >= parcels ? work.kind : undefined, work.phase, age, p));
   }
   return props;
 }

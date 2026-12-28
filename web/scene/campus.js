@@ -27,15 +27,22 @@ export const lobby = {
 export function project([u, v]) {
   return [originX + u - v, originY + (u + v) / 2];
 }
-const row = (v) => Array.from({ length: 7 }, (_, i) => [100 + 48 * i, v]);
-const places = [...desks, ...row(262), [408, 102], [408, 172]];
-// Seats that are always there. More of them push the floor forward.
-export const capacity = places.length;
+// Desks built for a larger crew stand in rows of three, like the second regular row.
+export const rowDepth = 104;
+const across = 3,
+  firstRow = 286;
+const places = desks.slice();
+// Desks there is always floor for. More of them push it forward.
+export const capacity = desks.length + across;
 export function chair(i) {
-  while (places.length <= i) places.push(...row(322 + ((places.length - capacity) / 7) * 60));
-  return places[i];
+  return (places[i] ??= [140 + 104 * (i % across), firstRow + rowDepth * Math.floor((i - desks.length) / across)]);
 }
-export function extension(count) {
-  // The tatami room and first overflow row share the frontmost strip.
-  return Math.max(1, Math.ceil((count - capacity) / 7)) * 60;
+// How far the floor reaches beyond its regular depth for `count` desks, and for whoever
+// is on foot `furthest` forward. It grows by whole rows, so walkers do not move its edge.
+export function extension(count, furthest = 0) {
+  // The tatami room and the first extra row share the frontmost strip.
+  const strip = 60,
+    desksNeed = Math.ceil((count - capacity) / across),
+    walkersNeed = Math.ceil((furthest + 16 - floorDepth - strip) / rowDepth);
+  return strip + Math.max(0, desksNeed, walkersNeed) * rowDepth;
 }

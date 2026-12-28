@@ -6,7 +6,7 @@ import { drawCity } from './city.js';
 import { lighting } from './atmosphere.js';
 import { createSignage, createTrails } from './signage.js';
 import { drawTrails, trails as oracleTrails } from './server-room.js';
-import { desks, project } from './campus.js';
+import { desks, floorWidth, project } from './campus.js';
 import { chillSpot } from './chill.js';
 import { hash } from './city-art.js';
 
@@ -121,11 +121,11 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   let rest;
   function home() {
     if (aspect < 1) return (rest = within({ x: heart, y: bounds.height / 2, w: crisp(bounds.height * aspect) }));
-    for (const { seat, chill, walk } of room?.actors ?? []) {
-      if (chill == null && (walk || !(seat >= seats.length))) continue;
+    for (const { seat, chill, hasDesk } of room?.actors ?? []) {
+      if (chill == null && (hasDesk === false || !(seat >= seats.length))) continue;
       const [x, y] = chill == null ? seatAt(seat) : project(chillSpot(chill).at);
       for (const area of [used, must]) {
-        area.x0 = Math.min(area.x0, x - 40);
+        area.x0 = Math.min(area.x0, x - (chill == null ? 100 : 40));
         area.x1 = Math.max(area.x1, x + 40);
         area.y1 = Math.max(area.y1, y + (area === used ? 18 : 8));
       }
@@ -197,12 +197,18 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
   function furnish() {
     let highest = -1;
     visitors = 0;
-    for (const { seat, chill } of room.actors) {
-      highest = Math.max(highest, seat);
+    let furthest = 0;
+    for (const { seat, chill, walk, hasDesk } of room.actors) {
+      if (hasDesk !== false) highest = Math.max(highest, seat);
       if (chill != null) visitors = Math.max(visitors, chill + 1);
+      if (walk?.u < floorWidth) furthest = Math.max(furthest, walk.v);
     }
-    const next = extent(highest + 1, visitors);
+    const next = extent(highest + 1, visitors, furthest);
     if (['left', 'width', 'height'].every((key) => next[key] === bounds[key])) return;
+    if (next.width < bounds.width || next.height < bounds.height) {
+      used = { ...workplace };
+      must = { ...vital };
+    }
     bounds = next;
     stage.width = next.width;
     stage.height = next.height + facade;
@@ -431,19 +437,17 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
       return { x0: x - 16, x1: x + 16, y0: y - 64, y1: y + 3, feet: y, plate: y + 8 };
     }
     const [x, y] = seatAt(a.seat);
-    // Past the last desk, people sit on the floor.
-    if (a.seat >= seats.length) return { x0: x - 15, x1: x + 15, y0: y - 34, y1: y + 5, feet: y, plate: y + 7 };
     return { x0: x - 15, x1: x + 16, y0: y - 42, y1: y + 8, feet: y + 6, plate: y + 14 };
   }
   function desk(a) {
     const [x, y, dir] = seatAt(a.seat);
-    return { x0: x + (dir > 0 ? -2 : -60), x1: x + (dir > 0 ? 60 : 2), y0: y - 56, y1: y + 8 };
+    return { x0: x + (dir > 0 ? -10 : -60), x1: x + (dir > 0 ? 60 : 10), y0: y - 82, y1: y + 8 };
   }
   // Paw prints on the floor lie behind people and the desks.
   function covered(x, y) {
     const inside = ({ x0, x1, y0, y1 }) => x >= x0 - 3 && x <= x1 + 3 && y >= y0 && y <= y1;
     for (let seat = 0; seat < seats.length; seat++) if (inside(desk({ seat }))) return true;
-    return room.actors.some((a) => inside(body(a)));
+    return room.actors.some((a) => inside(body(a)) || (a.hasDesk && a.seat >= seats.length && inside(desk(a))));
   }
   // Captions come and go with a shot. Without motion they stay as long as it does.
   function caption(now, px) {
@@ -560,7 +564,7 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     }
     // The room keeps the office's own pace, by its clock, while the camera travels at full rate.
     const { board, layout, selected } = options,
-      parts = [board, layout?.desks, layout?.rugs];
+      parts = [board, layout?.desks, layout?.monitors, layout?.rugs];
     if (strayed() || (fresh && (still || parts.some((part, i) => part !== painted[i]) || time - stageAt >= 0.032))) {
       painted = parts;
       paintRoom();
@@ -643,9 +647,9 @@ export function createCamera(canvas, { onAgent, onManual, onFixture, onTrack, on
     const agent = signs.hit(p.x * W, p.y * H) ?? characterAt(p)?.id;
     if (agent) return { agent };
     const x = (p.x * W - ox) / s, y = (p.y * H - oy) / s;
-    const fixture = fixtureAt(x, y, room.actors, options.layout?.desks);
+    const fixture = fixtureAt(x, y, room.actors, options.layout);
     if (fixture) return { fixture };
-    const found = room.actors.find(a => !a.walk && a.seat < seats.length && contains(desk(a), x, y));
+    const found = room.actors.find(a => !a.walk && contains(desk(a), x, y));
     return found ? { agent: found.id } : null;
   }
   function point(p) {
