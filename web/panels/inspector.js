@@ -1,4 +1,5 @@
 import { wardrobe } from '../crew/wardrobe.js';
+import { categorySuffix } from '../categories.js';
 import { providerIcon } from '../crew/badges.js';
 import { createDispatch } from './dispatch.js';
 import { duration, resultLabel, stamp } from '../crew/activity.js';
@@ -839,7 +840,7 @@ export function createInspector(
     const calls = stale || worker.absent ? [] : (worker.oracle ?? []);
     const call = calls.findLast((op) => op.phase === 'running') ?? calls.at(-1);
     const oracle = call?.action === 'shape'
-      ? Number.isFinite(call.savedTokens) ? `${call.savedTokens.toLocaleString()} tokens saved` : 'Result reduction · no measurement'
+      ? Number.isFinite(call.savedTokens) ? `${call.savedTokens.toLocaleString()} tokens saved${categorySuffix(call.category)}` : 'Result reduction · no measurement'
       : call && `${callName(call)} · ${call.phase}`;
     const { usage } = worker;
     setFact('Session', worker.id);

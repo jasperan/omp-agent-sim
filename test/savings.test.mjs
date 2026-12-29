@@ -22,9 +22,15 @@ test('daily savings survive restarts, credit work done meanwhile to its own day 
   const look = (office, id, created, at, k, partial) => office.observe(id, { created, at, partial, counted: count(k) });
 
   let office = open();
+  const byCategory = { test: 6 };
+  const record = (at, partial = false) => office.observe('grouped', { at, created: start, partial, counted: { byCategory } });
   assert.equal(office.missed(start - 1), false);
   look(office, 'old', start - day, start, 5);
   assert.deepEqual(office.days, {}, 'history from before the record has no known day');
+  record(start);
+  byCategory.test = 7;
+  record(start);
+  assert.deepEqual(office.days['2026-12-20'].byCategory, { test: 7 });
   look(office, 'old', start - day, start, 7);
   look(office, 'new', start + 1, start + 1, 3);
   look(office, 'long', start - day, start, 50, true);
@@ -48,6 +54,14 @@ test('daily savings survive restarts, credit work done meanwhile to its own day 
   assert.equal(office.days['2026-12-20'].saved, 50);
   assert.equal(office.days['2026-12-21'].saved, 30);
   assert.deepEqual(office.days['2026-12-22'], count(1));
+  record(clock);
+  assert.equal(office.days['2026-12-22'].byCategory, undefined);
+  byCategory.test = 3;
+  record(clock, true);
+  byCategory.test++;
+  byCategory.git = 2;
+  record(clock, true);
+  assert.deepEqual(office.days['2026-12-22'].byCategory, { test: 1, git: 2 });
   await pause(20);
 
   // Days leave the record after two weeks, and a forgotten session starts from where it is.

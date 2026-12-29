@@ -1,4 +1,5 @@
 import { make } from './ledger-dom.js';
+import { categoryName } from '../categories.js';
 import { elapsedMs, states, reasons } from './traffic.js';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
@@ -46,6 +47,7 @@ export function inspect(row, now) {
   const { op, origin, project, via, detail, features, ms, saving } = row;
   const running = op.phase === 'running', shaped = op.action === 'shape';
   const out = [label('Via', via)];
+  if (categoryName(op.category)) out.push(label('Input category', categoryName(op.category)));
   if (op.access) out.push(label('Access', op.access));
   if (op.filter) out.push(label('Filter', op.filter));
   if (features.length) out.push(label('Query shape', features.join(' · ')));
@@ -62,7 +64,8 @@ export function inspect(row, now) {
     : shaped && !saving ? 'No matched delivery. Session totals do not establish savings for this result.'
     : !saving && back.length === Number(ms !== undefined) ? 'Only the outcome was recorded.' : undefined;
   return make('article', { className: 'trace-inspect', data: { phase: op.phase }, aria: { label: 'Selected request' } },
-    make('header', {}, make('h3', {}, detail), make('span', { className: 'trace-state' }, states[op.phase])),
+    make('header', {}, make('h3', {}, shaped && op.tool ? `Shorten result · ${op.tool}` : detail),
+      make('span', { className: 'trace-state' }, states[op.phase])),
     make('p', { className: 'trace-agent' }, origin, project && project !== origin ? ` / ${project}` : undefined),
     leg(shaped ? '→ Original' : op.phase === 'refused' ? 'Attempt' : '→ Request', running ? op.at : shaped ? undefined : op.startedAt, out),
     leg(running ? '… Pending' : op.phase === 'refused' ? 'Not sent' : op.phase === 'unknown' ? '? Outcome' : op.phase === 'failed' ? '× Failure' : shaped && saving ? '← Delivered' : '← Response',

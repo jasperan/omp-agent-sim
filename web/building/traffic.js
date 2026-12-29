@@ -1,6 +1,7 @@
 // An exchange is one operation as seen by After Hours, not a SQL execution.
 // A single bridge call may execute several statements inside Oracle.
 import { median } from './recovery.js';
+import { categorySuffix } from '../categories.js';
 
 export const states = { running: 'Running', success: 'Success', failed: 'Failed', unknown: 'Unconfirmed', refused: 'Not sent' };
 const routes = { container: 'Container', dsn: 'Direct', driver: 'Driver', mcp: 'Oracle MCP', vector: 'Vector Agent', vault: 'Library', reports: 'Reports' };
@@ -37,7 +38,7 @@ export function describe(op, workers) {
   const via = op.path === 'vector' ? 'Oracle Vector Agent' : op.path === 'driver' && op.client === 'plugin' ? 'oracledb · Vector Agent'
     : op.method || (op.client && method !== route) ? `${route} · ${method}` : route;
   const features = (op.traits ?? []).map(t => traits[t] ?? t);
-  const detail = op.tool ? `${name} · ${op.tool}` : name;
+  const detail = (op.tool ? `${name} · ${op.tool}` : name) + categorySuffix(op.category);
   const text = [detail, origin, worker?.project, via, ...features, op.action, op.path, op.id, op.errorCode, reasons[op.reason], states[op.phase]].join(' ').toLowerCase();
   return { op, origin, project: worker?.project, route, via, features, detail, text, key: keyOf(op), ms: duration(op) };
 }

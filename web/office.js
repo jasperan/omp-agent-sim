@@ -1,6 +1,7 @@
 import { createCamera } from './scene/camera.js';
 import { createWorld } from './crew/world.js';
 import { createMeter, tokenStats } from './panels/rates.js';
+import { rankedCategories } from './categories.js';
 import { createTraffic, inFlight } from './scene/server-room.js';
 import { createResidence } from './crew/residence.js';
 import { createInspector } from './panels/inspector.js';
@@ -229,9 +230,9 @@ const api = {
     leaveWing();
     select(id);
   },
-  open(id) {
+  open(id, tab) {
     if (tower.isOpen) tower.close();
-    if (!wing.open(id)) return;
+    if (!wing.open(id, false, tab)) return;
     journal.touch();
     refresh();
   },
@@ -300,6 +301,8 @@ el('notify').onclick = openFromMenu(() => attention.preferences());
 el('building').onclick = openFromMenu(() => tower.open());
 el('scrapbook').onclick = openFromMenu(() => legacy.open(selected));
 el('shift').onclick = openFromMenu(() => shift.open());
+el('omp-usage').onclick = openFromMenu(() => api.open('laboratory', 'usage'));
+el('oracle-label').onclick = () => api.open('laboratory', 'savings');
 el('layout').onclick = openFromMenu(() => layout.open());
 el('pixel-zoom').onchange = () => {
   manual();
@@ -346,7 +349,7 @@ function sync(initial = false) {
     if (!initial && previousDemo !== undefined)
       for (const w of view.workers) for (const e of w.events)
         if (e.at > previousDemo && e.output !== undefined) {
-          clouds.add({ id: w.id, input: e.input, output: e.output, elapsedMs: e.durationMs, saved: e.shortened });
+          clouds.add({ id: w.id, input: e.input, output: e.output, elapsedMs: e.durationMs, saved: e.shortened, category: e.category });
         }
     previousDemo = now();
   }
@@ -485,8 +488,8 @@ function showTotals() {
   if (!totals) return;
   // Do not charge a lookup already in progress at reset to the new interval.
   if (baseline?.since === totals.counter.since && baseline.pendingDetails && !totals.pendingDetails) {
-    const { saved, toolInput, charsSaved, avoided, reread, returned, unpriced } = totals.counter;
-    setBaseline({ ...baseline, ...(baseline.pending && { saved, toolInput }), charsSaved, avoided, reread, returned, unpriced, pendingDetails: false });
+    const { saved, toolInput, charsSaved, avoided, reread, returned, unpriced, byCategory } = totals.counter;
+    setBaseline({ ...baseline, ...(baseline.pending && { saved, toolInput }), charsSaved, avoided, reread, returned, unpriced, byCategory, pendingDetails: false });
   }
   const { input, output, tokens, chars, cost, avoided, reread, returned, tracking } = tokenStats(totals, baseline);
   const prefix = totals.counter.partial && !tracking ? '≥' : '';
@@ -494,6 +497,9 @@ function showTotals() {
   text('token-out', prefix + digits.format(output));
   text('stats-period', tracking ? `Since ${baseline.at}` : 'Cumulative');
   showComparison('tool', tokens, digits, 'Tool tokens processed by Oracle Vector Agent: original → returned');
+  const ranked = rankedCategories(totals.counter.byCategory, tracking ? baseline.byCategory : undefined);
+  text('tool-leader', ranked.length ? ` · Top: ${ranked[0][0]}` : '');
+  if (ranked.length) el('tool-stat').title += '\nMatched tokens removed by input:\n' + ranked.map(([name, n]) => `${name}: ${digits.format(n)}`).join('\n');
   showComparison('chars', chars, digits, 'All observed OMP tool text, including unchanged results: original → delivered');
   showComparison('cost', cost, usd, 'Estimated without Oracle → reported task cost (USD). Saved tokens are priced as new input once, then as cache reads for every later reply until a compaction. Reading originals back is taken off.');
   if (cost.before != null && avoided > 0)

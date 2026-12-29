@@ -23,8 +23,12 @@ const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
 const list = (value) => (Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : []);
 const kinds = { start: 'start', input: 'input', finished: 'finish', stopped: 'finish' };
 const original = /^local:\/\/([\w.-]+)(?::[\w,+:-]*)?$/;
-// The local:// file that a read asks for, and the one a shortened result names.
-export const originalOf = (path) => original.exec(path)?.[1];
+// OVA follows the first numbered spill in a shell command, or the exact
+// selected file in a read. Use the same rule for journal and task accounting.
+export function readsBack({ name, arguments: args }) {
+  if (name === 'read') return original.exec(args?.path)?.[1];
+  if (name === 'bash' && typeof args?.command === 'string') return /local:\/\/(\d+\.log)/.exec(args.command)?.[1];
+}
 export const savedAs = (text) => /\nFull output: local:\/\/([\w.-]+)/.exec(text.slice(text.lastIndexOf('\nFull output: local://')))?.[1];
 
 // Writes one session's part of the journal. Signals and Postmarks must have taken
@@ -77,7 +81,7 @@ export class Ledger {
   }
 
   // `action` is what result-tokens.mjs knows of the action this record ended.
-  push(record, action) {
+  push(record, action, message = record.message) {
     const signals = this.#signals,
       heard = this.#heard,
       at = Date.parse(record.timestamp);
@@ -90,7 +94,7 @@ export class Ledger {
     for (const { event, call } of heard) this.#event(event, call);
     if (record.type === 'custom' && record.customType === 'tool_approval_requested')
       this.#add('input', at, record.data?.toolCallId, { tool: toolName(record.data?.toolName), cue: 'approval' });
-    this.#recover(record, at, action);
+    this.#recover(message, at, action);
   }
 
   #event({ at, tool, outcome, cue, artifact, elapsedMs, durationMs }, call) {
@@ -118,6 +122,7 @@ export class Ledger {
       input: count(tokens?.input) + count(tokens?.cacheRead) + count(tokens?.cacheWrite),
       output: count(tokens?.output),
       cache: count(tokens?.cacheRead),
+      cacheWrite: count(tokens?.cacheWrite),
     });
     let spent = sum(total ?? usage);
     if (total) {
@@ -127,24 +132,31 @@ export class Ledger {
       spent = Object.fromEntries(Object.entries(spent).map(([key, n]) => [key, n - before[key]]));
     }
     const cost = Number.isFinite(usage?.cost?.total) && usage.cost.total > 0 ? usage.cost.total : undefined;
-    if (spent.input || spent.output || cost) this.#reply = this.#add('usage', at, undefined, { ...spent, cost });
+    if (spent.input || spent.output || cost) this.#reply = this.#add('usage', at, undefined, {
+      ...spent, runtime: this.#who.runtime ?? 'omp', cost,
+    });
   }
 
   // The agent fetched a saved original again. Whether Oracle had shortened it is the
   // journal's to know, and the tokens are those this read returned.
-  #recover({ type, message }, at, action) {
-    if (type !== 'message') return;
+  #recover(message, at, action) {
     if (message?.role === 'assistant') {
-      this.#originals.clear();
-      for (const { type, id, name, arguments: args } of list(message.content)) {
-        const file = type === 'toolCall' && name === 'read' && originalOf(args?.path);
-        if (file) this.#originals.set(id, file);
+      for (const [id, read] of this.#originals) if (!read.running) this.#originals.delete(id);
+      for (const call of list(message.content)) {
+        const file = call.type === 'toolCall' && readsBack(call);
+        if (file) this.#originals.set(call.id, { file, tool: call.name });
       }
     } else if (message?.role === 'toolResult') {
-      const file = this.#originals.get(message.toolCallId);
-      if (!file || message.isError !== false || !action?.output) return;
+      const read = this.#originals.get(message.toolCallId);
+      if (!read) return;
+      if (message.details?.async?.state === 'running') {
+        read.running = true;
+        return;
+      }
+      this.#originals.delete(message.toolCallId);
+      if (message.isError !== false || !action?.output) return;
       const { count, texts } = action.output;
-      const event = this.#make('recover', at, message.toolCallId, { tool: 'read', outcome: 'ok', ref: hash(this.#tree, file) });
+      const event = this.#make('recover', at, message.toolCallId, { tool: read.tool, outcome: 'ok', ref: hash(this.#tree, read.file) });
       if (event) this.#fetched.push([event, { count, chars: texts?.reduce((sum, text) => sum + text.length, 0) }]);
     }
   }
@@ -167,9 +179,9 @@ export class Ledger {
   }
   // `avoided` and `returned` are those of replies before the savings were known.
   // `size` is how many characters Oracle Vector Agent took for a token.
-  shorten(event, { saved, tokens, size, avoided, returned }) {
+  shorten(event, { saved, tokens, size, avoided, returned, category }) {
     if (!(saved > 0)) return;
-    this.#out.push({ ...event, saved, input: tokens, output: tokens && tokens - saved, size: Number(size.toFixed(2)), avoided: avoided || undefined, returned: returned || undefined });
+    this.#out.push({ ...event, category, saved, input: tokens, output: tokens && tokens - saved, size: Number(size.toFixed(2)), avoided: avoided || undefined, returned: returned || undefined });
   }
 
   // Messages and waits name other workers, so they are known only when all are.
@@ -247,6 +259,10 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
     swept = since,
     warned = false,
     timer;
+  // Backfill older journal rows only when we see the exact original event again.
+  // In particular, never infer an unknown runtime from a model or a project.
+  let refreshed = 0;
+  const pending = new Map();
   const ids = new Set(),
     refs = new Map(), // Results that Oracle shortened -> characters in one of their tokens
     held = []; // Reads of originals not known to be shortened
@@ -259,7 +275,9 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
   function keepRow(event, line) {
     ids.add(event.id);
     if (event.kind === 'shorten') refs.set(event.ref, event.size ?? 4);
-    rows.push({ seq: ++seq, at: event.at, id: event.id, line });
+    const row = { seq: ++seq, at: event.at, id: event.id, line };
+    if ((event.kind === 'usage' && !event.runtime) || (event.kind === 'shorten' && !event.category)) pending.set(event.id, row);
+    rows.push(row);
   }
   function load() {
     let text;
@@ -301,6 +319,7 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
     }
     const kept = rows.filter(({ at }) => at >= from);
     if (kept.length === rows.length) return;
+    for (const [id, row] of pending) if (row.at < from) pending.delete(id);
     rows = kept;
     ids.clear();
     refs.clear();
@@ -352,7 +371,19 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
       const oldest = horizon(),
         found = [];
       for (const event of events) {
-        if (event.at < oldest || ids.has(event.id)) continue;
+        if (event.at < oldest) continue;
+        if (ids.has(event.id)) {
+          const old = pending.get(event.id);
+          if (old && (event.runtime || event.category)) {
+            const fields = event.kind === 'usage' ? { runtime: event.runtime, cacheWrite: event.cacheWrite } : { category: event.category };
+            old.line = JSON.stringify({ ...JSON.parse(old.line), ...fields });
+            pending.delete(event.id);
+            refreshed = ++seq;
+            rewrite = true;
+            later();
+          }
+          continue;
+        }
         const line = JSON.stringify(event);
         keepRow(event, line);
         later(line);
@@ -387,7 +418,7 @@ export function createJournal(root, { durable = false, now = Date.now, wait = 10
     // Returns JSON, oldest event first.
     read(from) {
       const [, start, n] = /^([0-9a-f]{8})-(\d{1,15})$/.exec(from) ?? [],
-        full = start !== boot || Number(n) > seq,
+        full = start !== boot || Number(n) > seq || Number(n) < refreshed,
         oldest = horizon();
       const found = rows.filter((row) => row.at >= oldest && (full || row.seq > n)).sort((a, b) => a.at - b.at || a.seq - b.seq);
       const about = JSON.stringify({ partial: gapAt >= oldest, durable, since, full, cursor: journal.cursor });

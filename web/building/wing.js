@@ -86,7 +86,7 @@ export function createWing({ api, state, back, left, load = (id) => import(`./${
     drawn = scene;
   }
 
-  async function enter(id) {
+  async function enter(id, tab) {
     const info = wingInfo.get(id), turn = ++visit;
     if (room) retire();
     const root = make('div', { className: 'wing' });
@@ -108,7 +108,7 @@ export function createWing({ api, state, back, left, load = (id) => import(`./${
       const { mount } = await load(id);
       if (turn !== visit) return;
       root.replaceChildren();
-      const made = await mount(root, api);
+      const made = await mount(root, api, tab);
       if (turn !== visit) return made?.destroy();
       room.made = made;
       root.dataset.state = 'ready';
@@ -156,10 +156,10 @@ export function createWing({ api, state, back, left, load = (id) => import(`./${
     get isOpen() { return dialog.open; },
     get room() { return room?.id; },
     // `building` says that the visitor came through the building, and goes back there.
-    open(id, building = false) {
+    open(id, building = false, tab) {
       if (!wingInfo.has(id)) return false;
       if (!dialog.open || building) fromBuilding = building;
-      if (room?.id !== id || room.root.dataset.state === 'failed') enter(id);
+      if (room?.id !== id || room.root.dataset.state === 'failed' || tab) enter(id, tab);
       return true;
     },
     close: exit,

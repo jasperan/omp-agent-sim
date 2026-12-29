@@ -232,8 +232,10 @@ function portray({ steps, arrives, leaves, quiet, job, ...who }, clock, origin) 
         input: 12 + s.intent.length, output: 4 + (s.end * 131 + s.intent.length) % 791 });
       // Illustrative, like every count here: Oracle shortened what these reads returned.
       // Only the long ones, so that the news of it stays an exception.
-      if (s.tool === 'read' && s.outcome === 'ok' && (s.end + who.name.length) % 3 === 0)
+      if (s.tool === 'read' && s.outcome === 'ok' && (s.end + who.name.length) % 3 === 0) {
         events.at(-1).shortened = 193 + (s.end * 73 + who.name.length * 113) % 2760;
+        events.at(-1).category = /readme|docs|guide/i.test(s.intent) ? 'docs' : 'source';
+      }
       if (s.outcome === 'failed') retries = { about: s.intent, count: retries?.about === s.intent ? retries.count + 1 : 1, at };
       else if (retries?.about === s.intent) retries = undefined;
       if (s.outcome === 'failed') state = 'error';
@@ -250,8 +252,8 @@ function portray({ steps, arrives, leaves, quiet, job, ...who }, clock, origin) 
     events.push({ at, state, tool, intent, outcome: 'finished' });
   }
   const worker = { ...who, state: quiet ? 'quiet' : state, at, tool, intent, events: events.slice(-12) };
-  if (shaped.length) worker.oracle = shaped.map(({ at, shortened }) => ({
-    id: `${who.id}-${at}`, path: 'vector', action: 'shape', phase: 'success', startedAt: at, at, savedTokens: shortened,
+  if (shaped.length) worker.oracle = shaped.map(({ at, shortened, category }) => ({
+    id: `${who.id}-${at}`, path: 'vector', action: 'shape', phase: 'success', startedAt: at, at, savedTokens: shortened, category,
   }));
   // Illustrative, like the demo's tool counts.
   if (state === 'finished' && !quiet)
@@ -371,7 +373,8 @@ export function showcase(seconds, nowMs = Date.now(), scenario) {
     const toolInput = 9000 + ((i * 37) % 11) * 700, chars = toolInput * 4, cost = 2 + (i % 5) * 0.4;
     const saved = Math.round(toolInput * (0.42 + ((i * 5) % 7) * 0.05)), charsSaved = Math.round(chars * (0.5 + ((i * 3) % 5) * 0.12));
     savingsDays[new Date(nowMs - i * 86400000).toISOString().slice(0, 10)] =
-      { saved, toolInput, charsSaved, chars, avoided: cost * (0.08 + ((i * 2) % 6) * 0.03), cost };
+      { saved, toolInput, charsSaved, chars, avoided: cost * (0.08 + ((i * 2) % 6) * 0.03), cost,
+        byCategory: { test: Math.floor(saved * 0.4), source: Math.floor(saved * 0.3), git: Math.floor(saved * 0.18), search: Math.floor(saved * 0.12) } };
   }
   return { workers, memory, connectedIds: [], available: true, savingsDays, modelRates };
 }

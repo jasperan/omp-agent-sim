@@ -1,14 +1,14 @@
 // An illustrative trace loop for the laboratory only. Like the savings lab's
 // demo journal it never reaches a recording, local storage or a live feed.
 const examples = [
-  { path: 'vector', client: 'plugin', action: 'shape', tool: 'read', originalChars: 19332, deliveredChars: 4868, originalTokens: 5686, savedTokens: 4254 },
+  { path: 'vector', client: 'plugin', action: 'shape', tool: 'read', category: 'source', originalChars: 19332, deliveredChars: 4868, originalTokens: 5686, savedTokens: 4254 },
   { path: 'driver', client: 'plugin', action: 'rerank', durationMs: 196 },
   { path: 'vault', action: 'searchPackages', method: 'vector', access: 'read', queryChars: 78, returned: 4, limit: 8, topScore: 0.861, durationMs: 92, requestBytes: 253, responseBytes: 4870 },
   { path: 'mcp', action: 'query', client: 'mcp', statements: 1, traits: ['join', 'where', 'aggregate', 'order'], sqlChars: 228, responseChars: 932, rows: 14, durationMs: 73 },
   { path: 'container', action: 'query', client: 'sqlplus', statements: 1, sqlChars: 87, errorCode: 'ORA-00942', phase: 'failed', durationMs: 304 },
   { path: 'reports', action: 'append', method: 'key', access: 'write', sent: 22, stored: 22, agents: 3, inputTokens: 3462, outputTokens: 941, durationMs: 61 },
   { path: 'dsn', action: 'query', client: 'python', statements: 1, sqlChars: 163, traits: ['vector', 'binds', 'limit'], responseChars: 1242, durationMs: 820 },
-  { path: 'vector', client: 'plugin', action: 'shape', tool: 'bash', originalChars: 12382, deliveredChars: 3663, originalTokens: 3642, savedTokens: 2565 },
+  { path: 'vector', client: 'plugin', action: 'shape', tool: 'bash', category: 'test', originalChars: 12382, deliveredChars: 3663, originalTokens: 3642, savedTokens: 2565 },
   { path: 'driver', client: 'plugin', action: 'embed', durationMs: 145 },
   { path: 'driver', client: 'plugin', action: 'recall', phase: 'unknown', reason: 'no-answer' },
 ];

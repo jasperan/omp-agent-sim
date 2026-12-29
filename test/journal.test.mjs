@@ -63,6 +63,23 @@ function studio(t) {
   };
 }
 
+test('old receipts gain a runtime or category only from a matching event, without counting it twice', (t) => {
+  const { office } = studio(t);
+  const old = [{ v: 1, id: 'reply', kind: 'usage', at: start, input: 80 },
+    { v: 1, id: 'receipt', kind: 'shorten', ref: 'ref', at: start, saved: 18 },
+    { v: 1, id: 'unknown', kind: 'usage', at: start, input: 5 }];
+  const first = office({ durable: true });
+  first.journal.add(old);
+  first.close();
+  const second = office({ durable: true }), before = second.read().cursor;
+  second.journal.add([{ ...old[0], runtime: 'omp', cacheWrite: 9 }, { ...old[1], category: 'test' }]);
+  const after = second.read(before);
+  assert.equal(after.full, true);
+  assert.deepEqual(after.events, [{ ...old[0], runtime: 'omp', cacheWrite: 9 }, { ...old[1], category: 'test' }, old[2]]);
+  second.close();
+  assert.deepEqual(office({ durable: true }).read().events, after.events);
+});
+
 test('one task becomes one list of confirmed events, without anything it said', (t) => {
   const { log, office } = studio(t);
   const file = log('lead.jsonl',
@@ -87,7 +104,7 @@ test('one task becomes one list of confirmed events, without anything it said', 
   ]);
   const [usage, , firstStart, read, failed, , edit, passed, finish] = events;
   assert.deepEqual(without(usage, 'id', 'scope', 'task'), { v: 1, at: start + 2000, worker: idFor(file), project: 'grove',
-    model: 'claude-opus-5', role: 'lead', kind: 'usage', input: 111, output: 5, cache: 100, cost: 0.25 });
+    model: 'claude-opus-5', role: 'lead', kind: 'usage', input: 111, output: 5, cache: 100, cacheWrite: 1, runtime: 'omp', cost: 0.25 });
   assert.deepEqual(read.files, edit.files, 'a file read and then edited is one file');
   assert.equal(failed.key, passed.key);
   assert.equal(firstStart.key, failed.key);
@@ -145,6 +162,22 @@ test('a kept journal survives restarts, repeats nothing and takes in what happen
   assert.ok(readFileSync(store, 'utf8').trim().split('\n').every((line) => JSON.parse(line)), 'and is repaired');
 });
 
+test('a background Bash result keeps its original category, and a shell read-back debits the same receipt', (t) => {
+  const { log, office } = studio(t);
+  log('lead.jsonl', row(0, { type: 'session', id: 'one', cwd: '/grove' }), user(1),
+    asks(2, [call('a', 'bash', { command: 'npm test' })]),
+    answers(3, 'a', 'bash', { details: { async: { state: 'running' } } }, 'started'),
+    asks(4, [call('b', 'read', { path: 'example.js' })]), answers(5, 'b', 'read'),
+    custom(6, 'job_result', { toolCallId: 'a', toolName: 'bash', result: { details: { async: { state: 'completed' } },
+      content: [{ type: 'text', text: 'summary\nFull output: local://3.log' }] } }),
+    custom(7, 'after-hours:vector-reduction', { session: 'one', reduction: 60, saved: 60, callId: 'a', originalChars: 400, originalTokens: 100, savedTokens: 60 }),
+    asks(8, [call('c', 'bash', { command: 'cat local://3.log' })]), answers(9, 'c', 'bash', {}, 'twelve chars'));
+  const { events } = office().read();
+  const receipts = events.filter(e => e.kind === 'shorten' || e.kind === 'recover');
+  assert.deepEqual(receipts.map(e => [e.kind, e.tool, e.category, e.output]), [['shorten', 'bash', 'test', 40], ['recover', 'bash', undefined, 3]]);
+  assert.equal(receipts[0].ref, receipts[1].ref);
+});
+
 test('only a shortened result that arrived is told, and each exact recovery of its original', (t) => {
   const { log, office } = studio(t);
   const cost = { input: 0.002, total: 0.01 };
@@ -169,6 +202,7 @@ test('only a shortened result that arrived is told, and each exact recovery of i
   const [{ ref, key, task, ...told }] = shorten;
   const result = events.find((e) => e.kind === 'result' && e.at === told.at);
   assert.deepEqual([told.saved, told.input, told.output, told.tool, told.at], [60, 100, 40, 'bash', start + 4000]);
+  assert.equal(told.category, 'shell');
   const [before, after] = events.filter((e) => e.kind === 'usage');
   assert.deepEqual([before.avoided, told.avoided, after.avoided.toFixed(6)], [undefined, undefined, '0.012000'], 'told with the reply that saved it');
   assert.deepEqual([key, task], [result.key, result.task]);
@@ -255,6 +289,8 @@ test('Claude Code and Codex logs give the same events, and running totals become
   const mine = events.filter((e) => e.worker === lead), other = events.filter((e) => e.worker !== lead);
   assert.deepEqual(mine.map((e) => e.kind), ['usage', 'result', 'usage', 'finish']);
   assert.deepEqual([mine[0].input, mine[0].cache, mine[0].output], [10, 7, 2]);
+  assert.equal(mine[0].runtime, 'claude');
+  assert.ok(other.filter(e => e.kind === 'usage').every(e => e.runtime === 'codex'));
   assert.equal(mine[1].files.length, 1);
   assert.equal(mine[1].key, undefined, 'the log translator gave only part of the arguments');
   assert.deepEqual(other.filter((e) => e.kind === 'usage').map((e) => [e.input, e.cache, e.output]), [[100, 40, 9], [150, 100, 11]]);

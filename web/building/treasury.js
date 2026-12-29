@@ -147,7 +147,7 @@ export function mount(root, api) {
       rows.length ? make('p', { className: 'eco-quiet' }, 'This says when money was spent, not that the failure caused it.') : undefined);
   }
   function saved(sum, since) {
-    const { all, unmatched } = recovery(events, since), net = all.gross - all.returned, value = sum.avoided - sum.returned;
+    const { all, categories, unmatched } = recovery(events, since), net = all.gross - all.returned, value = sum.avoided - sum.returned;
     refill(savings, make('h3', {}, 'Oracle savings'), all.shortened
       ? figures([
           ['Removed from tool results', `${tokens(all.gross)} tokens`, `Across ${some(all.shortened, 'result')}`],
@@ -156,7 +156,8 @@ export function mount(root, api) {
           ['Estimated value', sum.avoided ? `${sum.unpricedSavings ? '≥ ' : ''}${value < 0 ? '−' : ''}${usd(Math.abs(value))}` : 'No price known', `After ${usd(sum.returned)} of read-backs. Priced as new input once, then as cache reads on later replies`],
         ])
       : make('p', { className: 'eco-quiet' }, unmatched ? 'Originals were read, but what they had saved is older than this period.' : 'Oracle shortened no tool result in this period.'),
-    all.shortened ? make('p', {}, make('button', { type: 'button', className: 'eco-more', data: { key: 'laboratory' }, onclick: () => api.open('laboratory') }, 'Open the laboratory')) : undefined);
+    all.gross ? make('p', {}, 'Most removed: ', categories.filter(r => r.gross).slice(0, 3).map(r => `${r.tool} · ${tokens(r.gross)}`).join(' / ')) : undefined,
+    all.shortened ? make('p', {}, make('button', { type: 'button', className: 'eco-more', data: { key: 'laboratory' }, onclick: () => api.open('laboratory', 'savings') }, 'Savings by input')) : undefined);
   }
 
   function budgets(stands) {

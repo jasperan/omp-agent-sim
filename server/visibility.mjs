@@ -16,13 +16,24 @@ export function localPage({ headers }) {
 // Oracle reads show only their connection kind and timing. Which model is in
 // use, beyond its provider, and what it consumed stay on this computer.
 export function sharedWorker(worker) {
-  if (!worker.checklist?.items && !worker.edits && !worker.oracle && !worker.model && !worker.usage) return worker;
+  if (!worker.checklist?.items && !worker.edits && !worker.oracle && !worker.model && !worker.usage && !worker.savings?.byCategory) return worker;
   const { model, usage, ...safe } = worker;
   if (worker.checklist?.items) {
     const { at, total, done, items } = worker.checklist;
     safe.checklist = { at, total, done, items: items.map(({ status }) => ({ status })) };
   }
   if (worker.edits) safe.edits = worker.edits.map(({ at, key }) => ({ at, key: mask(key) }));
-  if (worker.oracle) safe.oracle = worker.oracle.map(({ savedTokens, ...read }) => ({ ...read, id: mask(read.id) }));
+  if (worker.oracle) safe.oracle = worker.oracle.map(({ savedTokens, category, ...read }) => ({ ...read, id: mask(read.id) }));
+  if (worker.savings?.byCategory) safe.savings = publicCounts(worker.savings);
   return safe;
+}
+
+function publicCounts({ byCategory, ...counts }) {
+  return counts;
+}
+
+export function sharedTotals(totals) {
+  if (!totals) return;
+  const daily = Object.fromEntries(Object.entries(totals.daily).map(([date, counts]) => [date, publicCounts(counts)]));
+  return { ...totals, counter: publicCounts(totals.counter), daily };
 }

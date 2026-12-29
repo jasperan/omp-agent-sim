@@ -3,7 +3,7 @@
 export const wings = [
   { id: 'library', name: 'Knowledge library', about: 'Verified solutions and handover notes, kept in Oracle once you connect it.', hint: 'Shared solutions' },
   { id: 'tower', name: 'Control tower', about: 'Who waits for whom, and where work is about to collide.', hint: 'Waits and conflicts' },
-  { id: 'laboratory', name: 'Oracle laboratory', about: 'Trace Oracle requests, replies and tool results saved by Vector Agent.', hint: 'Requests and savings' },
+  { id: 'laboratory', name: 'Oracle laboratory', about: 'Inspect Oracle requests, token savings by input, and OMP usage limits.', hint: 'Requests and savings' },
   { id: 'workshop', name: 'Evidence factory', about: 'One folder for each deliverable, with the proof on record and the gaps.', hint: 'Proof of work' },
   { id: 'museum', name: 'Museum', about: 'Releases, the project garden, trophies and the daily paper.', hint: 'Releases and garden' },
   { id: 'academy', name: 'Academy', about: 'What each regular has done well, and the pins they earned.', hint: 'Specialties and pins' },

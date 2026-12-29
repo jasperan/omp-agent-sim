@@ -227,12 +227,19 @@ option {
   font-size: 14px;
 }
 #tokens #token-out { color: var(--mint); }
+#tool-leader { color: var(--mint); font-size: 11px; }
 #oracle-label {
-  padding-left: 14px;
+  display: block;
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  padding: 0 0 0 14px;
   border-left: 1px solid var(--edge);
   color: var(--gold);
   font-weight: bold;
 }
+#oracle-label:hover { text-decoration: underline; }
 #stats-period {
   display: block;
   color: var(--muted);

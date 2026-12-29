@@ -102,7 +102,7 @@ test('each tool result confirmed shorter is told once, as it happens and never f
   appendFileSync(file, line(record('early', sizes)) + line(delivered('early', short)) + pair('second') + line(record('second', sizes)));
   await settle();
   const { id } = identity(root, file);
-  assert.deepEqual(told, tickets.slice(-2).map(ticket => ({ id, ticket, saved: 40 })));
+  assert.deepEqual(told, tickets.slice(-2).map(ticket => ({ id, ticket, saved: 40, category: 'other' })));
   assert.notEqual(told[0].ticket, told[1].ticket);
   watcher.stop();
   open();
@@ -194,7 +194,7 @@ test('delivered summaries save characters once and cost on every reply until a c
   watcher.refresh();
   watcher.refresh();
   const { counter } = JSON.parse(snapshot).totals;
-  assert.equal(counter.chars, 2 * (summary.length + 10 + 64));
+  assert.equal(counter.chars, 2 * (summary.length + 11 + 64), 'same UTF-16 units as originalChars');
   assert.equal(counter.charsSaved, 300 - 2 * summary.length);
   assert.equal(counter.cost.toFixed(6), '0.104000');
   // 30 tokens in all, sent as new input once and read from the cache three times.
@@ -231,13 +231,53 @@ test('a finished task reports its own savings as shares, measured from the end o
   };
   assert.equal(await append(task('a', 10, 50, 100)), undefined, 'not before the task is done');
   const { at, ...first } = await append(stop);
-  assert.deepEqual(first, { tokens: 50, chars: 50, cost: 20 });
+  assert.deepEqual(first, { tokens: 50, chars: 50, cost: 20, byCategory: { other: 10 } });
   assert.equal(await append(task('b', 100, 80, 200)), undefined);
   const second = await append(stop);
   assert.ok(second.at >= at);
   // 90 of 105 tokens and 150 of 200 characters, without the first task's 10 of 20 and 50 of 100.
   // Both replies of the second task still went out without what the first one saved.
   assert.deepEqual([second.tokens, second.chars, second.cost], [85.71, 75, 42.86]);
+  assert.deepEqual(second.byCategory, { other: 10 }, 'without the first task');
+});
+
+test('tokens saved add up by kind of work across parallel calls, failures, departures and rewritten logs', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'office-kinds-')), file = join(root, 'grove', 'one.jsonl');
+  mkdirSync(dirname(file));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const line = row => JSON.stringify({ timestamp: new Date().toISOString(), ...row }) + '\n';
+  const kinds = { a: ['bash', { command: 'cd SECRET && npm test 2>&1 | tail -90' }], b: ['bash', { command: 'git log --stat SECRET' }],
+    c: ['read', { path: 'SECRET/app.py' }], d: ['mcp__github__run', { query: 'SECRET' }], e: ['bash', { command: 'pytest SECRET' }] };
+  const ask = ids => line({ type: 'message', message: { role: 'assistant', stopReason: 'toolUse',
+    content: ids.map(id => ({ type: 'toolCall', id, name: kinds[id][0], arguments: kinds[id][1] })) } });
+  const give = (id, n, isError = false) => line({ type: 'message', message: { role: 'toolResult', toolName: kinds[id][0], toolCallId: id, isError,
+    content: `short\nFull output: local://${n}.log` } });
+  const measure = (id, savedTokens) => line({ type: 'custom', customType: 'after-hours:vector-reduction',
+    data: { session: 'one', reduction: 50, saved: 999, callId: id, originalChars: 900, originalTokens: 300, savedTokens } });
+  const head = line({ type: 'session', id: 'one', cwd: root });
+  // Results and measurements arrive out of order; the failing test run was shortened like any other.
+  const log = ask(['a', 'b', 'c', 'd']) + measure('b', 20) + give('c', 3) + give('a', 1, true) + measure('a', 100) + give('b', 2) + give('d', 4) +
+    ask(['e']) + measure('d', 5) + measure('c', 30) + give('e', 5) + measure('e', 7) + measure('e', 7);
+  let snapshot;
+  const watcher = watchOffice(root, json => { snapshot = json; });
+  t.after(() => watcher.stop());
+  const settle = () => new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(JSON.parse(snapshot).totals.counter.byCategory, undefined);
+  const sum = { test: 107, git: 20, source: 30, github: 5 };
+  const counted = () => { watcher.refresh(); return JSON.parse(snapshot).totals.counter.byCategory; };
+  writeFileSync(file, head + log);
+  await settle();
+  assert.deepEqual(counted(), sum);
+  rmSync(file);
+  await settle();
+  assert.deepEqual(counted(), sum, 'kept once the worker is gone');
+  writeFileSync(file, head + log);
+  await settle();
+  assert.deepEqual(counted(), sum, 'not counted twice when it returns');
+  appendFileSync(file, ask(['b']) + give('b', 6) + measure('b', 1));
+  await settle();
+  assert.deepEqual(counted(), { ...sum, git: 21 });
+  assert.doesNotMatch(snapshot, /SECRET/);
 });
 
 function office(t) {

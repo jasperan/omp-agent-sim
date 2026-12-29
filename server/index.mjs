@@ -11,7 +11,8 @@ import { runtimeSources } from './runtimes.mjs';
 import { createMemory } from './memory.mjs';
 import { createSavings } from './savings.mjs';
 import { createRelay } from './relay.mjs';
-import { localPage, sharedWorker } from './visibility.mjs';
+import { localPage, sharedTotals, sharedWorker } from './visibility.mjs';
+import { usageReader } from './omp-usage.mjs';
 import { recordings, replay } from './replay.mjs';
 import { createControls } from './controls.mjs';
 import { createCounter } from './result-tokens.mjs';
@@ -25,6 +26,7 @@ const rootId = idFor(root);
 const savings = createSavings(root);
 const journal = createJournal(root, { durable: process.env.AFTER_HOURS_JOURNAL === '1' });
 const traffic = createTraffic();
+const usage = usageReader();
 const logs = { sources: runtimeSources(), presence: new Map(), tally: savings, journal, traffic: traffic.record };
 const writes = new Map();
 const reports = process.env.AFTER_HOURS_REPORTS === '1' ? createReports(process.env.AFTER_HOURS_REPORT_STORE, stored, traffic.record) : null;
@@ -34,9 +36,11 @@ if (reports && process.env.AFTER_HOURS_REPORT_PROJECT !== undefined) {
   if (!path.startsWith('/')) throw new Error('AFTER_HOURS_REPORT_PROJECT must be an absolute directory');
   logs.scope = { path: realpathSync(path), ids: new Set() };
 }
-logs.shortened = (id, { ticket, saved, delivered }) => {
-  const event = `event: shortened\ndata: ${JSON.stringify({ id, ticket, saved, delivered })}\n\n`;
-  for (const client of clients) if (!client.writableNeedDrain) client.write(event);
+// What kind of work was shortened stays on this computer.
+logs.shortened = (id, { ticket, saved, delivered, category }) => {
+  const message = (more) => `event: shortened\ndata: ${JSON.stringify({ id, ticket, saved, delivered, ...more })}\n\n`;
+  const local = message({ category }), shared = message();
+  for (const client of clients) if (!client.writableNeedDrain) client.write(client.local ? local : shared);
 };
 const eligible = id => !logs.scope || logs.scope.ids.has(id);
 const maxText = 4000,
@@ -109,7 +113,7 @@ function publish() {
   const next = `data: ${JSON.stringify({ available, totals, workers, memory, connectedIds: relay?.ids() ?? [], reports: access })}\n\n`;
   if (next === snapshot) return;
   snapshot = next;
-  shared = `data: ${JSON.stringify({ available, totals, workers: workers.map(sharedWorker), memory, connectedIds: [] })}\n\n`;
+  shared = `data: ${JSON.stringify({ available, totals: sharedTotals(totals), workers: workers.map(sharedWorker), memory, connectedIds: [] })}\n\n`;
   for (const client of clients) update(client);
 }
 // A slow client skips to the newest snapshot once it has caught up.
@@ -270,6 +274,11 @@ createServer((req, res) => {
   if (path === '/changes') return command(req, res, controls.changes);
   if (path === '/vault') return command(req, res, store, maxVaultBody);
   if (req.method !== 'GET') return res.writeHead(403).end();
+  if (path === '/omp-usage') {
+    if (!localPage(req) || req.headers['x-after-hours'] !== 'limits') return res.writeHead(403).end();
+    usage().then(data => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)));
+    return;
+  }
   if (path === '/oracle-traffic') {
     if (!localPage(req)) return res.writeHead(403).end();
     const page = traffic.read(new URLSearchParams(req.url.slice(path.length + 1)).get('since'));

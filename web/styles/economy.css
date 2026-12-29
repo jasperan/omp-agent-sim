@@ -183,8 +183,10 @@
 }
 .eco form label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
+  max-width: 100%;
 }
 .eco form label > span {
   color: var(--muted);
