@@ -6,6 +6,8 @@ The stats bar, the savings popups, **Oracle savings by day** and the [Power stat
 
 ## Which inputs saved tokens?
 
+**Saved by input** in the stats bar ranks categories by tokens removed before read-backs. Select the row to see all categories. A shared link shows the cumulative office totals and the public benchmark. Open the local page for individual results, periods, tool comparisons and read-backs.
+
 Click **Oracle savings** in the stats bar, or open **Building → Oracle laboratory → Savings lab**. **By input** groups results by what the agent asked for. A Bash call can be a test run, build, Git operation, search, database request or another activity. A file read and a shell command can both be **Source code**. Use **By tool** to see Bash, read and MCP totals instead. Categories are estimates from the input, not a record of the command or its arguments.
 
 **Removed** counts a result only when the plugin reports a reduction and the agent receives the matching summary. **Read back** charges later reads of that same original, including through Bash. **Net** can be negative. Older receipts without an input are unclassified. Unchanged results, activity notifications and session totals do not create extra savings. Session totals and this breakdown can differ: the journal covers only retained, matched receipts, and the stats bar ranks inputs by tokens removed before read-backs.

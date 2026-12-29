@@ -147,7 +147,7 @@
         <span title="Model output">Output tokens<b id="token-out"></b></span>
         <button id="oracle-label" title="Open the Savings lab">Oracle savings<small id="stats-period"></small></button>
         <div id="tool-stat">
-          <span>Tool tokens<small id="tool-leader"></small></span>
+          <span>Tool tokens</span>
           <div><span id="tool-before"></span> → <b id="tool-after"></b> <strong id="token-saved"></strong></div>
         </div>
         <div id="chars-stat">
@@ -158,6 +158,11 @@
           <span>Task cost · est.</span>
           <div><span id="cost-before"></span> → <b id="cost-after"></b> <strong id="cost-saved"></strong></div>
         </div>
+        <button id="saved-inputs" hidden title="Tokens removed before read-backs. Open the Savings lab for the breakdown.">
+          <span>Saved by input</span>
+          <span id="tool-leader"></span>
+          <span id="input-count"></span>
+        </button>
       </section>
     </header>
     <section id="stage" aria-label="Office">
