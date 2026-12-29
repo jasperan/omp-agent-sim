@@ -22,12 +22,13 @@ test('provider windows retain only quota numbers and standard labels, even for c
   assert.equal(limits[1].period, 'monthly');
 });
 
-test('private input categories do not appear in shared receipts, task, day or counter snapshots', () => {
-  const counts = { saved: 98, byCategory: { git: 150 } };
+test('shared views show only allowlisted office totals, not categories per receipt, task or day', () => {
+  const counts = { saved: 98, byCategory: { git: 150, test: 'SECRET', SECRET: 12, log: -1 } };
   const agent = { savings: counts, oracle: [{ id: 'sha', category: 'git', savedTokens: 150, action: 'shape' }] };
-  const publicView = [sharedTotals({ counter: counts, daily: { today: counts } }), sharedWorker(agent), sharedWorker({ savings: counts })];
-  assert.doesNotMatch(JSON.stringify(publicView), /git|[Cc]ategory|savedTokens/);
-  assert.equal(publicView[0].daily.today.saved, 98);
+  const totals = sharedTotals({ counter: counts, daily: { today: counts } });
+  assert.deepEqual(totals.counter.byCategory, { git: 150 });
+  assert.doesNotMatch(JSON.stringify([totals.daily, sharedWorker(agent), sharedWorker({ savings: counts })]), /git|[Cc]ategory|savedTokens|SECRET/);
+  assert.equal(totals.daily.today.saved, 98);
   assert.equal(agent.savings.byCategory.git, 150);
 });
 

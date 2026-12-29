@@ -227,7 +227,41 @@ option {
   font-size: 14px;
 }
 #tokens #token-out { color: var(--mint); }
-#tool-leader { color: var(--mint); font-size: 11px; }
+#saved-inputs {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  min-height: 30px;
+  margin-top: -6px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--well);
+  color: var(--gold);
+  font: inherit;
+  line-height: 18px;
+  white-space: nowrap;
+}
+#saved-inputs:hover { background: var(--hover); }
+#tool-leader {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  height: 18px;
+  overflow: hidden;
+  color: var(--paper);
+}
+#tool-leader b { color: var(--mint); }
+#input-count { color: var(--cream); }
+@container bar (width < 1230px) {
+  #saved-inputs { margin-top: 0; }
+}
+@container bar (width < 500px) {
+  #saved-inputs { gap: 8px; padding-inline: 4px; font-size: 11px; }
+}
 #oracle-label {
   display: block;
   background: none;
@@ -857,6 +891,9 @@ option {
 }
 #office:is(:fullscreen, [data-screen]) #inspector {
   padding-block: calc(54px + var(--figures)) 54px;
+}
+#office:is(:fullscreen, [data-screen]):has(#tokens:not([hidden]) #saved-inputs:not([hidden])) #inspector {
+  padding-top: calc(90px + var(--figures));
 }
 #office:is(:fullscreen, [data-screen]):has(#transport:not([hidden])) #inspector {
   padding-bottom: 130px;

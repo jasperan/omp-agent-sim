@@ -33,7 +33,7 @@ The browser remembers live residents across reloads using local storage, includi
 
 The office has no login of its own. If you put it behind a proxy, keep that proxy access-controlled.
 
-A viewer who isn't on this computer **still sees project names, worker names and short activity descriptions**. They get anonymous file labels, note statuses, usage totals and a replay of their own visit. They don't get the journal, saved recordings, reports, the library or any controls.
+A viewer who isn't on this computer **still sees project names, worker names and short activity descriptions**. They get anonymous file labels, note statuses, usage totals and a replay of their own visit. The office-wide savings counter includes totals by input category, such as Git or Tests, but not commands, paths or categories by worker or day. Viewers don't get the journal, saved recordings, reports, the library or any controls.
 
 Never expose an office started with `AFTER_HOURS_CONTROL=1`.
 

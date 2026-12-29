@@ -302,7 +302,7 @@ el('building').onclick = openFromMenu(() => tower.open());
 el('scrapbook').onclick = openFromMenu(() => legacy.open(selected));
 el('shift').onclick = openFromMenu(() => shift.open());
 el('omp-usage').onclick = openFromMenu(() => api.open('laboratory', 'usage'));
-el('oracle-label').onclick = () => api.open('laboratory', 'savings');
+el('saved-inputs').onclick = el('oracle-label').onclick = () => api.open('laboratory', 'savings');
 el('layout').onclick = openFromMenu(() => layout.open());
 el('pixel-zoom').onchange = () => {
   manual();
@@ -481,6 +481,25 @@ function showComparison(id, { before, after, reduction }, format, description) {
   text(id === 'tool' ? 'token-saved' : `${id}-saved`, reduction);
   el(`${id}-stat`).title = `${description}${before == null || after == null ? '' : ` · Saved ${label(before - after)}`}`;
 }
+const compactTokens = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+function showInputs(ranked) {
+  el('saved-inputs').hidden = !ranked.length;
+  if (!ranked.length) return;
+  const list = el('tool-leader');
+  while (list.childElementCount > ranked.length) list.lastChild.remove();
+  ranked.forEach(([label, amount], i) => {
+    let entry = list.children[i];
+    if (!entry) {
+      entry = list.appendChild(document.createElement('span'));
+      entry.append(document.createTextNode(''), document.createElement('b'));
+    }
+    const value = compactTokens.format(amount);
+    const name = label + ' ';
+    if (entry.firstChild.data !== name) entry.firstChild.data = name;
+    if (entry.lastChild.textContent !== value) entry.lastChild.textContent = value;
+  });
+  text('input-count', ranked.length === 1 ? 'Details →' : `All ${ranked.length} →`);
+}
 function showTotals() {
   const totals = !demo && !recorded && online() && feed.totals;
   el('tokens').hidden = el('reset-tokens').hidden = !totals;
@@ -498,7 +517,7 @@ function showTotals() {
   text('stats-period', tracking ? `Since ${baseline.at}` : 'Cumulative');
   showComparison('tool', tokens, digits, 'Tool tokens processed by Oracle Vector Agent: original → returned');
   const ranked = rankedCategories(totals.counter.byCategory, tracking ? baseline.byCategory : undefined);
-  text('tool-leader', ranked.length ? ` · Top: ${ranked[0][0]}` : '');
+  showInputs(ranked);
   if (ranked.length) el('tool-stat').title += '\nMatched tokens removed by input:\n' + ranked.map(([name, n]) => `${name}: ${digits.format(n)}`).join('\n');
   showComparison('chars', chars, digits, 'All observed OMP tool text, including unchanged results: original → delivered');
   showComparison('cost', cost, usd, 'Estimated without Oracle → reported task cost (USD). Saved tokens are priced as new input once, then as cache reads for every later reply until a compaction. Reading originals back is taken off.');
@@ -546,7 +565,7 @@ function refresh() {
   const workers = room.home.size ? view.workers.filter(w => !room.home.has(w.id)) : view.workers;
   tower.update({ ...shared, workers });
   shift.update(shared);
-  look = { ...shared, replay: player.active, local, partial: false, events: [], ...evidence() };
+  look = { ...shared, replay: player.active, local: local && !view.totals?.shared, partial: false, events: [], ...evidence() };
   keepWatch();
   wing.update(look);
   utilities.update(look);
@@ -605,7 +624,7 @@ function refresh() {
 function evidence() {
   if (player.active) return { events: projection.replay(player.frames, now()), partial: true };
   if (demo) return { events: projection.demo(view.workers) };
-  if (!local) return;
+  if (!local || view.totals?.shared) return;
   // Without a visitor, only limits and two people at once give a reason to look.
   if (online() && !hidden()) {
     if (wing.isOpen) journal.poll(5000);

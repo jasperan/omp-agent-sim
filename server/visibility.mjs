@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
+import { categories } from './categories.mjs';
 
 const salt = randomBytes(32);
 const mask = (value) => createHmac('sha256', salt).update(value).digest('hex').slice(0, 16);
@@ -35,5 +36,13 @@ function publicCounts({ byCategory, ...counts }) {
 export function sharedTotals(totals) {
   if (!totals) return;
   const daily = Object.fromEntries(Object.entries(totals.daily).map(([date, counts]) => [date, publicCounts(counts)]));
-  return { ...totals, counter: publicCounts(totals.counter), daily };
+  // Only the office-wide counter can share its breakdown. Never forward a
+  // command, arbitrary label, per-day series or individual receipt.
+  const counter = publicCounts(totals.counter);
+  const counts = totals.counter.byCategory;
+  if (counts) for (const key of categories) {
+    const n = counts[key];
+    if (Number.isSafeInteger(n) && n > 0) (counter.byCategory ??= {})[key] = n;
+  }
+  return { ...totals, shared: true, counter, daily };
 }

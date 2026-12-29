@@ -6,6 +6,7 @@ import { away, basis, choice, field, figures, make, nameOf, options, periods, pe
 import { demoEvents } from './economy-demo.js';
 import { monitor } from './traffic-monitor.js';
 import { benchmark, clear } from './benchmark.js';
+import { rankedCategories } from '../categories.js';
 import { usageView } from './omp-usage.js';
 import { providerLimits } from './limits.js';
 import { box, disc } from '../scene/workbench.js';
@@ -91,20 +92,23 @@ export function mount(root, api, tab = 'monitor') {
     return true;
   }
 
+  const officeCounts = make('div'), sharedInputs = make('section', {},
+    make('h3', {}, 'Tokens saved by input'), officeCounts);
+  const publishedResults = make('section', {}, make('h3', {}, 'Measured on a public benchmark'), measured);
   const eco = make('div', { className: 'eco' },
-    notice,
-    make('section', {}, make('div', { className: 'eco-bar' }, make('h3', {}, 'Were the originals needed?'),
+    notice, sharedInputs,
+    make('section', {}, make('div', { className: 'eco-bar' }, make('h3', {}, 'Where tokens were saved'),
       choice('Period', periods, period, (id) => {
         period = id;
         render();
-      })), make('figure', {}, canvas, vessels)),
-    make('section', {}, counter),
-    make('section', {}, make('div', { className: 'eco-bar' }, make('h3', {}, 'Where tokens were saved'),
+      }),
       choice('Group savings', [['categories', 'By input'], ['tools', 'By tool']], group, id => {
         group = id;
         render();
       })), breakdown),
-    make('section', {}, make('h3', {}, 'Measured on a public benchmark'), measured),
+    make('section', {}, make('h3', {}, 'Were the originals needed?'), make('figure', {}, canvas, vessels)),
+    make('section', {}, counter),
+    publishedResults,
     make('section', {}, make('h3', {}, 'Repeated actions'), again),
     make('section', {}, make('h3', {}, 'How the turns ended'), ended),
     make('section', {}, make('h3', {}, 'Paired runs'),
@@ -266,11 +270,26 @@ export function mount(root, api, tab = 'monitor') {
   }
 
   function render() {
-    const since = periodStart(period, view.now), found = recovery(events, since);
-    notice.textContent = basis(view);
+    const shared = away(view);
+    notice.textContent = shared
+      ? 'Share of matched tokens removed across the office, before read-backs. Open the local page for individual results and net savings.'
+      : basis(view);
     notice.hidden = !notice.textContent;
-    for (const part of eco.children) if (part !== notice) part.hidden = away(view);
-    if (away(view)) return;
+    for (const part of eco.children) {
+      if (part !== notice && part !== publishedResults) part.hidden = part === sharedInputs ? !shared : shared;
+    }
+    if (shared) {
+      const rows = rankedCategories(view.totals?.counter.byCategory);
+      if (!rows.length) return refill(officeCounts, nothing('No savings matched to an input yet.'));
+      const total = rows.reduce((sum, [, n]) => sum + n, 0);
+      return refill(officeCounts, ...rows.map(([name, n]) => {
+        const bar = make('i');
+        bar.style.width = `${100 * n / rows[0][1]}%`;
+        return make('div', { className: 'saved-office-row' }, make('span', {}, name), bar,
+          make('b', {}, n.toLocaleString('en-US')), make('span', {}, percent(n, total)));
+      }));
+    }
+    const since = periodStart(period, view.now), found = recovery(events, since);
     counts(found);
     byInput(found[group]);
     repeated(repeats(events, since));
@@ -280,8 +299,10 @@ export function mount(root, api, tab = 'monitor') {
   }
   function updateLab() {
     events = view.demo ? demoEvents(view.workers, view.now) : view.events;
-    const mark = [view.demo, view.replay, view.local, view.partial, new Date(view.now).toDateString(), roster(view)].join('\0');
-    if (drawn?.events === events && drawn.mark === mark) return;
+    const shared = away(view);
+    const mark = shared ? JSON.stringify(view.totals?.counter.byCategory) :
+      [view.demo, view.replay, view.local, view.partial, new Date(view.now).toDateString(), roster(view)].join('\0');
+    if (drawn && drawn.mark === mark && (shared || drawn.events === events)) return;
     drawn = { events, mark };
     render();
   }
