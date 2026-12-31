@@ -10,7 +10,7 @@ const titles = { input: 'Input tokens', output: 'Output tokens', cost: 'Reported
 const groups = [['model', 'Model'], ['project', 'Project'], ['role', 'Role'], ['worker', 'Agent']];
 const versus = { hour: 'vs the hour before', day: 'vs yesterday by now', week: 'vs a week earlier' };
 const past = { hour: 'The hour before', day: 'Yesterday', week: 'A week earlier' };
-const runtimes = { pi: 'Pi', claude: 'Claude Code', codex: 'Codex' };
+const runtimes = { pi: 'Pi', capy: 'Capy', claude: 'Claude Code', codex: 'Codex' };
 const parts = [['cached', 'Read from cache'], ['written', 'Written to cache'], ['fresh', 'New input']];
 const page = 10;
 

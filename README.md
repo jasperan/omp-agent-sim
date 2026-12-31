@@ -50,6 +50,8 @@ There is nothing to build. [Pi](https://github.com/earendil-works/pi) sessions a
 
 </details>
 
+[Capy](https://capy.ai) threads and subagents that run on your computer appear too, once you [add the Capy plugin](docs/getting-started.md#capy).
+
 [Getting started](docs/getting-started.md) covers troubleshooting, updating and removing it.
 
 ## What you get

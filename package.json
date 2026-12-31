@@ -11,7 +11,7 @@
   "engines": { "node": ">=22" },
   "keywords": ["omp-package", "omp-extension", "oh-my-pi", "claude-code", "codex", "ai-agents", "coding-agents", "agent-monitoring", "multi-agent", "dashboard", "pixel-art"],
   "omp": { "extensions": ["./server/extension.mjs"] },
-  "files": ["/server.mjs", "/server", "/web", "/plugins/oracle-vector-agent", "/plugins/vault", "!/plugins/**/__pycache__", "!/plugins/**/.venv"],
+  "files": ["/server.mjs", "/server", "/web", "/plugins/capy", "/plugins/oracle-vector-agent", "/plugins/vault", "!/plugins/**/__pycache__", "!/plugins/**/.venv"],
   "scripts": {
     "start": "node server.mjs",
     "oracle:install": "node plugins/oracle-vector-agent/install.mjs install",
