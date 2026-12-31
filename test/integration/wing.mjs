@@ -17,7 +17,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 // Runs before the page's scripts: what the page asked for, complained about and left running.
 function witness() {
   if (!location.host) return;
-  const seen = window.seen = { requests: [], problems: [], intervals: new Set(), blobs: [] };
+  const seen = window.seen = { requests: [], problems: [], intervals: new Set(), blobs: [], closed: [] };
   const ask = window.fetch;
   window.fetch = (target, options) => {
     seen.requests.push(`${options?.method ?? 'GET'} ${new URL(target.url ?? target, location).pathname}`);
@@ -164,19 +164,25 @@ for (const id of rooms) test(`${id}: opens in the demo, reads well, fits a phone
 });
 
 test('going in and out of every room leaves nothing running behind', async () => {
-  await visit(`?${scene}`);
+  // Close up the office paints no city of its own, which would hide a room held by its painter.
+  await visit(`?${scene}&cam=400_260_240`);
   const tour = async () => {
     for (const id of rooms) {
       await click('#building');
       await click(`dialog.ah-tower button[data-room="${id}"]`);
       await ready(id);
+      await office.evaluate(`void window.seen.closed.push(['${id}', new WeakRef(${root(id)})])`);
       await click('.wing-close');
       await until(`!document.querySelector('.wing')`, `${id} did not close`);
     }
   };
+  // Chrome keeps a closed room in its last layout until it has made the next frame, and a
+  // collection before that counts the room as still there. What leaks survives both.
   const left = async () => {
+    await office.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
     await office.call('HeapProfiler.collectGarbage');
     const { metrics } = await office.call('Performance.getMetrics');
+    assert.deepEqual(await office.evaluate('window.seen.closed.filter(([, room]) => room.deref()).map(([id]) => id)'), [], 'closed rooms are still in memory');
     return { intervals: await office.evaluate('window.seen.intervals.size'), listeners: metrics.find((m) => m.name === 'JSEventListeners').value };
   };
   await office.call('Performance.enable');
