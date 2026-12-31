@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { recordings, replay } from '../server/replay.mjs';
 import { runtimeSources } from '../server/runtimes.mjs';
 import { Actions, resultPayload } from '../server/result-tokens.mjs';
@@ -13,7 +14,7 @@ const cwd = join(homedir(), 'personal', 'grove');
 
 function place(t, runtime) {
   const home = mkdtempSync(join(tmpdir(), 'after-hours-runtimes-'));
-  const sources = runtimeSources({ AFTER_HOURS_RUNTIMES: runtime, CLAUDE_CONFIG_DIR: home, CODEX_HOME: home, PI_SESSIONS_DIR: home });
+  const sources = runtimeSources({ AFTER_HOURS_RUNTIMES: runtime, CLAUDE_CONFIG_DIR: home, CODEX_HOME: home, PI_SESSIONS_DIR: home, CAPY_SESSIONS_DIR: home });
   const base = Date.now() - 5000;
   let clock = 0,
     watcher;
@@ -48,15 +49,112 @@ function place(t, runtime) {
 }
 const told = (worker) => worker.events.map((e) => [e.tool, e.outcome, e.artifact].filter(Boolean).join(' '));
 
-test('Pi is read by default, and a list says exactly which runtimes are', () => {
+test('Pi and Capy are read by default, and a list says exactly which runtimes are', () => {
   // OMP hands this variable to the office with its own folder in it.
-  const [pi, ...others] = runtimeSources({ PI_CODING_AGENT_DIR: '/omp/agent' });
-  assert.deepEqual([pi.runtime, pi.root, others], ['pi', join(homedir(), '.pi/agent/sessions'), []]);
+  assert.deepEqual(
+    runtimeSources({ PI_CODING_AGENT_DIR: '/omp/agent' }).map(({ runtime, root }) => [runtime, root]),
+    [['pi', join(homedir(), '.pi/agent/sessions')], ['capy', join(homedir(), '.capy/after-hours')]],
+  );
   assert.deepEqual(runtimeSources({ AFTER_HOURS_RUNTIMES: '' }), []);
   assert.deepEqual(
     runtimeSources({ AFTER_HOURS_RUNTIMES: 'Codex, claude omp' }).map(({ runtime }) => runtime),
     ['codex', 'claude'],
   );
+});
+
+// Runs the plugin as Capy does, which supplies the SDK when it compiles the file.
+async function capy(t) {
+  const p = place(t, 'capy'),
+    { root } = p.sources[0];
+  const source = readFileSync(new URL('../plugins/capy/hooks.js', import.meta.url), 'utf8');
+  const built = mkdtempSync(join(tmpdir(), 'after-hours-capy-'));
+  const file = join(built, 'hooks.mjs');
+  writeFileSync(file, source.replace(/import \{ definePlugin \} from '@capy\/plugin-sdk';/, 'const definePlugin = (plugin) => plugin;'));
+  const before = process.env.CAPY_SESSIONS_DIR;
+  process.env.CAPY_SESSIONS_DIR = root;
+  t.after(() => {
+    if (before === undefined) delete process.env.CAPY_SESSIONS_DIR;
+    else process.env.CAPY_SESSIONS_DIR = before;
+    rmSync(built, { recursive: true, force: true });
+  });
+  const { hooks } = (await import(pathToFileURL(file))).default;
+  const agent = (ctx) => {
+    const fire = (event, payload = {}) => hooks[event].forEach(({ run }) => assert.equal(run(payload, { machineKind: 'device', repoDir: cwd, ...ctx }), undefined));
+    return {
+      fire,
+      call: (tool, input) => fire('beforeTool', { tool, input }),
+      end: (tool, input, result) => fire('afterTool', { tool, input, isError: false, summary: 'PRIVATE', ...result }),
+    };
+  };
+  return { ...p, root, agent };
+}
+
+test('Capy threads and nested subagents appear through its hooks', async (t) => {
+  const p = await capy(t);
+  const lead = p.agent({ threadId: 'jam_A', rootThreadId: 'jam_A' });
+  const one = p.agent({ threadId: 'jam_B', rootThreadId: 'jam_A', parentThreadId: 'jam_A', subagentPath: '1' });
+  const nested = p.agent({ threadId: 'jam_C', rootThreadId: 'jam_A', parentThreadId: 'jam_B', subagentPath: '1.1' });
+  lead.fire('sessionStart', { source: 'start' });
+  lead.fire('userPrompt', { text: 'PRIVATE' });
+  const edit = { filePath: join(cwd, 'a.js'), oldString: 'PRIVATE', newString: 'PRIVATE' };
+  lead.call('edit', edit);
+  lead.end('edit', edit);
+  lead.fire('stop', { reason: 'text', text: 'PRIVATE' });
+  one.fire('sessionStart', { source: 'start' });
+  nested.call('bash', { command: 'npm test' });
+
+  const id = (path) => p.id(path);
+  const workers = p.live(),
+    of = (path) => workers.find((w) => w.id === id(path));
+  assert.equal(workers.length, 3);
+  const [a, b, c] = [of('jam_A.jsonl'), of('jam_A/jam_B.jsonl'), of('jam_A/jam_C.jsonl')];
+  // The lead ended its turn, yet stays for as long as its team works.
+  assert.deepEqual([a.project, a.runtime, a.role, a.parent, a.state], ['grove', 'capy', 'lead', null, 'waiting']);
+  assert.deepEqual([b.name, b.parent, b.state], ['subagent-1', a.id, 'thinking']);
+  assert.deepEqual([c.name, c.parent, c.state, c.tool], ['subagent-1.1', b.id, 'checking', 'bash']);
+  assert.deepEqual(told(a), ['edit start', 'edit ok edit', 'finished']);
+  assert.equal(a.edits.length, 1);
+  assert.equal((await p.replayed('jam_A.jsonl')).at(-1).workers.length, 3);
+  const logs = readdirSync(p.root, { recursive: true }).filter((f) => f.endsWith('.jsonl')).map((f) => join(p.root, f));
+  assert.doesNotMatch(logs.map((f) => readFileSync(f, 'utf8')).join(''), /PRIVATE/);
+  assert.ok(logs.every((f) => (statSync(f).mode & 0o077) === 0));
+});
+
+test('Capy calls that overlap, are rewritten or are blocked keep their own outcomes', async (t) => {
+  const p = await capy(t);
+  const lead = p.agent({ threadId: 'jam_A', rootThreadId: 'jam_A' });
+  // Oracle Vector Agent's hook may rewrite a command after this one saw it.
+  const wrap = (command) => ({ command: `ova_pwd=$(mktemp); '/x/bin/oracle-vector-agent' run --session 'jam_A' --pwd "$ova_pwd" -- '${command.replaceAll("'", `'\\''`)}'; ova_code=$?; cd "$(cat "$ova_pwd")"; rm -f "$ova_pwd"; (exit $ova_code)` });
+  lead.call('bash', { command: 'sleep 1' });
+  lead.call('bash', { command: "npm test -- 'x'" });
+  lead.fire('userPrompt', { text: 'hurry' });
+  lead.end('bash', wrap("npm test -- 'x'"), { exitCode: 0 });
+  lead.end('bash', { command: 'sleep 1' }, { exitCode: 1, isError: true });
+  lead.call('bash', { command: 'serve' });
+  lead.end('bash', { command: 'serve' });
+  lead.fire('sessionStart', { source: 'compact' });
+  const patch = { patch: 'PRIVATE', filePaths: ['a.js', 'b.js'] };
+  lead.call('apply_patch', patch);
+  lead.end('apply_patch', patch);
+  lead.call('pr.create', { title: 'PRIVATE' });
+  lead.end('pr.create', { title: 'PRIVATE' });
+  lead.call('write', { filePath: 'refused.js', content: '' }); // No result: another hook blocked it.
+  lead.fire('stop', { reason: 'end_turn' });
+  const [worker] = p.live();
+  // The state shows which of the two commands each result was matched to.
+  assert.deepEqual(worker.events.filter((e) => e.tool === 'bash' && e.outcome !== 'start').map((e) => e.state), ['checking', 'running', 'running']);
+  assert.deepEqual(told(worker).filter((e) => !e.endsWith('start')), ['bash ok', 'bash failed', 'bash unknown', 'ok compact', 'edit ok edit', 'pr ok pr', 'finished']);
+  assert.equal(worker.state, 'finished');
+  assert.equal(worker.edits.length, 2);
+});
+
+test('Capy notes nothing on a cloud machine or outside its folder', async (t) => {
+  const p = await capy(t);
+  p.agent({ threadId: 'jam_A', rootThreadId: 'jam_A', machineKind: 'cloud' }).fire('stop');
+  p.agent({ threadId: '../x', rootThreadId: '../x' }).fire('stop');
+  p.agent({ threadId: 'jam_B', rootThreadId: 'jam_B', repoDir: '/home/me/.capy/worktrees/jam_B/llm-discord' }).fire('sessionStart', { source: 'start' });
+  assert.deepEqual(readdirSync(p.root), ['jam_B.jsonl']);
+  assert.equal(p.live()[0].project, 'llm-discord');
 });
 
 let serial = 0;

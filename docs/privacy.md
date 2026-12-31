@@ -2,7 +2,7 @@
 
 [All docs](README.md)
 
-After Hours reads the session logs your agents already write and draws them on a page on your own computer. It reads those of OMP and Pi, and of Claude Code and Codex [if you ask for them](configuration.md).
+After Hours reads the session logs your agents already write and draws them on a page on your own computer. It reads those of OMP and Pi, and of Claude Code and Codex [if you ask for them](configuration.md). Capy writes none, so [its plugin](getting-started.md#capy) does, if you add it.
 
 - **It listens on 127.0.0.1 only.** Nobody else on your network can open it.
 - **It has no account, no analytics and no telemetry.** Nothing is sent to the maintainers.
@@ -22,6 +22,7 @@ Names and descriptions can still be sensitive. For screenshots, use [the demo](h
 | Your browser | Residents, looks, bookmarks, limits, museum and shift totals | Until you clear the site's data |
 | `~/.local/share/after-hours/` | Activity totals and daily savings | Until you delete it |
 | The same folder | The journal, if `AFTER_HOURS_JOURNAL=1` | 30 days, 20,000 events |
+| `~/.capy/after-hours/` | What Capy agents did on this computer, if you add the Capy plugin: tool names, file paths, shell commands and exit codes. A command can contain a secret, so only your user can read the folder. | Until you delete it |
 | Your Oracle database | Activity reports, if `AFTER_HOURS_REPORTS=1` | 90 days |
 | Your Oracle database | The knowledge library, if `AFTER_HOURS_VAULT=1` | Until you delete it |
 

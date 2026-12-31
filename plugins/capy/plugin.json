@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "after-hours",
+  "version": "1.0.0",
+  "description": "Shows Capy threads and subagents that run on this computer in the After Hours office.",
+  "extensions": {
+    "ai.capy": {
+      "displayName": "After Hours",
+      "hooks": "./hooks.js"
+    }
+  }
+}

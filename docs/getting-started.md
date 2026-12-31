@@ -36,15 +36,30 @@ There is no build step and there are no npm dependencies. Leave the terminal run
 
 After Hours also follows the session logs of [Pi](https://github.com/earendil-works/pi), Claude Code and Codex, read-only. You don't need OMP for that.
 
-Pi sessions appear by themselves. For the others, start After Hours from a checkout and say which to follow. The list is complete, so keep `pi` in it if you want Pi:
+Pi sessions appear by themselves. For the others, start After Hours from a checkout and say which to follow. The list is complete, so keep `pi` in it if you want Pi, and `capy` if you want [Capy](#capy):
 
 ```sh
-AFTER_HOURS_RUNTIMES=pi,claude,codex npm start
+AFTER_HOURS_RUNTIMES=pi,capy,claude,codex npm start
 ```
 
 Questions in Claude Code and Codex show up as they do for OMP. Permission prompts don't, because those logs don't record them.
 
 If the OMP plugin starts the office for you, set the variable where you launch `omp`. Live typing, messages to a session and terminal links need OMP.
+
+## Capy
+
+[Capy](https://capy.ai) keeps its transcripts on its own servers, so a small Capy plugin notes on your computer what its agents do there. Add it once:
+
+1. In a Capy thread on this computer, ask: *Check the plugin folder `plugins/capy` in my omp-agent-sim checkout and save it with `plugin_save`.*
+2. Open the review link and click **Add plugin**.
+3. In Capy, go to **Settings → Devices**, select this computer and approve **After Hours** under **Plugin hooks**. Capy asks again whenever the plugin changes.
+
+Threads and subagents then appear at their next step, the very first within half a minute. What Capy's hooks don't report, the office can't show:
+
+- Agents on a cloud machine, which includes subagents that Capy starts on a fresh machine.
+- Models, tokens, costs and questions.
+- Commits, pushes and test results. Those are read from a command's output, which the plugin leaves out.
+- Any tool other than shell commands, reads, edits, writes and pull requests. An agent that uses only others looks quiet after two minutes.
 
 ## If something is off
 
