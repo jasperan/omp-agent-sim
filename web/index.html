@@ -181,6 +181,16 @@
           aria-describedby="keys"
         ></canvas>
       </div>
+      <aside id="empty" hidden aria-labelledby="empty-title">
+        <h2 id="empty-title">Nobody is in yet</h2>
+        <button id="empty-shut" class="ah-close" aria-label="Close this note">×</button>
+        <p>Start a new agent session and give it something to do. Whoever it is walks in and sits down.</p>
+        <p>Claude Code and Codex appear only if you ask for them. From a checkout: <code>AFTER_HOURS_RUNTIMES=pi,claude,codex npm start</code></p>
+        <div>
+          <button id="empty-demo">Play demo</button>
+          <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/getting-started.md" target="_blank" rel="noopener">Getting started</a>
+        </div>
+      </aside>
       <div id="inspector" hidden>
         <div id="grip" role="separator" aria-orientation="horizontal" aria-label="Panel height" aria-valuemin="20" aria-valuemax="88" tabindex="0"></div>
         <div id="people"></div>

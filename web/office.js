@@ -511,6 +511,8 @@ function showTotals() {
     setBaseline({ ...baseline, ...(baseline.pending && { saved, toolInput }), charsSaved, avoided, reread, returned, unpriced, byCategory, pendingDetails: false });
   }
   const { input, output, tokens, chars, cost, avoided, reread, returned, tracking } = tokenStats(totals, baseline);
+  // Before anything is counted, a shelf of zeros only takes room from the office.
+  if (!input && !output && !tracking) el('tokens').hidden = el('reset-tokens').hidden = true;
   const prefix = totals.counter.partial && !tracking ? '≥' : '';
   text('token-in', prefix + digits.format(input));
   text('token-out', prefix + digits.format(output));
@@ -597,11 +599,13 @@ function refresh() {
             : 'Connecting to watcher'
           : !feed.available
             ? 'OMP sessions folder unavailable'
-            : 'Office quiet · Watching for OMP activity',
+            : 'Office quiet · Watching for agent activity',
     );
     text('fresh', '');
   }
   detail.title = detail.textContent;
+  // Someone who has just installed this needs the next step, not an empty room.
+  el('empty').hidden = Boolean(worker || demo || player.active || !local || !feed.connected || saved.emptyNote || !el('inspector').hidden);
 
   const totals = Object.values(view.memory);
   const sum = (key) => totals.reduce((n, s) => n + s[key], 0),
@@ -912,6 +916,19 @@ reducedMotion.onchange = (e) => {
   still = e.matches;
   settings();
   wake();
+};
+el('empty-demo').onclick = () => {
+  el('mode').click();
+  el('room').focus();
+};
+el('empty-shut').onclick = () => {
+  try {
+    saved.emptyNote = 'closed';
+  } catch {
+    // Without storage it returns with the next visit.
+  }
+  el('empty').hidden = true;
+  el('room').focus();
 };
 el('mode').onclick = () => {
   if (player.active) {

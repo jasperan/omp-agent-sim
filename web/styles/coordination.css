@@ -6,7 +6,7 @@
 .coordination :is(ul, ol) { list-style: none; }
 .coordination .fine { margin-top: 10px; max-width: 76ch; font-size: 12px; color: var(--muted); }
 .coordination .fine li { margin-top: 6px; }
-.coordination summary { cursor: pointer; }
+.coordination summary { cursor: pointer; min-height: 24px; }
 .coordination :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .coordination button { min-height: 36px; padding: 4px 10px; background: var(--raised); border: 1px solid var(--edge); text-align: left; }
 .coordination button:hover { background: var(--hover); }
@@ -21,7 +21,7 @@
 .strip { color: #3a2740; background: var(--paper); border-left: 14px solid var(--holder); box-shadow: 0 3px #c9a97a; }
 [data-level=high] { --holder: #a83246; }
 [data-level=medium] { --holder: #b8742a; }
-[data-level=low] { --holder: #3b6d8c; }
+[data-level=low] { --holder: #366785; }
 .strip summary { display: grid; grid-template-columns: minmax(150px, 26%) minmax(0, 1fr) auto; gap: 2px 14px; align-items: baseline; padding: 9px 12px; list-style: none; }
 .strip summary::-webkit-details-marker, .case summary::-webkit-details-marker { display: none; }
 .strip summary b { font: 20px/1.1 var(--display); color: var(--holder); }
