@@ -42,6 +42,7 @@
   <header class="bar">
     <a class="name" href="./">After Hours</a>
     <nav aria-label="Site">
+      <a href="#run">Install</a>
       <a href="https://github.com/jasperan/omp-agent-sim/tree/main/docs">Docs</a>
       <a href="https://github.com/jasperan/omp-agent-sim">GitHub</a>
     </nav>
@@ -54,18 +55,18 @@
           <h1 id="title">Your coding agents, at the office</h1>
           <a class="open" id="open" href="demo/?light=night&amp;at=40">Step inside</a>
         </div>
-        <p>After Hours turns your Oh My Pi sessions into people at their desks. One look tells you who is working, who is stuck and who is waiting for you.</p>
+        <p>After Hours turns your Oh My Pi, Pi, Claude Code and Codex sessions into people at their desks. One look tells you who is working, who is stuck and who is waiting for you.</p>
         <div class="install">
-          <code id="command">omp install github:jasperan/omp-agent-sim</code>
-          <button type="button" id="copy">Copy</button>
+          <code><span>omp install github:jasperan/omp-agent-sim</span></code>
+          <button type="button" hidden>Copy</button>
         </div>
-        <p class="small">Needs Oh My Pi and Node.js 22 or newer. It also <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/getting-started.md#pi-claude-code-and-codex">follows Pi, Claude Code and Codex</a>, with or without Oh My Pi.</p>
+        <p class="small">For Oh My Pi, with Node.js 22 or newer. Without it, <a href="#run">run it for Claude Code, Codex or Pi</a>.</p>
       </div>
       <figure class="stage">
         <div class="glass" id="glass">
           <img src="assets/hero.png" width="1920" height="1000" alt="The rooftop office at night. Seven animal characters work under their desk lamps, a server room glows blue, and two colleagues rest in the lounge." fetchpriority="high" />
         </div>
-        <figcaption><span id="about">The demo runs here, in your browser. Its crew and their work are made up.</span> <a href="demo/">Open it full size</a></figcaption>
+        <figcaption><span id="about" role="status">The demo runs here, in your browser. Its crew and their work are made up.</span> <a href="demo/">Open it full size</a></figcaption>
       </figure>
     </section>
 
@@ -94,6 +95,29 @@
       <img src="assets/team.png" width="1706" height="960" loading="lazy" alt="The team map at sunset. Dotted lines join leads to their subagents, and a clipboard lists the crew by project." />
     </section>
 
+    <section class="run" id="run" aria-labelledby="start">
+      <h2 id="start">Run it on your own sessions</h2>
+      <div class="ways">
+        <div>
+          <h3>With Oh My Pi</h3>
+          <div class="install">
+            <code><span>omp install github:jasperan/omp-agent-sim</span></code>
+            <button type="button" hidden>Copy</button>
+          </div>
+          <p>Start a new Oh My Pi session and the office starts with it. Then open <a href="http://127.0.0.1:4317/">127.0.0.1:4317</a>. Typing <kbd>/office</kbd> shows the address again.</p>
+        </div>
+        <div>
+          <h3>With Claude Code, Codex or Pi</h3>
+          <div class="install">
+            <code><span>git clone https://github.com/jasperan/omp-agent-sim.git</span> <span>cd omp-agent-sim</span> <span>AFTER_HOURS_RUNTIMES=pi,claude,codex npm start</span></code>
+            <button type="button" hidden>Copy</button>
+          </div>
+          <p>Leave the terminal running and open <a href="http://127.0.0.1:4317/">127.0.0.1:4317</a>. Questions show up, but permission prompts don’t, as those logs don’t record them. Live typing and messages need Oh My Pi.</p>
+        </div>
+      </div>
+      <p class="small">Both need Node.js 22 or newer. Checked on Linux; macOS should work too. <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/getting-started.md">Getting started</a> covers troubleshooting, updating and removing it.</p>
+    </section>
+
     <section class="facts" aria-labelledby="yours">
       <h2 id="yours">It stays on your computer</h2>
       <dl>
@@ -109,6 +133,7 @@
     <p><a href="https://github.com/jasperan/omp-agent-sim">Source and issues</a> <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/getting-started.md">Getting started</a> <a href="https://github.com/jasperan/omp-agent-sim/blob/main/docs/privacy.md">Privacy</a></p>
     <p>A personal project by <a href="https://github.com/jasperan">Nacho Martinez</a>. Not an official product of Oracle, Oh My Pi, Anthropic or OpenAI. <a href="https://github.com/jasperan/omp-agent-sim/blob/main/LICENSE">MIT license</a></p>
   </footer>
+  <p id="said" class="unseen" role="status"></p>
   <script type="module" src="site.js"></script>
 </body>
 </html>

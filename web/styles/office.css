@@ -11,7 +11,7 @@
   --ink: #201c37;
   --well: #15112a;
   --raised: #2f2a4a;
-  --hover: #48416d;
+  --hover: #463f6b;
   --edge: #514a78;
   --muted: #b6b0c9;
   --cream: #ffe0a6;
@@ -110,6 +110,14 @@ select:hover,
 button:disabled {
   opacity: 0.33;
   cursor: default;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+::selection {
+  background: var(--gold);
+  color: var(--ink);
 }
 option {
   background: var(--raised);
@@ -652,6 +660,58 @@ option {
 }
 #room:focus-visible {
   outline-offset: -3px;
+}
+/* Pinned low over the brickwork, out of the way of the desks. */
+#empty {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  width: min(400px, calc(100% - 40px));
+  padding: 16px;
+  color: #f8deb4;
+  background: var(--ink);
+  border: var(--plank) solid var(--frame);
+  box-shadow: var(--framed);
+  font-size: 14px;
+  line-height: 1.5;
+}
+#empty h2 {
+  margin: 0 40px 0 0;
+}
+#empty p {
+  margin: 10px 0 0;
+}
+#empty code {
+  color: var(--mint);
+  overflow-wrap: anywhere;
+}
+#empty > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+}
+#empty-demo {
+  padding: 6px 12px;
+  color: var(--ink);
+  background: var(--gold);
+}
+#empty-demo:hover {
+  color: var(--ink);
+  background: var(--cream);
+}
+#empty a {
+  padding-block: 8px;
+  color: var(--gold);
+  text-underline-offset: 4px;
+}
+#empty-shut {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+#office:is(:fullscreen, [data-screen]) #empty {
+  display: none;
 }
 #inspector {
   min-width: 0;

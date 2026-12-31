@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/dependencies-none-2f9c84?labelColor=201c37" alt="No npm dependencies">
 </p>
 
-After Hours turns [Oh My Pi](https://github.com/can1357/oh-my-pi) (OMP) sessions into people in a shared office. Each agent and subagent you already run gets a place in it, and what they do there comes from their session log: reading, editing, running tests, waiting, asking you something. It follows [Claude Code and Codex](docs/getting-started.md#claude-code-and-codex) too, with or without OMP.
+After Hours turns [Oh My Pi](https://github.com/can1357/oh-my-pi) (OMP) sessions into people in a shared office. Each agent and subagent you already run gets a place in it, and what they do there comes from their session log: reading, editing, running tests, waiting, asking you something. It follows [Claude Code and Codex](docs/getting-started.md#pi-claude-code-and-codex) too, with or without OMP.
 
 It's an agent dashboard you can read from across the room. Leave it on a second screen, and zoom in when someone raises a paw.
 
@@ -46,7 +46,7 @@ cd omp-agent-sim
 AFTER_HOURS_RUNTIMES=pi,claude,codex npm start
 ```
 
-There is nothing to build. [Pi](https://github.com/earendil-works/pi) sessions also appear without that setting. Questions show up, but permission prompts don't, as those logs don't record them. Live typing, messages and terminal links need OMP.
+Then open [127.0.0.1:4317](http://127.0.0.1:4317/). There is nothing to build. [Pi](https://github.com/earendil-works/pi) sessions also appear without that setting. Questions show up, but permission prompts don't, as those logs don't record them. Live typing, messages and terminal links need OMP.
 
 </details>
 

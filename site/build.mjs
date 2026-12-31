@@ -32,7 +32,7 @@ html = swap(html, '<title>After Hours · OMP</title>', `<title>Live demo · Afte
 // The way back to the front page takes the place of the totals on a phone.
 html = swap(html, '<span id="stats"></span>', '<span id="stats"></span>\n      <a id="get" href="../" target="_top">Get After Hours</a>');
 html = swap(html, '<main id="office">', `<style>
-    #get { flex: none; margin-left: 12px; padding: 4px 12px; background: var(--gold); color: var(--ink); text-decoration: none; }
+    #get { flex: none; display: flex; align-items: center; min-height: 28px; margin-left: 12px; padding: 4px 12px; background: var(--gold); color: var(--ink); text-decoration: none; }
     #get:hover { background: var(--cream); }
     @media (max-width: 860px) {
       #office > footer #stats { display: none; }
