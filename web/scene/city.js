@@ -10,7 +10,6 @@ import { drawBuilding, drawForeground } from './rooftop.js';
 const { floor, max, min, round, sin } = Math;
 // Where the camera rests in an uncrowded office.
 const home = [458, 240];
-const pen = new Pen();
 
 export function outlook(time, weather) {
   const of = (kind) => clamp(strength(kind, time, weather) || 0);
@@ -140,6 +139,8 @@ export function drawCity(ctx, { W, H, s, ox, oy, bounds, time, now = Date.now(),
   // Distant layers lag behind the camera. Reduced motion pins them down.
   const dx = still ? 0 : (W / 2 - ox) / s - home[0],
     dy = still ? 0 : (H / 2 - oy) / s - home[1];
+  // Made anew for each picture: a shared one would keep the last canvas, and the room around it.
+  const pen = new Pen();
   const aim = (k) => pen.aim(ctx, W, H, s, ox + dx * k * s, oy + dy * k * 0.5 * s);
   // How far the picture reaches above and below the building at its widest.
   // It depends on the canvas shape alone, so zooming never repaints a layer.
